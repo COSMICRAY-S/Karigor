@@ -28,7 +28,7 @@ class LanguageProvider extends ChangeNotifier {
     // If not set yet, defaults strictly to 'en'
     final savedLang = prefs.getString(_prefCurrentLang);
     if (savedLang == 'bn' || savedLang == 'en') {
-      _currentLanguage = savedLang;
+      _currentLanguage = savedLang ?? _currentLanguage;
     } else {
       _currentLanguage = _defaultLanguage;
       await prefs.setString(_prefCurrentLang, _defaultLanguage);
@@ -48,7 +48,7 @@ class LanguageProvider extends ChangeNotifier {
 
       if (savedUserLang == 'en' || savedUserLang == 'bn') {
         // Restore this specific user's saved language preference
-        _currentLanguage = savedUserLang;
+        _currentLanguage = savedUserLang ?? _currentLanguage;
         await prefs.setString(_prefCurrentLang, _currentLanguage);
       } else {
         // This user doesn't have a saved preference yet, associate current language
