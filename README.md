@@ -85,11 +85,9 @@ The app features a culturally inspired terracotta and brass design system along 
 - Styling: Custom Terracotta/Brass AppTheme with Material 3
 
 ### Backend
-- **Node.js** & **Express**
-- **PostgreSQL** (`pg` connection pool)
-- **JWT** (`jsonwebtoken`) for authentication
-- **Bcrypt.js** for password hashing
-- **CORS** & **dotenv**
+- **Django 5** & **Django REST Framework** (with SimpleJWT, `django-filter`, `django-cors-headers`, `drf-spectacular`, and Pillow)
+- **PostgreSQL** (`psycopg[binary]`) / SQLite local dev fallback
+- *(Legacy Express prototype files remain in `karigor_backend/` for reference during transition)*
 
 ---
 
@@ -103,36 +101,47 @@ Create a PostgreSQL database named `karigor_khoj`:
 CREATE DATABASE karigor_khoj;
 ```
 
-Run the schema script located at `karigor_backend/schema.sql` inside your PostgreSQL database to create all required tables and indexes:
+### 2. Backend Setup (Django REST Framework)
 
-```bash
-psql -U postgres -d karigor_khoj -f karigor_backend/schema.sql
-```
-
-### 2. Backend Setup
-
-Navigate to the `karigor_backend` directory:
+Navigate to `karigor_backend`, activate the virtual environment, and install dependencies:
 
 ```bash
 cd karigor_backend
+python -m venv venv
+# Windows PowerShell:
+.\venv\Scripts\Activate.ps1
+# macOS/Linux:
+# source venv/bin/activate
+pip install -r requirements.txt
 ```
 
-Configure your `.env` file (copy from `.env.example` if needed):
+Configure `karigor_backend/.env` using `karigor_backend/.env.example`:
 
 ```env
+DJANGO_SECRET_KEY=your_long_random_secret_key
+DJANGO_DEBUG=True
+DB_ENGINE=postgresql
 DATABASE_URL=postgresql://postgres:YOUR_PASSWORD@localhost:5432/karigor_khoj
-JWT_SECRET=karigor_khoj_super_secret_2024
-PORT=3000
 ```
 
-Install dependencies and start the backend server:
+*(Omit `DB_ENGINE=postgresql` to run with local SQLite `db.sqlite3` during offline development.)*
+
+Apply migrations and start the Django server:
 
 ```bash
-npm install
-npm run dev # or npm start
+python manage.py migrate
+python manage.py runserver 0.0.0.0:8000
 ```
 
-Backend will be accessible at: `http://localhost:3000`
+API health check: `http://localhost:8000/` | OpenAPI docs: `http://localhost:8000/api/docs/`
+
+Run backend checks & tests:
+
+```bash
+python manage.py check
+python manage.py makemigrations --check --dry-run
+python manage.py test
+```
 
 ### 3. Frontend Setup
 

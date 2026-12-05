@@ -1,0 +1,196 @@
+"""Serializers for categories, skills, profiles, locations, and images."""
+
+from rest_framework import serializers
+
+from .models import (
+    KarigorProfile,
+    KarigorSkill,
+    ProfileImage,
+    SeekerProfile,
+    ServiceCategory,
+    Skill,
+    UserLocation,
+)
+
+
+class ServiceCategorySerializer(serializers.ModelSerializer):
+    class Meta:
+        model = ServiceCategory
+        fields = ['id', 'slug', 'name_en', 'name_bn', 'icon', 'description', 'sort_order', 'is_active']
+
+
+class SkillSerializer(serializers.ModelSerializer):
+    category_slug = serializers.CharField(source='category.slug', read_only=True)
+
+    class Meta:
+        model = Skill
+        fields = ['id', 'category', 'category_slug', 'slug', 'name_en', 'name_bn', 'is_active']
+
+
+class KarigorSkillSerializer(serializers.ModelSerializer):
+    skill_name_en = serializers.CharField(source='skill.name_en', read_only=True)
+    skill_name_bn = serializers.CharField(source='skill.name_bn', read_only=True)
+    skill_slug = serializers.CharField(source='skill.slug', read_only=True)
+
+    class Meta:
+        model = KarigorSkill
+        fields = [
+            'id',
+            'skill',
+            'skill_slug',
+            'skill_name_en',
+            'skill_name_bn',
+            'proficiency_level',
+            'years_experience',
+            'is_primary',
+        ]
+
+
+class ProfileImageSerializer(serializers.ModelSerializer):
+    image_url = serializers.SerializerMethodField()
+
+    class Meta:
+        model = ProfileImage
+        fields = ['id', 'profile_type', 'image', 'image_url', 'caption', 'is_primary', 'created_at']
+        read_only_fields = ['id', 'image_url', 'created_at']
+
+    def get_image_url(self, obj):
+        if not obj.image:
+            return None
+        request = self.context.get('request')
+        return request.build_absolute_uri(obj.image.url) if request else obj.image.url
+
+
+class UserLocationSerializer(serializers.ModelSerializer):
+    class Meta:
+        model = UserLocation
+        fields = [
+            'id',
+            'role_context',
+            'label',
+            'address',
+            'city',
+            'area',
+            'latitude',
+            'longitude',
+            'is_current',
+            'created_at',
+            'updated_at',
+        ]
+        read_only_fields = ['id', 'created_at', 'updated_at']
+
+
+class SeekerProfileSerializer(serializers.ModelSerializer):
+    user_id = serializers.IntegerField(source='user.id', read_only=True)
+    name = serializers.CharField(source='user.name', read_only=True)
+    phone = serializers.CharField(source='user.phone', read_only=True)
+    email = serializers.EmailField(source='user.email', read_only=True)
+
+    class Meta:
+        model = SeekerProfile
+        fields = [
+            'id',
+            'user_id',
+            'name',
+            'phone',
+            'email',
+            'display_name',
+            'bio',
+            'address_line',
+            'city',
+            'area',
+            'preferred_payment_method',
+            'emergency_contact',
+            'total_requests',
+            'completed_bookings',
+            'is_profile_complete',
+            'created_at',
+            'updated_at',
+        ]
+        read_only_fields = ['id', 'total_requests', 'completed_bookings', 'created_at', 'updated_at']
+
+
+class KarigorProfileUpdateSerializer(serializers.ModelSerializer):
+    skill_ids = serializers.ListField(
+        child=serializers.IntegerField(min_value=1),
+        required=False,
+        write_only=True,
+    )
+
+    class Meta:
+        model = KarigorProfile
+        fields = [
+            'display_name',
+            'primary_category',
+            'service_category',
+            'bio',
+            'address_line',
+            'city',
+            'area',
+            'experience_years',
+            'hourly_rate',
+            'service_radius_km',
+            'is_online',
+            'is_profile_complete',
+            'skill_ids',
+        ]
+
+
+class ProviderPublicSerializer(serializers.ModelSerializer):
+    """Backward-compatible provider serializer keyed on user_id as 'id'."""
+
+    id = serializers.IntegerField(source='user.id', read_only=True)
+    profile_id = serializers.IntegerField(source='pk', read_only=True)
+    name = serializers.CharField(source='user.name', read_only=True)
+    phone = serializers.CharField(source='user.phone', read_only=True)
+    category = serializers.CharField(source='service_category', read_only=True)
+    primary_category_detail = ServiceCategorySerializer(source='primary_category', read_only=True)
+    skills_detail = KarigorSkillSerializer(source='karigor_skills', many=True, read_only=True)
+    distance = serializers.SerializerMethodField()
+    avatar_url = serializers.SerializerMethodField()
+
+    class Meta:
+        model = KarigorProfile
+        fields = [
+            'id',
+            'profile_id',
+            'name',
+            'phone',
+            'display_name',
+            'category',
+            'service_category',
+            'primary_category',
+            'primary_category_detail',
+            'skills_detail',
+            'is_verified',
+            'verification_status',
+            'is_online',
+            'rating',
+            'review_count',
+            'bio',
+            'experience_years',
+            'hourly_rate',
+            'service_radius_km',
+            'address_line',
+            'city',
+            'area',
+            'latitude',
+            'longitude',
+            'distance',
+            'avatar_url',
+        ]
+
+    def get_distance(self, obj) -> float:
+        return round(float(getattr(obj, '_computed_distance', 0.0)), 2)
+
+    def get_avatar_url(self, obj):
+        request = self.context.get('request')
+        images = obj.user.profile_images.all()
+        chosen = (
+            next((i for i in images if i.profile_type == 'karigor' and i.is_primary), None)
+            or next((i for i in images if i.is_primary), None)
+            or next(iter(images), None)
+        )
+        if not chosen or not chosen.image:
+            return None
+        return request.build_absolute_uri(chosen.image.url) if request else chosen.image.url
