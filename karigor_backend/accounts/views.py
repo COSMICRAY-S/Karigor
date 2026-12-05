@@ -1,59 +1,140 @@
-"""API views for authentication, user profile switching, and device registration."""
+"""API views for registration, email/device OTP verification, login, and devices."""
 
 from rest_framework import generics, permissions, status, viewsets
+from rest_framework.decorators import action
+from rest_framework.exceptions import ValidationError
 from rest_framework.response import Response
 from rest_framework.views import APIView
 from rest_framework_simplejwt.tokens import RefreshToken
 
 from core.permissions import IsOwner
 
-from .models import DeviceRegistration
+from .models import DeviceRegistration, EmailOTP, User
 from .serializers import (
     DeviceRegistrationSerializer,
     LoginSerializer,
     PasswordResetConfirmSerializer,
     PasswordResetRequestSerializer,
     RegisterSerializer,
+    ResendOTPSerializer,
     SwitchRoleSerializer,
     UserSerializer,
+    VerifyDeviceSerializer,
+    VerifyEmailSerializer,
 )
 from .services import AuthService
 
 
 class RegisterView(APIView):
-    """POST /api/auth/register — create user account and initial role profile."""
+    """POST /api/auth/register — create unverified user and send email OTP."""
 
     permission_classes = [permissions.AllowAny]
 
     def post(self, request):
         serializer = RegisterSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
-        user, tokens = AuthService.register_user(**serializer.validated_data)
+        data = serializer.validated_data
+        data.pop('confirm_password', None)
+        user, raw_otp = AuthService.register_user(**data)
+
+        payload = {
+            'requires_verification': True,
+            'email': user.email,
+            'role': user.role,
+            'message': 'নিবন্ধন সফল হয়েছে। আপনার ইমেইলে পাঠানো OTP কোড দিয়ে অ্যাকাউন্ট যাচাই করুন।',
+        }
+        if AuthService.should_expose_debug_otp():
+            payload['debug_otp'] = raw_otp
+        return Response(payload, status=status.HTTP_201_CREATED)
+
+
+class VerifyEmailView(APIView):
+    """POST /api/auth/verify-email — verify email OTP, activate account, and issue tokens."""
+
+    permission_classes = [permissions.AllowAny]
+
+    def post(self, request):
+        serializer = VerifyEmailSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        user, tokens = AuthService.verify_registration_email(**serializer.validated_data)
         return Response(
             {
                 'user': UserSerializer(user, context={'request': request}).data,
                 **tokens,
+                'message': 'ইমেইল সফলভাবে যাচাই হয়েছে।',
             },
-            status=status.HTTP_201_CREATED,
+            status=status.HTTP_200_OK,
         )
 
 
+class ResendOTPView(APIView):
+    """POST /api/auth/resend-otp — resend OTP with cooldown & window rate limiting."""
+
+    permission_classes = [permissions.AllowAny]
+
+    def post(self, request):
+        serializer = ResendOTPSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        email = serializer.validated_data['email'].strip().lower()
+        purpose = serializer.validated_data.get('purpose', EmailOTP.PURPOSE_EMAIL_VERIFICATION)
+
+        user = User.objects.filter(email__iexact=email).first()
+        if user is None:
+            raise ValidationError({'email': 'এই ইমেইলটি নিবন্ধিত নয়'})
+
+        raw_otp = AuthService.issue_email_otp(user, purpose, is_resend=True)
+        payload = {'message': 'নতুন OTP আপনার ইমেইলে পাঠানো হয়েছে।', 'email': user.email}
+        if AuthService.should_expose_debug_otp():
+            payload['debug_otp'] = raw_otp
+        return Response(payload, status=status.HTTP_200_OK)
+
+
 class LoginView(APIView):
-    """POST /api/auth/login — authenticate via phone or email."""
+    """POST /api/auth/login — authenticate email/phone + password and enforce device trust."""
 
     permission_classes = [permissions.AllowAny]
 
     def post(self, request):
         serializer = LoginSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
-        user, tokens = AuthService.authenticate_user(
-            identifier=serializer.validated_data['identifier'],
-            password=serializer.validated_data['password'],
-            role=serializer.validated_data.get('role'),
+        data = serializer.validated_data
+        result = AuthService.authenticate_user(
+            identifier=data['identifier'],
+            password=data['password'],
+            role=data.get('role'),
+            device_id=data.get('device_id'),
+            device_name=data.get('device_name', ''),
+            platform=data.get('platform', 'android'),
         )
+
+        if result.get('requires_email_verification'):
+            return Response(result, status=status.HTTP_403_FORBIDDEN)
+        if result.get('requires_device_verification'):
+            return Response(result, status=status.HTTP_202_ACCEPTED)
+
+        user = result.pop('user')
         return Response(
             {
                 'user': UserSerializer(user, context={'request': request}).data,
+                **result,
+            },
+            status=status.HTTP_200_OK,
+        )
+
+
+class VerifyDeviceView(APIView):
+    """POST /api/auth/verify-device — verify new-device OTP, trust device, and issue tokens."""
+
+    permission_classes = [permissions.AllowAny]
+
+    def post(self, request):
+        serializer = VerifyDeviceSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        user, tokens = AuthService.verify_new_device_login(**serializer.validated_data)
+        return Response(
+            {
+                'user': UserSerializer(user, context={'request': request}).data,
+                'device_trusted': True,
                 **tokens,
             },
             status=status.HTTP_200_OK,
@@ -61,7 +142,7 @@ class LoginView(APIView):
 
 
 class LogoutView(APIView):
-    """POST /api/auth/logout — blacklist refresh token and optionally deactivate device."""
+    """POST /api/auth/logout — blacklist refresh token while preserving trusted device & user data."""
 
     permission_classes = [permissions.IsAuthenticated]
 
@@ -74,17 +155,11 @@ class LogoutView(APIView):
             except Exception:
                 pass
 
-        device_id = request.data.get('device_id')
-        if device_id:
-            DeviceRegistration.objects.filter(
-                user=request.user, device_id=str(device_id).strip()
-            ).update(is_active=False)
-
         return Response({'message': 'সফলভাবে লগআউট সম্পন্ন হয়েছে'}, status=status.HTTP_200_OK)
 
 
 class MeView(generics.RetrieveUpdateAPIView):
-    """GET/PATCH /api/auth/me — inspect or update authenticated user's base account fields."""
+    """GET/PATCH /api/auth/me — restore or update authenticated user state."""
 
     serializer_class = UserSerializer
     permission_classes = [permissions.IsAuthenticated]
@@ -116,7 +191,7 @@ class SwitchRoleView(APIView):
 
 
 class PasswordResetRequestView(APIView):
-    """POST /api/auth/password-reset/request — generate OTP for password recovery."""
+    """POST /api/auth/password-reset/request — send password reset OTP email."""
 
     permission_classes = [permissions.AllowAny]
 
@@ -150,11 +225,11 @@ class PasswordResetConfirmView(APIView):
 
 
 class DeviceRegistrationViewSet(viewsets.ModelViewSet):
-    """CRUD /api/devices/ — register and manage authenticated user's devices."""
+    """CRUD /api/devices/ — manage registered & trusted devices for authenticated user."""
 
     serializer_class = DeviceRegistrationSerializer
     permission_classes = [permissions.IsAuthenticated, IsOwner]
-    filterset_fields = ['platform', 'is_active']
+    filterset_fields = ['platform', 'is_active', 'is_trusted']
     ordering_fields = ['last_seen_at', 'created_at']
 
     def get_queryset(self):
@@ -167,6 +242,7 @@ class DeviceRegistrationViewSet(viewsets.ModelViewSet):
             request.user,
             device_id=serializer.validated_data['device_id'],
             platform=serializer.validated_data.get('platform', 'android'),
+            device_name=serializer.validated_data.get('device_name', ''),
             fcm_token=serializer.validated_data.get('fcm_token', ''),
             app_version=serializer.validated_data.get('app_version', ''),
         )
@@ -174,3 +250,11 @@ class DeviceRegistrationViewSet(viewsets.ModelViewSet):
             self.get_serializer(device).data,
             status=status.HTTP_201_CREATED,
         )
+
+    @action(detail=True, methods=['post'])
+    def revoke(self, request, pk=None):
+        device = self.get_object()
+        device.is_trusted = False
+        device.is_active = False
+        device.save(update_fields=['is_trusted', 'is_active', 'updated_at'])
+        return Response({'message': 'Device trust revoked.'})

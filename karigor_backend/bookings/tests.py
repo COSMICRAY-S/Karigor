@@ -2,49 +2,28 @@
 
 from decimal import Decimal
 
+from django.test import override_settings
 from rest_framework import status
 from rest_framework.test import APITestCase
 
 from bookings.models import Booking
 from notifications.models import Notification
 from profiles.models import KarigorProfile, SeekerProfile
+from profiles.tests import _register_and_verify
 
 
+@override_settings(DEBUG=True, EMAIL_BACKEND='django.core.mail.backends.locmem.EmailBackend')
 class BookingsAPITests(APITestCase):
     def setUp(self):
-        self.seeker = self.client.post(
-            '/api/auth/register',
-            {
-                'name': 'Rafi Seeker',
-                'phone': '01911111111',
-                'email': 'seeker@example.com',
-                'password': 'pass123',
-                'role': 'seeker',
-            },
-            format='json',
-        ).data
-        self.karigor = self.client.post(
-            '/api/auth/register',
-            {
-                'name': 'Mizan Karigor',
-                'phone': '01922222222',
-                'email': 'karigor@example.com',
-                'password': 'pass123',
-                'role': 'karigor',
-            },
-            format='json',
-        ).data
-        self.stranger = self.client.post(
-            '/api/auth/register',
-            {
-                'name': 'Stranger',
-                'phone': '01933333333',
-                'email': 'stranger@example.com',
-                'password': 'pass123',
-                'role': 'seeker',
-            },
-            format='json',
-        ).data
+        self.seeker = _register_and_verify(
+            self.client, name='Rafi Seeker', email='seeker@example.com', role='seeker', device_id='ds'
+        )
+        self.karigor = _register_and_verify(
+            self.client, name='Mizan Karigor', email='karigor@example.com', role='karigor', device_id='dk'
+        )
+        self.stranger = _register_and_verify(
+            self.client, name='Stranger', email='stranger@example.com', role='seeker', device_id='dx'
+        )
 
     def test_full_job_booking_and_verified_review_lifecycle(self):
         # Seeker creates legacy job request

@@ -1,10 +1,11 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
+import '../services/api_service.dart';
 import '../services/auth_provider.dart';
 import '../services/language_provider.dart';
-import '../models/user_model.dart';
 import '../theme/app_theme.dart';
 import '../widgets/language_switch_button.dart';
+import 'auth/otp_verification_screen.dart';
 
 class RoleSelectScreen extends StatefulWidget {
   const RoleSelectScreen({super.key});
@@ -15,59 +16,60 @@ class RoleSelectScreen extends StatefulWidget {
 
 class _RoleSelectScreenState extends State<RoleSelectScreen> {
   String _selectedRole = 'seeker'; // 'seeker' or 'karigor'
-  final _emailPhoneController = TextEditingController();
+  final _emailController = TextEditingController();
   final _passwordController = TextEditingController();
-  bool _isLoading = false;
   String? _errorMessage;
 
   @override
   void dispose() {
-    _emailPhoneController.dispose();
+    _emailController.dispose();
     _passwordController.dispose();
     super.dispose();
   }
 
   Future<void> _handleLogin() async {
-    final input = _emailPhoneController.text.trim();
-    final pass = _passwordController.text.trim();
+    final lang = context.read<LanguageProvider>();
+    final input = _emailController.text.trim();
+    final pass = _passwordController.text;
 
-    setState(() {
-      _isLoading = true;
-      _errorMessage = null;
-    });
-
-    final auth = context.read<AuthProvider>();
-
-    // If user provided input, attempt real backend login
-    if (input.isNotEmpty && pass.isNotEmpty) {
-      try {
-        final success = await auth.login(input, pass, _selectedRole);
-        if (success) {
-          if (mounted) {
-            Navigator.pushReplacementNamed(
-              context,
-              _selectedRole == 'karigor' ? '/karigor-home' : '/seeker-home',
-            );
-          }
-          return;
-        }
-      } catch (e) {
-        // Backend returned an error, check if fallback demo login
-      }
+    if (input.isEmpty || pass.isEmpty) {
+      setState(() => _errorMessage = lang.t('enter_credentials_msg'));
+      return;
     }
 
-    // Prototype / Demo Login:
-    // If backend is unreachable or user enters any credentials or demo entry
-    await Future.delayed(const Duration(milliseconds: 350));
+    setState(() => _errorMessage = null);
 
-    // Save demo user to auth provider
-    auth.login(input, pass, _selectedRole).catchError((_) => false);
+    final auth = context.read<AuthProvider>();
+    final outcome = await auth.login(input, pass, role: _selectedRole);
 
-    if (mounted) {
-      setState(() => _isLoading = false);
-      Navigator.pushReplacementNamed(
+    if (!mounted) return;
+    if (outcome == null) {
+      setState(() => _errorMessage = auth.error ?? lang.t('error'));
+      return;
+    }
+
+    if (outcome.status == LoginStatus.authenticated && auth.currentUser != null) {
+      final route = auth.currentUser!.role == 'karigor' ? '/karigor-home' : '/seeker-home';
+      Navigator.pushNamedAndRemoveUntil(context, route, (r) => false);
+    } else if (outcome.status == LoginStatus.requiresEmailVerification) {
+      Navigator.push(
         context,
-        _selectedRole == 'karigor' ? '/karigor-home' : '/seeker-home',
+        MaterialPageRoute(
+          builder: (_) => OtpVerificationScreen(
+            email: outcome.email ?? input,
+            purpose: 'email_verification',
+          ),
+        ),
+      );
+    } else if (outcome.status == LoginStatus.requiresDeviceVerification) {
+      Navigator.push(
+        context,
+        MaterialPageRoute(
+          builder: (_) => OtpVerificationScreen(
+            email: outcome.email ?? input,
+            purpose: 'new_device_login',
+          ),
+        ),
       );
     }
   }
@@ -75,6 +77,7 @@ class _RoleSelectScreenState extends State<RoleSelectScreen> {
   @override
   Widget build(BuildContext context) {
     final lang = context.watch<LanguageProvider>();
+    final auth = context.watch<AuthProvider>();
 
     return Scaffold(
       body: Container(
@@ -88,21 +91,19 @@ class _RoleSelectScreenState extends State<RoleSelectScreen> {
             padding: const EdgeInsets.symmetric(horizontal: 26, vertical: 16),
             child: Column(
               children: [
-                // Top Header: Language Switch in Top-Left Corner
                 Row(
                   mainAxisAlignment: MainAxisAlignment.spaceBetween,
                   children: [
                     const LanguageSwitchButton(isDark: true),
                     IconButton(
-                      icon: Icon(Icons.settings_outlined, color: Colors.white.withValues(alpha: 0.8), size: 22),
+                      icon: Icon(Icons.settings_outlined,
+                          color: Colors.white.withValues(alpha: 0.8), size: 22),
                       tooltip: lang.t('settings'),
                       onPressed: () => Navigator.pushNamed(context, '/settings'),
                     ),
                   ],
                 ),
                 const SizedBox(height: 10),
-
-                // Brand Mark
                 Container(
                   width: 74,
                   height: 74,
@@ -135,8 +136,6 @@ class _RoleSelectScreenState extends State<RoleSelectScreen> {
                   ),
                 ),
                 const SizedBox(height: 28),
-
-                // Role Cards
                 _buildRoleCard(
                   roleKey: 'seeker',
                   iconText: '🔍',
@@ -154,10 +153,7 @@ class _RoleSelectScreenState extends State<RoleSelectScreen> {
                   subtitle: lang.t('karigor_card_subtitle'),
                   selectedColor: AppColors.terracotta,
                 ),
-
-                const SizedBox(height: 32),
-
-                // Auth Block
+                const SizedBox(height: 28),
                 Container(
                   decoration: BoxDecoration(
                     color: Colors.white.withValues(alpha: 0.08),
@@ -166,12 +162,15 @@ class _RoleSelectScreenState extends State<RoleSelectScreen> {
                   ),
                   padding: const EdgeInsets.symmetric(horizontal: 14),
                   child: TextField(
-                    controller: _emailPhoneController,
+                    controller: _emailController,
+                    keyboardType: TextInputType.emailAddress,
                     style: const TextStyle(color: Colors.white, fontSize: 14),
                     decoration: InputDecoration(
-                      icon: Icon(Icons.mail_outline, color: Colors.white.withValues(alpha: 0.6), size: 18),
-                      hintText: lang.t('email_phone_hint'),
-                      hintStyle: TextStyle(color: Colors.white.withValues(alpha: 0.45), fontSize: 13.5),
+                      icon: Icon(Icons.mail_outline,
+                          color: Colors.white.withValues(alpha: 0.6), size: 18),
+                      hintText: lang.t('email_label'),
+                      hintStyle: TextStyle(
+                          color: Colors.white.withValues(alpha: 0.45), fontSize: 13.5),
                       border: InputBorder.none,
                       enabledBorder: InputBorder.none,
                       focusedBorder: InputBorder.none,
@@ -192,9 +191,11 @@ class _RoleSelectScreenState extends State<RoleSelectScreen> {
                     obscureText: true,
                     style: const TextStyle(color: Colors.white, fontSize: 14),
                     decoration: InputDecoration(
-                      icon: Icon(Icons.lock_outline, color: Colors.white.withValues(alpha: 0.6), size: 18),
+                      icon: Icon(Icons.lock_outline,
+                          color: Colors.white.withValues(alpha: 0.6), size: 18),
                       hintText: lang.t('password_hint'),
-                      hintStyle: TextStyle(color: Colors.white.withValues(alpha: 0.45), fontSize: 13.5),
+                      hintStyle: TextStyle(
+                          color: Colors.white.withValues(alpha: 0.45), fontSize: 13.5),
                       border: InputBorder.none,
                       enabledBorder: InputBorder.none,
                       focusedBorder: InputBorder.none,
@@ -202,15 +203,15 @@ class _RoleSelectScreenState extends State<RoleSelectScreen> {
                     ),
                   ),
                 ),
-
                 if (_errorMessage != null) ...[
-                  const SizedBox(height: 8),
-                  Text(_errorMessage!, style: const TextStyle(color: Colors.orangeAccent, fontSize: 12)),
+                  const SizedBox(height: 10),
+                  Text(_errorMessage!,
+                      textAlign: TextAlign.center,
+                      style: const TextStyle(color: Colors.orangeAccent, fontSize: 12.5)),
                 ],
-
-                const SizedBox(height: 14),
+                const SizedBox(height: 16),
                 ElevatedButton(
-                  onPressed: _isLoading ? null : _handleLogin,
+                  onPressed: auth.isLoading ? null : _handleLogin,
                   style: ElevatedButton.styleFrom(
                     backgroundColor: AppColors.terracotta,
                     foregroundColor: Colors.white,
@@ -218,7 +219,7 @@ class _RoleSelectScreenState extends State<RoleSelectScreen> {
                     shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
                     elevation: 4,
                   ),
-                  child: _isLoading
+                  child: auth.isLoading
                       ? const SizedBox(
                           width: 22,
                           height: 22,
@@ -229,13 +230,6 @@ class _RoleSelectScreenState extends State<RoleSelectScreen> {
                           style: const TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
                         ),
                 ),
-                const SizedBox(height: 10),
-                Text(
-                  lang.t('prototype_note'),
-                  textAlign: TextAlign.center,
-                  style: TextStyle(fontSize: 11.5, color: Colors.white.withValues(alpha: 0.45)),
-                ),
-
                 const SizedBox(height: 18),
                 Row(
                   mainAxisAlignment: MainAxisAlignment.center,
@@ -261,8 +255,8 @@ class _RoleSelectScreenState extends State<RoleSelectScreen> {
                       child: Text(
                         lang.t('forgot_password_btn'),
                         style: TextStyle(
-                          color: Colors.white.withValues(alpha: 0.6),
-                          fontSize: 12,
+                          color: Colors.white.withValues(alpha: 0.7),
+                          fontSize: 12.5,
                         ),
                       ),
                     ),
@@ -302,15 +296,6 @@ class _RoleSelectScreenState extends State<RoleSelectScreen> {
             color: isSelected ? selectedColor : Colors.white.withValues(alpha: 0.14),
             width: isSelected ? 1.5 : 1,
           ),
-          boxShadow: isSelected
-              ? [
-                  BoxShadow(
-                    color: selectedColor.withValues(alpha: 0.25),
-                    blurRadius: 16,
-                    offset: const Offset(0, 4),
-                  )
-                ]
-              : null,
         ),
         child: Row(
           children: [

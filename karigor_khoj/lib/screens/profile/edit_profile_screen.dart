@@ -1,0 +1,587 @@
+import 'package:cached_network_image/cached_network_image.dart';
+import 'package:flutter/material.dart';
+import 'package:geolocator/geolocator.dart';
+import 'package:image_picker/image_picker.dart';
+import 'package:provider/provider.dart';
+import '../../services/api_service.dart';
+import '../../services/auth_provider.dart';
+import '../../services/language_provider.dart';
+import '../../theme/app_theme.dart';
+import '../../widgets/profile_avatar.dart';
+
+class EditProfileScreen extends StatefulWidget {
+  const EditProfileScreen({super.key});
+
+  @override
+  State<EditProfileScreen> createState() => _EditProfileScreenState();
+}
+
+class _EditProfileScreenState extends State<EditProfileScreen> {
+  final _nameCtrl = TextEditingController();
+  final _phoneCtrl = TextEditingController();
+  final _titleCtrl = TextEditingController();
+  final _addressCtrl = TextEditingController();
+  final _cityCtrl = TextEditingController();
+  final _areaCtrl = TextEditingController();
+  final _bioCtrl = TextEditingController();
+  final _expCtrl = TextEditingController();
+  final _rateCtrl = TextEditingController();
+
+  bool _isLoading = true;
+  bool _isSaving = false;
+  bool _isUploadingImage = false;
+  bool _isOnline = true;
+  String? _avatarUrl;
+
+  List<Map<String, dynamic>> _categories = [];
+  List<Map<String, dynamic>> _skills = [];
+  int? _selectedCategoryId;
+  final Set<int> _selectedSkillIds = {};
+  List<Map<String, dynamic>> _portfolioImages = [];
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) => _loadProfile());
+  }
+
+  @override
+  void dispose() {
+    _nameCtrl.dispose();
+    _phoneCtrl.dispose();
+    _titleCtrl.dispose();
+    _addressCtrl.dispose();
+    _cityCtrl.dispose();
+    _areaCtrl.dispose();
+    _bioCtrl.dispose();
+    _expCtrl.dispose();
+    _rateCtrl.dispose();
+    super.dispose();
+  }
+
+  Future<void> _loadProfile() async {
+    final auth = context.read<AuthProvider>();
+    final user = auth.currentUser;
+    if (user == null) {
+      if (mounted) setState(() => _isLoading = false);
+      return;
+    }
+
+    try {
+      if (user.role == 'karigor') {
+        final results = await Future.wait([
+          ApiService.getKarigorProfile(),
+          ApiService.getCategories(),
+          ApiService.getSkills(),
+        ]);
+        final data = results[0] as Map<String, dynamic>;
+        final cats = results[1] as List<Map<String, dynamic>>;
+        final skills = results[2] as List<Map<String, dynamic>>;
+
+        if (!mounted) return;
+        _nameCtrl.text = data['name']?.toString() ?? user.name;
+        _phoneCtrl.text = data['phone']?.toString() ?? user.phone ?? '';
+        _titleCtrl.text = data['professional_title']?.toString() ?? '';
+        _addressCtrl.text = data['address_line']?.toString() ?? '';
+        _cityCtrl.text = data['city']?.toString() ?? '';
+        _areaCtrl.text = data['area']?.toString() ?? '';
+        _bioCtrl.text = data['bio']?.toString() ?? '';
+        _expCtrl.text = '${data['experience_years'] ?? 0}';
+        _rateCtrl.text = '${data['hourly_rate'] ?? 0}';
+        _isOnline = data['is_online'] == true;
+        _avatarUrl = data['avatar_url']?.toString() ?? user.primaryAvatarUrl;
+        _categories = cats;
+        _skills = skills;
+        _selectedCategoryId = data['primary_category'] is int
+            ? data['primary_category'] as int
+            : int.tryParse('${data['primary_category']}');
+        _selectedSkillIds.clear();
+        if (data['skills_detail'] is List) {
+          for (final item in data['skills_detail'] as List) {
+            if (item is Map && item['skill'] != null) {
+              final sid = int.tryParse('${item['skill']}');
+              if (sid != null) _selectedSkillIds.add(sid);
+            }
+          }
+        }
+        _portfolioImages = (data['portfolio_images'] is List)
+            ? List<Map<String, dynamic>>.from(
+                (data['portfolio_images'] as List).whereType<Map<String, dynamic>>())
+            : [];
+      } else {
+        final data = await ApiService.getSeekerProfile();
+        if (!mounted) return;
+        _nameCtrl.text = data['name']?.toString() ?? user.name;
+        _phoneCtrl.text = data['phone']?.toString() ?? user.phone ?? '';
+        _addressCtrl.text = data['address_line']?.toString() ?? '';
+        _cityCtrl.text = data['city']?.toString() ?? '';
+        _areaCtrl.text = data['area']?.toString() ?? '';
+        _bioCtrl.text = data['bio']?.toString() ?? '';
+        _avatarUrl = data['avatar_url']?.toString() ?? user.primaryAvatarUrl;
+      }
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(e.toString().replaceAll('Exception: ', '')),
+            backgroundColor: AppColors.danger,
+          ),
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _isLoading = false);
+    }
+  }
+
+  Future<void> _pickAndUploadAvatar() async {
+    final user = context.read<AuthProvider>().currentUser;
+    if (user == null) return;
+    final profileType = user.role == 'karigor' ? 'karigor' : 'seeker';
+
+    await ProfileImagePickerSheet.show(
+      context,
+      hasExistingImage: _avatarUrl != null && _avatarUrl!.isNotEmpty,
+      onPicked: (file) async {
+        setState(() => _isUploadingImage = true);
+        try {
+          final res = await ApiService.uploadProfileImage(
+            filePath: file.path,
+            profileType: profileType,
+            isPrimary: true,
+          );
+          await context.read<AuthProvider>().refreshUser();
+          if (!mounted) return;
+          setState(() {
+            _avatarUrl = res['image_url']?.toString();
+            _isUploadingImage = false;
+          });
+        } catch (e) {
+          if (!mounted) return;
+          setState(() => _isUploadingImage = false);
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(
+              content: Text(e.toString().replaceAll('Exception: ', '')),
+              backgroundColor: AppColors.danger,
+            ),
+          );
+        }
+      },
+      onRemove: () async {
+        setState(() => _isUploadingImage = true);
+        try {
+          await ApiService.removePrimaryProfileImage(profileType: profileType);
+          await context.read<AuthProvider>().refreshUser();
+          if (!mounted) return;
+          setState(() {
+            _avatarUrl = null;
+            _isUploadingImage = false;
+          });
+        } catch (e) {
+          if (!mounted) return;
+          setState(() => _isUploadingImage = false);
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(
+              content: Text(e.toString().replaceAll('Exception: ', '')),
+              backgroundColor: AppColors.danger,
+            ),
+          );
+        }
+      },
+    );
+  }
+
+  Future<void> _addPortfolioImage() async {
+    await ProfileImagePickerSheet.show(
+      context,
+      hasExistingImage: false,
+      onPicked: (XFile file) async {
+        setState(() => _isUploadingImage = true);
+        try {
+          await ApiService.uploadProfileImage(
+            filePath: file.path,
+            profileType: 'karigor_portfolio',
+            isPrimary: false,
+          );
+          await _loadProfile();
+        } catch (e) {
+          if (mounted) {
+            ScaffoldMessenger.of(context).showSnackBar(
+              SnackBar(
+                content: Text(e.toString().replaceAll('Exception: ', '')),
+                backgroundColor: AppColors.danger,
+              ),
+            );
+          }
+        } finally {
+          if (mounted) setState(() => _isUploadingImage = false);
+        }
+      },
+    );
+  }
+
+  Future<void> _updateGpsLocation() async {
+    final user = context.read<AuthProvider>().currentUser;
+    if (user == null) return;
+    try {
+      var permission = await Geolocator.checkPermission();
+      if (permission == LocationPermission.denied) {
+        permission = await Geolocator.requestPermission();
+      }
+      if (permission == LocationPermission.denied ||
+          permission == LocationPermission.deniedForever) {
+        throw Exception('Location permission denied');
+      }
+      final pos = await Geolocator.getCurrentPosition(desiredAccuracy: LocationAccuracy.high);
+      await ApiService.updateUserLocation(
+        latitude: pos.latitude,
+        longitude: pos.longitude,
+        roleContext: user.role,
+        address: _addressCtrl.text.trim(),
+        city: _cityCtrl.text.trim(),
+        area: _areaCtrl.text.trim(),
+      );
+      await context.read<AuthProvider>().refreshUser();
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('GPS location updated!'),
+          backgroundColor: AppColors.success,
+        ),
+      );
+    } catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(e.toString().replaceAll('Exception: ', '')),
+          backgroundColor: AppColors.danger,
+        ),
+      );
+    }
+  }
+
+  Future<void> _save() async {
+    final auth = context.read<AuthProvider>();
+    final lang = context.read<LanguageProvider>();
+    final user = auth.currentUser;
+    if (user == null) return;
+
+    setState(() => _isSaving = true);
+    try {
+      if (user.role == 'karigor') {
+        await ApiService.updateKarigorProfile({
+          'name': _nameCtrl.text.trim(),
+          'phone': _phoneCtrl.text.trim(),
+          'professional_title': _titleCtrl.text.trim(),
+          if (_selectedCategoryId != null) 'primary_category': _selectedCategoryId,
+          'bio': _bioCtrl.text.trim(),
+          'address_line': _addressCtrl.text.trim(),
+          'city': _cityCtrl.text.trim(),
+          'area': _areaCtrl.text.trim(),
+          'experience_years': int.tryParse(_expCtrl.text.trim()) ?? 0,
+          'hourly_rate': double.tryParse(_rateCtrl.text.trim()) ?? 0.0,
+          'is_online': _isOnline,
+          'skill_ids': _selectedSkillIds.toList(),
+          'is_profile_complete': true,
+        });
+      } else {
+        await ApiService.updateSeekerProfile({
+          'name': _nameCtrl.text.trim(),
+          'phone': _phoneCtrl.text.trim(),
+          'bio': _bioCtrl.text.trim(),
+          'address_line': _addressCtrl.text.trim(),
+          'city': _cityCtrl.text.trim(),
+          'area': _areaCtrl.text.trim(),
+          'is_profile_complete': true,
+        });
+      }
+
+      await auth.refreshUser();
+      if (!mounted) return;
+      setState(() => _isSaving = false);
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(lang.t('profile_updated_msg')),
+          backgroundColor: AppColors.success,
+        ),
+      );
+      Navigator.pop(context, true);
+    } catch (e) {
+      if (!mounted) return;
+      setState(() => _isSaving = false);
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(e.toString().replaceAll('Exception: ', '')),
+          backgroundColor: AppColors.danger,
+        ),
+      );
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final lang = context.watch<LanguageProvider>();
+    final user = context.watch<AuthProvider>().currentUser;
+    final isKarigor = user?.role == 'karigor';
+
+    return Scaffold(
+      backgroundColor: AppColors.clayBg,
+      appBar: AppBar(
+        backgroundColor: AppColors.panel,
+        foregroundColor: AppColors.ink,
+        title: Text(lang.t('edit_profile_title')),
+        actions: [
+          TextButton(
+            onPressed: (_isSaving || _isLoading) ? null : _save,
+            child: Text(
+              lang.t('save'),
+              style: const TextStyle(color: AppColors.terracotta, fontWeight: FontWeight.bold),
+            ),
+          ),
+        ],
+      ),
+      body: _isLoading
+          ? const Center(child: CircularProgressIndicator(color: AppColors.terracotta))
+          : SingleChildScrollView(
+              padding: const EdgeInsets.all(20),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Center(
+                    child: Stack(
+                      children: [
+                        ProfileAvatar(
+                          imageUrl: _avatarUrl,
+                          name: _nameCtrl.text.isNotEmpty ? _nameCtrl.text : (user?.name ?? 'K'),
+                          size: 92,
+                          borderRadius: 46,
+                        ),
+                        Positioned(
+                          right: 0,
+                          bottom: 0,
+                          child: InkWell(
+                            onTap: _isUploadingImage ? null : _pickAndUploadAvatar,
+                            child: Container(
+                              padding: const EdgeInsets.all(8),
+                              decoration: const BoxDecoration(
+                                color: AppColors.terracotta,
+                                shape: BoxShape.circle,
+                              ),
+                              child: _isUploadingImage
+                                  ? const SizedBox(
+                                      width: 16,
+                                      height: 16,
+                                      child: CircularProgressIndicator(color: Colors.white, strokeWidth: 2),
+                                    )
+                                  : const Icon(Icons.camera_alt, color: Colors.white, size: 16),
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                  const SizedBox(height: 20),
+                  TextField(
+                    controller: _nameCtrl,
+                    decoration: InputDecoration(labelText: lang.t('full_name_label')),
+                  ),
+                  const SizedBox(height: 12),
+                  TextField(
+                    controller: _phoneCtrl,
+                    keyboardType: TextInputType.phone,
+                    decoration: InputDecoration(labelText: lang.t('phone_label')),
+                  ),
+                  if (isKarigor) ...[
+                    const SizedBox(height: 12),
+                    TextField(
+                      controller: _titleCtrl,
+                      decoration: InputDecoration(labelText: lang.t('professional_title_label')),
+                    ),
+                    const SizedBox(height: 12),
+                    DropdownButtonFormField<int>(
+                      value: _categories.any((c) => c['id'] == _selectedCategoryId)
+                          ? _selectedCategoryId
+                          : null,
+                      decoration: InputDecoration(labelText: lang.t('select_profession')),
+                      items: _categories
+                          .map((c) => DropdownMenuItem<int>(
+                                value: c['id'] as int,
+                                child: Text(
+                                  lang.isBengali
+                                      ? '${c['name_bn']}'
+                                      : '${c['name_en']}',
+                                ),
+                              ))
+                          .toList(),
+                      onChanged: (val) => setState(() => _selectedCategoryId = val),
+                    ),
+                    const SizedBox(height: 12),
+                    Row(
+                      children: [
+                        Expanded(
+                          child: TextField(
+                            controller: _expCtrl,
+                            keyboardType: TextInputType.number,
+                            decoration: InputDecoration(labelText: lang.t('experience_years_label')),
+                          ),
+                        ),
+                        const SizedBox(width: 12),
+                        Expanded(
+                          child: TextField(
+                            controller: _rateCtrl,
+                            keyboardType: TextInputType.number,
+                            decoration: InputDecoration(labelText: lang.t('hourly_rate_label')),
+                          ),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 12),
+                    SwitchListTile(
+                      contentPadding: EdgeInsets.zero,
+                      title: Text(lang.t('toggle_online')),
+                      value: _isOnline,
+                      activeColor: AppColors.success,
+                      onChanged: (v) => setState(() => _isOnline = v),
+                    ),
+                    const SizedBox(height: 8),
+                    Text(
+                      lang.t('skills_label'),
+                      style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 13.5),
+                    ),
+                    const SizedBox(height: 8),
+                    Wrap(
+                      spacing: 8,
+                      runSpacing: 6,
+                      children: _skills.map((s) {
+                        final id = s['id'] as int;
+                        final selected = _selectedSkillIds.contains(id);
+                        return FilterChip(
+                          label: Text(lang.isBengali ? '${s['name_bn']}' : '${s['name_en']}'),
+                          selected: selected,
+                          selectedColor: AppColors.terracotta.withValues(alpha: 0.2),
+                          onSelected: (val) {
+                            setState(() {
+                              if (val) {
+                                _selectedSkillIds.add(id);
+                              } else {
+                                _selectedSkillIds.remove(id);
+                              }
+                            });
+                          },
+                        );
+                      }).toList(),
+                    ),
+                  ],
+                  const SizedBox(height: 12),
+                  TextField(
+                    controller: _addressCtrl,
+                    decoration: InputDecoration(labelText: lang.t('address_label')),
+                  ),
+                  const SizedBox(height: 12),
+                  Row(
+                    children: [
+                      Expanded(
+                        child: TextField(
+                          controller: _cityCtrl,
+                          decoration: InputDecoration(labelText: lang.t('city_label')),
+                        ),
+                      ),
+                      const SizedBox(width: 12),
+                      Expanded(
+                        child: TextField(
+                          controller: _areaCtrl,
+                          decoration: InputDecoration(labelText: lang.t('area_label')),
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 12),
+                  TextField(
+                    controller: _bioCtrl,
+                    maxLines: 3,
+                    decoration: InputDecoration(labelText: lang.t('bio_label')),
+                  ),
+                  const SizedBox(height: 14),
+                  OutlinedButton.icon(
+                    onPressed: _updateGpsLocation,
+                    icon: const Icon(Icons.my_location),
+                    label: Text(lang.t('update_gps_btn')),
+                  ),
+                  if (isKarigor) ...[
+                    const SizedBox(height: 20),
+                    Row(
+                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                      children: [
+                        Text(
+                          lang.t('portfolio_images_label'),
+                          style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 14),
+                        ),
+                        TextButton.icon(
+                          onPressed: _isUploadingImage ? null : _addPortfolioImage,
+                          icon: const Icon(Icons.add_a_photo_outlined, size: 18),
+                          label: Text(lang.t('add_portfolio_btn')),
+                        ),
+                      ],
+                    ),
+                    if (_portfolioImages.isNotEmpty)
+                      SizedBox(
+                        height: 96,
+                        child: ListView.separated(
+                          scrollDirection: Axis.horizontal,
+                          itemCount: _portfolioImages.length,
+                          separatorBuilder: (_, __) => const SizedBox(width: 10),
+                          itemBuilder: (_, i) {
+                            final item = _portfolioImages[i];
+                            final imgUrl = item['image_url']?.toString() ?? '';
+                            final imgId = item['id'] as int;
+                            return Stack(
+                              children: [
+                                ClipRRect(
+                                  borderRadius: BorderRadius.circular(12),
+                                  child: CachedNetworkImage(
+                                    imageUrl: imgUrl,
+                                    width: 96,
+                                    height: 96,
+                                    fit: BoxFit.cover,
+                                  ),
+                                ),
+                                Positioned(
+                                  top: 4,
+                                  right: 4,
+                                  child: InkWell(
+                                    onTap: () async {
+                                      await ApiService.deleteProfileImage(imgId);
+                                      await _loadProfile();
+                                    },
+                                    child: Container(
+                                      padding: const EdgeInsets.all(4),
+                                      decoration: const BoxDecoration(
+                                        color: Colors.black54,
+                                        shape: BoxShape.circle,
+                                      ),
+                                      child: const Icon(Icons.close, color: Colors.white, size: 14),
+                                    ),
+                                  ),
+                                ),
+                              ],
+                            );
+                          },
+                        ),
+                      ),
+                  ],
+                  const SizedBox(height: 24),
+                  ElevatedButton(
+                    onPressed: _isSaving ? null : _save,
+                    child: _isSaving
+                        ? const SizedBox(
+                            width: 20,
+                            height: 20,
+                            child: CircularProgressIndicator(color: Colors.white, strokeWidth: 2),
+                          )
+                        : Text(lang.t('save')),
+                  ),
+                ],
+              ),
+            ),
+    );
+  }
+}

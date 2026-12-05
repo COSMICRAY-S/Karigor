@@ -210,3 +210,23 @@ SPECTACULAR_SETTINGS = {
 }
 
 MAX_UPLOAD_IMAGE_SIZE_MB = int(os.getenv('MAX_UPLOAD_IMAGE_SIZE_MB', '5'))
+
+# Email / OTP Settings (defaults to console backend in local dev when SMTP creds are absent)
+_smtp_user = os.getenv('EMAIL_HOST_USER', '').strip()
+_smtp_pass = os.getenv('EMAIL_HOST_PASSWORD', '').strip()
+if _smtp_user and _smtp_pass:
+    EMAIL_BACKEND = os.getenv('EMAIL_BACKEND', 'django.core.mail.backends.smtp.EmailBackend')
+else:
+    EMAIL_BACKEND = os.getenv('EMAIL_BACKEND', 'django.core.mail.backends.console.EmailBackend')
+
+EMAIL_HOST = os.getenv('EMAIL_HOST', 'smtp.gmail.com')
+EMAIL_PORT = int(os.getenv('EMAIL_PORT', '587'))
+EMAIL_USE_TLS = _get_bool('EMAIL_USE_TLS', True)
+EMAIL_HOST_USER = _smtp_user
+EMAIL_HOST_PASSWORD = _smtp_pass
+DEFAULT_FROM_EMAIL = os.getenv('DEFAULT_FROM_EMAIL', _smtp_user or 'noreply@karigorkhoj.local')
+
+OTP_EXPIRY_MINUTES = int(os.getenv('OTP_EXPIRY_MINUTES', '10'))
+OTP_RESEND_COOLDOWN_SECONDS = int(os.getenv('OTP_RESEND_COOLDOWN_SECONDS', '30'))
+OTP_MAX_RESENDS_PER_WINDOW = int(os.getenv('OTP_MAX_RESENDS_PER_WINDOW', '5'))
+DEVICE_TRUST_DAYS = int(os.getenv('DEVICE_TRUST_DAYS', '30'))

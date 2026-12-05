@@ -1,25 +1,20 @@
 """Tests for in-app notifications API."""
 
+from django.test import override_settings
 from rest_framework import status
 from rest_framework.test import APITestCase
 
 from accounts.models import User
 from notifications.services import NotificationService
+from profiles.tests import _register_and_verify
 
 
+@override_settings(DEBUG=True, EMAIL_BACKEND='django.core.mail.backends.locmem.EmailBackend')
 class NotificationsAPITests(APITestCase):
     def test_unread_count_and_mark_all_read(self):
-        reg = self.client.post(
-            '/api/auth/register',
-            {
-                'name': 'Notif User',
-                'phone': '01411111111',
-                'email': 'notif@example.com',
-                'password': 'pass123',
-                'role': 'seeker',
-            },
-            format='json',
-        ).data
+        reg = _register_and_verify(
+            self.client, name='Notif User', email='notif@example.com', role='seeker', device_id='dn'
+        )
         user = User.objects.get(pk=reg['user']['id'])
         NotificationService.create_notification(user=user, title='N1', body='Body 1')
         NotificationService.create_notification(user=user, title='N2', body='Body 2')

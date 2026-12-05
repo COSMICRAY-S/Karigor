@@ -82,9 +82,12 @@ class UserLocationSerializer(serializers.ModelSerializer):
 
 class SeekerProfileSerializer(serializers.ModelSerializer):
     user_id = serializers.IntegerField(source='user.id', read_only=True)
-    name = serializers.CharField(source='user.name', read_only=True)
-    phone = serializers.CharField(source='user.phone', read_only=True)
+    name = serializers.CharField(source='user.name', max_length=255, required=False)
+    phone = serializers.CharField(
+        source='user.phone', max_length=50, required=False, allow_blank=True, allow_null=True
+    )
     email = serializers.EmailField(source='user.email', read_only=True)
+    avatar_url = serializers.SerializerMethodField()
 
     class Meta:
         model = SeekerProfile
@@ -104,13 +107,52 @@ class SeekerProfileSerializer(serializers.ModelSerializer):
             'total_requests',
             'completed_bookings',
             'is_profile_complete',
+            'avatar_url',
             'created_at',
             'updated_at',
         ]
         read_only_fields = ['id', 'total_requests', 'completed_bookings', 'created_at', 'updated_at']
 
+    def get_avatar_url(self, obj):
+        request = self.context.get('request')
+        images = [i for i in obj.user.profile_images.all() if i.profile_type != 'karigor_portfolio']
+        chosen = (
+            next((i for i in images if i.profile_type == 'seeker' and i.is_primary), None)
+            or next((i for i in images if i.is_primary), None)
+            or next(iter(images), None)
+        )
+        if not chosen or not chosen.image:
+            return None
+        return request.build_absolute_uri(chosen.image.url) if request else chosen.image.url
+
+    def update(self, instance, validated_data):
+        user_data = validated_data.pop('user', {})
+        user = instance.user
+        update_user_fields = []
+        if 'name' in user_data:
+            new_name = user_data['name'].strip()
+            if new_name:
+                user.name = new_name
+                update_user_fields.append('name')
+                if not validated_data.get('display_name'):
+                    validated_data['display_name'] = new_name
+        if 'phone' in user_data:
+            raw_phone = (user_data['phone'] or '').strip()
+            new_phone = raw_phone or None
+            if new_phone and type(user).objects.filter(phone=new_phone).exclude(pk=user.pk).exists():
+                raise serializers.ValidationError({'phone': 'এই ফোন নম্বরটি ইতিমধ্যে ব্যবহৃত হয়েছে'})
+            user.phone = new_phone
+            update_user_fields.append('phone')
+        if update_user_fields:
+            user.save(update_fields=update_user_fields + ['updated_at'])
+        return super().update(instance, validated_data)
+
 
 class KarigorProfileUpdateSerializer(serializers.ModelSerializer):
+    name = serializers.CharField(max_length=255, required=False, write_only=True)
+    phone = serializers.CharField(
+        max_length=50, required=False, allow_blank=True, allow_null=True, write_only=True
+    )
     skill_ids = serializers.ListField(
         child=serializers.IntegerField(min_value=1),
         required=False,
@@ -120,6 +162,9 @@ class KarigorProfileUpdateSerializer(serializers.ModelSerializer):
     class Meta:
         model = KarigorProfile
         fields = [
+            'name',
+            'phone',
+            'professional_title',
             'display_name',
             'primary_category',
             'service_category',
@@ -143,11 +188,13 @@ class ProviderPublicSerializer(serializers.ModelSerializer):
     profile_id = serializers.IntegerField(source='pk', read_only=True)
     name = serializers.CharField(source='user.name', read_only=True)
     phone = serializers.CharField(source='user.phone', read_only=True)
+    email = serializers.EmailField(source='user.email', read_only=True)
     category = serializers.CharField(source='service_category', read_only=True)
     primary_category_detail = ServiceCategorySerializer(source='primary_category', read_only=True)
     skills_detail = KarigorSkillSerializer(source='karigor_skills', many=True, read_only=True)
     distance = serializers.SerializerMethodField()
     avatar_url = serializers.SerializerMethodField()
+    portfolio_images = serializers.SerializerMethodField()
 
     class Meta:
         model = KarigorProfile
@@ -156,6 +203,8 @@ class ProviderPublicSerializer(serializers.ModelSerializer):
             'profile_id',
             'name',
             'phone',
+            'email',
+            'professional_title',
             'display_name',
             'category',
             'service_category',
@@ -178,6 +227,7 @@ class ProviderPublicSerializer(serializers.ModelSerializer):
             'longitude',
             'distance',
             'avatar_url',
+            'portfolio_images',
         ]
 
     def get_distance(self, obj) -> float:
@@ -185,7 +235,7 @@ class ProviderPublicSerializer(serializers.ModelSerializer):
 
     def get_avatar_url(self, obj):
         request = self.context.get('request')
-        images = obj.user.profile_images.all()
+        images = [i for i in obj.user.profile_images.all() if i.profile_type != 'karigor_portfolio']
         chosen = (
             next((i for i in images if i.profile_type == 'karigor' and i.is_primary), None)
             or next((i for i in images if i.is_primary), None)
@@ -194,3 +244,18 @@ class ProviderPublicSerializer(serializers.ModelSerializer):
         if not chosen or not chosen.image:
             return None
         return request.build_absolute_uri(chosen.image.url) if request else chosen.image.url
+
+    def get_portfolio_images(self, obj):
+        request = self.context.get('request')
+        portfolio = [
+            i for i in obj.user.profile_images.all() if i.profile_type == 'karigor_portfolio'
+        ]
+        return [
+            {
+                'id': img.id,
+                'image_url': request.build_absolute_uri(img.image.url) if request else img.image.url,
+                'caption': img.caption,
+            }
+            for img in portfolio
+            if img.image
+        ]

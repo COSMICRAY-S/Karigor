@@ -4,6 +4,7 @@ import '../../services/auth_provider.dart';
 import '../../services/language_provider.dart';
 import '../../theme/app_theme.dart';
 import '../../widgets/language_switch_button.dart';
+import 'otp_verification_screen.dart';
 
 class RegisterScreen extends StatefulWidget {
   final String role;
@@ -15,57 +16,85 @@ class RegisterScreen extends StatefulWidget {
 
 class _RegisterScreenState extends State<RegisterScreen> {
   final _nameController = TextEditingController();
-  final _phoneController = TextEditingController();
   final _emailController = TextEditingController();
   final _passwordController = TextEditingController();
+  final _confirmPasswordController = TextEditingController();
+  late String _selectedRole;
   bool _obscurePassword = true;
+  bool _obscureConfirm = true;
+
+  @override
+  void initState() {
+    super.initState();
+    _selectedRole = widget.role == 'karigor' ? 'karigor' : 'seeker';
+  }
 
   @override
   void dispose() {
     _nameController.dispose();
-    _phoneController.dispose();
     _emailController.dispose();
     _passwordController.dispose();
+    _confirmPasswordController.dispose();
     super.dispose();
   }
 
   Future<void> _register() async {
     final lang = context.read<LanguageProvider>();
-    if (_nameController.text.isEmpty ||
-        _phoneController.text.isEmpty ||
-        _emailController.text.trim().isEmpty ||
-        _passwordController.text.isEmpty) {
+    final name = _nameController.text.trim();
+    final email = _emailController.text.trim();
+    final password = _passwordController.text;
+    final confirm = _confirmPasswordController.text;
+
+    if (name.isEmpty || email.isEmpty || password.isEmpty || confirm.isEmpty) {
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(content: Text(lang.t('fill_all_fields'))),
       );
       return;
     }
-
-    if (_passwordController.text.length < 4) {
+    if (!email.contains('@') || !email.contains('.')) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(lang.t('valid_email_required'))),
+      );
+      return;
+    }
+    if (password.length < 6) {
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(content: Text(lang.t('password_min_length'))),
       );
       return;
     }
+    if (password != confirm) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(lang.t('passwords_do_not_match'))),
+      );
+      return;
+    }
 
     final auth = context.read<AuthProvider>();
-    final success = await auth.register(
-      _nameController.text,
-      _phoneController.text,
-      _emailController.text.trim(),
-      _passwordController.text,
-      widget.role,
+    final ok = await auth.register(
+      name: name,
+      email: email,
+      password: password,
+      confirmPassword: confirm,
+      role: _selectedRole,
     );
 
-    if (success && mounted) {
-      final route =
-          widget.role == 'karigor' ? '/karigor-home' : '/seeker-home';
-      Navigator.pushNamedAndRemoveUntil(context, route, (r) => false);
-    } else if (mounted && auth.error != null) {
+    if (!mounted) return;
+    if (ok) {
+      Navigator.push(
+        context,
+        MaterialPageRoute(
+          builder: (_) => OtpVerificationScreen(
+            email: auth.pendingEmail ?? email,
+            purpose: 'email_verification',
+          ),
+        ),
+      );
+    } else if (auth.error != null) {
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
-          content: Text('${lang.t('error')}: ${auth.error.toString().replaceAll('Exception: ', '')}'),
-          backgroundColor: Colors.red,
+          content: Text(auth.error!),
+          backgroundColor: AppColors.danger,
         ),
       );
     }
@@ -74,7 +103,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
   @override
   Widget build(BuildContext context) {
     final lang = context.watch<LanguageProvider>();
-    final isKarigor = widget.role == 'karigor';
+    final isKarigor = _selectedRole == 'karigor';
     final primaryColor = isKarigor ? AppColors.terracotta : AppColors.slate;
     final canPop = Navigator.canPop(context);
 
@@ -118,67 +147,83 @@ class _RegisterScreenState extends State<RegisterScreen> {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
+            const SizedBox(height: 12),
+            Text(
+              isKarigor ? lang.t('karigor_reg_heading') : lang.t('seeker_reg_heading'),
+              textAlign: TextAlign.center,
+              style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold, color: primaryColor),
+            ),
             const SizedBox(height: 20),
             Text(
-              isKarigor
-                  ? lang.t('karigor_reg_heading')
-                  : lang.t('seeker_reg_heading'),
-              textAlign: TextAlign.center,
-              style: TextStyle(
-                  fontSize: 20,
-                  fontWeight: FontWeight.bold,
-                  color: primaryColor),
+              lang.t('account_type_label'),
+              style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: AppColors.ink),
             ),
-            const SizedBox(height: 28),
+            const SizedBox(height: 8),
+            SegmentedButton<String>(
+              segments: [
+                ButtonSegment(
+                  value: 'seeker',
+                  label: Text(lang.t('seeker_card_title')),
+                  icon: const Icon(Icons.search),
+                ),
+                ButtonSegment(
+                  value: 'karigor',
+                  label: Text(lang.t('karigor_card_title')),
+                  icon: const Icon(Icons.construction),
+                ),
+              ],
+              selected: {_selectedRole},
+              onSelectionChanged: (set) => setState(() => _selectedRole = set.first),
+            ),
+            const SizedBox(height: 18),
             TextField(
               controller: _nameController,
               decoration: InputDecoration(
                 labelText: lang.t('full_name_label'),
-                prefixIcon: const Icon(Icons.person),
+                prefixIcon: const Icon(Icons.person_outline),
               ),
             ),
-            const SizedBox(height: 16),
-            TextField(
-              controller: _phoneController,
-              keyboardType: TextInputType.phone,
-              decoration: InputDecoration(
-                labelText: lang.t('phone_label'),
-                prefixIcon: const Icon(Icons.phone),
-                hintText: lang.t('phone_hint'),
-              ),
-            ),
-            const SizedBox(height: 16),
+            const SizedBox(height: 14),
             TextField(
               controller: _emailController,
               keyboardType: TextInputType.emailAddress,
               decoration: InputDecoration(
                 labelText: lang.t('email_label'),
-                prefixIcon: const Icon(Icons.email),
+                prefixIcon: const Icon(Icons.email_outlined),
                 hintText: lang.t('email_hint'),
               ),
             ),
-            const SizedBox(height: 16),
+            const SizedBox(height: 14),
             TextField(
               controller: _passwordController,
               obscureText: _obscurePassword,
               decoration: InputDecoration(
-                labelText: '${lang.t('password_label')} (${lang.t('password_min_length')})',
-                prefixIcon: const Icon(Icons.lock),
+                labelText: lang.t('password_label'),
+                prefixIcon: const Icon(Icons.lock_outline),
                 suffixIcon: IconButton(
-                  icon: Icon(_obscurePassword
-                      ? Icons.visibility
-                      : Icons.visibility_off),
-                  onPressed: () =>
-                      setState(() => _obscurePassword = !_obscurePassword),
+                  icon: Icon(_obscurePassword ? Icons.visibility : Icons.visibility_off),
+                  onPressed: () => setState(() => _obscurePassword = !_obscurePassword),
                 ),
               ),
             ),
-            const SizedBox(height: 30),
+            const SizedBox(height: 14),
+            TextField(
+              controller: _confirmPasswordController,
+              obscureText: _obscureConfirm,
+              decoration: InputDecoration(
+                labelText: lang.t('confirm_password_label'),
+                prefixIcon: const Icon(Icons.lock_reset_outlined),
+                suffixIcon: IconButton(
+                  icon: Icon(_obscureConfirm ? Icons.visibility : Icons.visibility_off),
+                  onPressed: () => setState(() => _obscureConfirm = !_obscureConfirm),
+                ),
+              ),
+            ),
+            const SizedBox(height: 26),
             Consumer<AuthProvider>(
               builder: (_, auth, __) {
                 return ElevatedButton(
-                  style:
-                      ElevatedButton.styleFrom(backgroundColor: primaryColor),
+                  style: ElevatedButton.styleFrom(backgroundColor: primaryColor),
                   onPressed: auth.isLoading ? null : _register,
                   child: auth.isLoading
                       ? const CircularProgressIndicator(color: Colors.white)
@@ -187,11 +232,13 @@ class _RegisterScreenState extends State<RegisterScreen> {
                 );
               },
             ),
-            const SizedBox(height: 16),
+            const SizedBox(height: 14),
             TextButton(
               onPressed: () => Navigator.pushReplacementNamed(
-                  context, '/login',
-                  arguments: widget.role),
+                context,
+                '/login',
+                arguments: _selectedRole,
+              ),
               child: Text(
                 lang.t('already_have_account'),
                 style: TextStyle(color: primaryColor),

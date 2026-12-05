@@ -11,6 +11,8 @@ import 'screens/seeker/all_karigors_screen.dart';
 import 'screens/seeker/karigor_ai_chat_screen.dart';
 import 'screens/karigor/karigor_home_screen.dart';
 import 'screens/karigor/karigor_profile_screen.dart';
+import 'screens/profile/edit_profile_screen.dart';
+import 'screens/profile/profile_screen.dart';
 import 'screens/settings_screen.dart';
 
 class AppRouter {
@@ -48,6 +50,10 @@ class AppRouter {
       case '/karigor-profile':
         return MaterialPageRoute(
             builder: (_) => const KarigorProfileScreen());
+      case '/profile':
+        return MaterialPageRoute(builder: (_) => const ProfileScreen());
+      case '/edit-profile':
+        return MaterialPageRoute(builder: (_) => const EditProfileScreen());
       default:
         return MaterialPageRoute(
           builder: (_) => Scaffold(

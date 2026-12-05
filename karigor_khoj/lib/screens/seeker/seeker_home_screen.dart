@@ -9,6 +9,7 @@ import '../../theme/app_theme.dart';
 import '../../widgets/request_job_modal.dart';
 import '../../services/language_provider.dart';
 import '../../widgets/language_switch_button.dart';
+import '../../widgets/profile_avatar.dart';
 import 'all_karigors_screen.dart';
 import 'karigor_ai_chat_screen.dart';
 import 'karigor_direct_chat_screen.dart';
@@ -48,7 +49,7 @@ class _SeekerHomeScreenState extends State<SeekerHomeScreen> {
     final auth = context.read<AuthProvider>();
     await _repo.fetchFromBackend(lat: _seekerLat, lng: _seekerLng);
     if (auth.currentUser != null) {
-      setState(() => _isLoadingBackendRequests = true);
+      if (mounted) setState(() => _isLoadingBackendRequests = true);
       try {
         final reqs = await ApiService.getJobsForSeeker(auth.currentUser!.id);
         if (mounted) {
@@ -139,8 +140,8 @@ class _SeekerHomeScreenState extends State<SeekerHomeScreen> {
 
   Widget _buildHomeTab(AuthProvider auth) {
     final lang = context.watch<LanguageProvider>();
-    final userName = auth.currentUser?.name.isNotEmpty == true ? auth.currentUser!.name : (lang.isEnglish ? 'Rafi' : 'রাফি');
-    final userInit = userName.trim().isNotEmpty ? userName.trim().substring(0, 1) : 'R';
+    final user = auth.currentUser;
+    final userName = user?.name.isNotEmpty == true ? user!.name : 'Guest';
     final nearby = _repo.allProviders.take(4).toList();
 
     return RefreshIndicator(
@@ -169,21 +170,14 @@ class _SeekerHomeScreenState extends State<SeekerHomeScreen> {
                   children: [
                     const LanguageSwitchButton(isDark: false),
                     const SizedBox(width: 8),
-                    Container(
-                      width: 38,
-                      height: 38,
-                      decoration: const BoxDecoration(
-                        gradient: AppColors.slateLightGradient,
-                        shape: BoxShape.circle,
-                      ),
-                      alignment: Alignment.center,
-                      child: Text(
-                        userInit,
-                        style: const TextStyle(
-                          color: Colors.white,
-                          fontSize: 16,
-                          fontWeight: FontWeight.bold,
-                        ),
+                    InkWell(
+                      onTap: () => Navigator.pushNamed(context, '/edit-profile'),
+                      child: ProfileAvatar(
+                        imageUrl: user?.primaryAvatarUrl,
+                        name: userName,
+                        size: 38,
+                        borderRadius: 19,
+                        fallbackGradient: AppColors.slateLightGradient,
                       ),
                     ),
                   ],
@@ -818,8 +812,7 @@ class _SeekerHomeScreenState extends State<SeekerHomeScreen> {
 
   Widget _buildProfileTab(AuthProvider auth) {
     final user = auth.currentUser;
-    final name = user?.name.isNotEmpty == true ? user!.name : 'রাফি হাসান';
-    final initial = name.trim().isNotEmpty ? name.trim().substring(0, 1) : 'র';
+    final name = user?.name.isNotEmpty == true ? user!.name : 'Guest';
     final activeChats = _repo.directChats;
 
     return SingleChildScrollView(
@@ -838,36 +831,43 @@ class _SeekerHomeScreenState extends State<SeekerHomeScreen> {
             ),
             child: Row(
               children: [
-                Container(
-                  width: 56,
-                  height: 56,
-                  decoration: const BoxDecoration(
-                    gradient: AppColors.slateLightGradient,
-                    shape: BoxShape.circle,
-                  ),
-                  alignment: Alignment.center,
-                  child: Text(
-                    initial,
-                    style: const TextStyle(color: Colors.white, fontSize: 22, fontWeight: FontWeight.bold),
-                  ),
+                ProfileAvatar(
+                  imageUrl: user?.primaryAvatarUrl,
+                  name: name,
+                  size: 56,
+                  borderRadius: 28,
+                  fallbackGradient: AppColors.slateLightGradient,
                 ),
                 const SizedBox(width: 14),
-                Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      name,
-                      style: const TextStyle(fontSize: 17, fontWeight: FontWeight.bold, color: AppColors.ink),
-                    ),
-                    const SizedBox(height: 2),
-                    const Text(
-                      'সেবা গ্রহণকারী',
-                      style: TextStyle(fontSize: 12.5, color: AppColors.inkSoft),
-                    ),
-                  ],
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        name,
+                        style: const TextStyle(fontSize: 17, fontWeight: FontWeight.bold, color: AppColors.ink),
+                      ),
+                      const SizedBox(height: 2),
+                      Text(
+                        user?.email ?? 'সেবা গ্রহণকারী',
+                        style: const TextStyle(fontSize: 12.5, color: AppColors.inkSoft),
+                      ),
+                    ],
+                  ),
+                ),
+                IconButton(
+                  icon: const Icon(Icons.edit_outlined, color: AppColors.terracotta),
+                  onPressed: () => Navigator.pushNamed(context, '/edit-profile'),
                 ),
               ],
             ),
+          ),
+          const SizedBox(height: 12),
+          ElevatedButton.icon(
+            style: ElevatedButton.styleFrom(backgroundColor: AppColors.terracotta),
+            icon: const Icon(Icons.edit_outlined, size: 18),
+            label: Text(context.watch<LanguageProvider>().t('edit_profile_title')),
+            onPressed: () => Navigator.pushNamed(context, '/edit-profile'),
           ),
           const SizedBox(height: 20),
 

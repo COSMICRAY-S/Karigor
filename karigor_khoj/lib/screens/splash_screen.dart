@@ -33,6 +33,7 @@ class _SplashScreenState extends State<SplashScreen>
 
     final auth = context.read<AuthProvider>();
     await auth.loadSavedUser();
+    if (!mounted) return;
 
     if (auth.isLoggedIn) {
       final route =

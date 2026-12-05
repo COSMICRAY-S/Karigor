@@ -1,146 +1,297 @@
-"""Tests for authentication, shared-role switching, OTP password reset, and devices."""
+"""Tests for Phase 3 registration, email OTP, new-device trust, rate limiting, and password reset."""
+
+from datetime import timedelta
 
 from django.test import override_settings
+from django.utils import timezone
 from rest_framework import status
 from rest_framework.test import APITestCase
 
-from accounts.models import DeviceRegistration, User
+from accounts.models import DeviceRegistration, EmailOTP, User
 
 
 class AccountsAPITests(APITestCase):
-    def test_register_login_phone_and_email_and_shared_role_switch(self):
-        # Register seeker (no trailing slash — matches Flutter ApiService)
-        res = self.client.post(
+    @override_settings(DEBUG=True, EMAIL_BACKEND='django.core.mail.backends.locmem.EmailBackend')
+    def test_register_email_verification_incorrect_and_expired_otp_and_resend(self):
+        # Password mismatch rejected
+        bad_pw = self.client.post(
             '/api/auth/register',
             {
                 'name': 'Rafi Hasan',
-                'phone': '01711111111',
-                'email': 'Rafi@Example.com',
+                'email': 'rafi@example.com',
                 'password': 'secret123',
+                'confirm_password': 'different',
                 'role': 'seeker',
             },
             format='json',
         )
-        self.assertEqual(res.status_code, status.HTTP_201_CREATED)
-        self.assertIn('token', res.data)
-        self.assertIn('access', res.data)
-        self.assertIn('refresh', res.data)
-        self.assertEqual(res.data['user']['email'], 'rafi@example.com')
-        self.assertTrue(res.data['user']['has_seeker_profile'])
-        self.assertFalse(res.data['user']['has_karigor_profile'])
+        self.assertEqual(bad_pw.status_code, status.HTTP_400_BAD_REQUEST)
 
-        # Login via email (case-insensitive)
-        login_res = self.client.post(
-            '/api/auth/login',
-            {'identifier': 'RAFI@example.com', 'password': 'secret123', 'role': 'seeker'},
-            format='json',
-        )
-        self.assertEqual(login_res.status_code, status.HTTP_200_OK)
-        access = login_res.data['access']
-
-        # Role mismatch without karigor profile is rejected
-        bad_role = self.client.post(
-            '/api/auth/login',
-            {'phone': '01711111111', 'password': 'secret123', 'role': 'karigor'},
-            format='json',
-        )
-        self.assertEqual(bad_role.status_code, status.HTTP_401_UNAUTHORIZED)
-
-        # Shared account switches role to karigor and auto-creates KarigorProfile
-        self.client.credentials(HTTP_AUTHORIZATION=f'Bearer {access}')
-        switch_res = self.client.post(
-            '/api/auth/switch-role',
-            {'role': 'karigor'},
-            format='json',
-        )
-        self.assertEqual(switch_res.status_code, status.HTTP_200_OK)
-        self.assertEqual(switch_res.data['user']['role'], 'karigor')
-        self.assertTrue(switch_res.data['user']['has_seeker_profile'])
-        self.assertTrue(switch_res.data['user']['has_karigor_profile'])
-        self.assertEqual(User.objects.count(), 1)
-
-    @override_settings(DEBUG=True)
-    def test_otp_password_reset_flow_and_blocks_missing_otp(self):
-        self.client.post(
+        # Register Seeker
+        reg = self.client.post(
             '/api/auth/register',
             {
-                'name': 'Karim',
-                'phone': '01722222222',
-                'email': 'karim@example.com',
-                'password': 'oldpass',
-                'role': 'karigor',
+                'name': 'Rafi Hasan',
+                'email': 'Rafi@Example.com',
+                'password': 'secret123',
+                'confirm_password': 'secret123',
+                'role': 'seeker',
+                'device_id': 'dev-1',
             },
             format='json',
         )
+        self.assertEqual(reg.status_code, status.HTTP_201_CREATED)
+        self.assertTrue(reg.data['requires_verification'])
+        otp = reg.data['debug_otp']
 
-        # Legacy endpoint without OTP must fail
+        # Duplicate email rejected
+        dup = self.client.post(
+            '/api/auth/register',
+            {
+                'name': 'Dup',
+                'email': 'rafi@example.com',
+                'password': 'secret123',
+                'confirm_password': 'secret123',
+                'role': 'seeker',
+            },
+            format='json',
+        )
+        self.assertEqual(dup.status_code, status.HTTP_400_BAD_REQUEST)
+
+        # Incorrect OTP rejected
+        wrong = self.client.post(
+            '/api/auth/verify-email',
+            {'email': 'rafi@example.com', 'otp': '000000', 'device_id': 'dev-1'},
+            format='json',
+        )
+        self.assertEqual(wrong.status_code, status.HTTP_400_BAD_REQUEST)
+
+        # Resend OTP immediately triggers cooldown rate limit (429)
+        too_soon = self.client.post(
+            '/api/auth/resend-otp',
+            {'email': 'rafi@example.com', 'purpose': 'email_verification'},
+            format='json',
+        )
+        self.assertEqual(too_soon.status_code, status.HTTP_429_TOO_MANY_REQUESTS)
+
+        # Verify expired OTP is rejected
+        EmailOTP.objects.filter(user__email='rafi@example.com').update(
+            expires_at=timezone.now() - timedelta(minutes=1)
+        )
+        expired = self.client.post(
+            '/api/auth/verify-email',
+            {'email': 'rafi@example.com', 'otp': otp, 'device_id': 'dev-1'},
+            format='json',
+        )
+        self.assertEqual(expired.status_code, status.HTTP_400_BAD_REQUEST)
+
+        # Resend after cooldown succeeds and activates account
+        with override_settings(OTP_RESEND_COOLDOWN_SECONDS=0):
+            resent = self.client.post(
+                '/api/auth/resend-otp',
+                {'email': 'rafi@example.com', 'purpose': 'email_verification'},
+                format='json',
+            )
+            self.assertEqual(resent.status_code, status.HTTP_200_OK)
+            new_otp = resent.data['debug_otp']
+
+        ok = self.client.post(
+            '/api/auth/verify-email',
+            {'email': 'rafi@example.com', 'otp': new_otp, 'device_id': 'dev-1'},
+            format='json',
+        )
+        self.assertEqual(ok.status_code, status.HTTP_200_OK)
+        self.assertIn('access', ok.data)
+        self.assertTrue(ok.data['user']['is_email_verified'])
+        self.assertTrue(ok.data['user']['has_seeker_profile'])
+
+    @override_settings(DEBUG=True, EMAIL_BACKEND='django.core.mail.backends.locmem.EmailBackend')
+    def test_login_trusted_device_new_device_otp_and_logout_restore(self):
+        reg = self.client.post(
+            '/api/auth/register',
+            {
+                'name': 'Karigor User',
+                'email': 'karigor@example.com',
+                'password': 'password123',
+                'confirm_password': 'password123',
+                'role': 'karigor',
+                'device_id': 'trusted-dev',
+            },
+            format='json',
+        )
+        self.client.post(
+            '/api/auth/verify-email',
+            {'email': 'karigor@example.com', 'otp': reg.data['debug_otp'], 'device_id': 'trusted-dev'},
+            format='json',
+        )
+
+        # Login from same trusted device succeeds directly without OTP
+        trusted_login = self.client.post(
+            '/api/auth/login',
+            {'email': 'karigor@example.com', 'password': 'password123', 'device_id': 'trusted-dev'},
+            format='json',
+        )
+        self.assertEqual(trusted_login.status_code, status.HTTP_200_OK)
+        self.assertIn('access', trusted_login.data)
+
+        # Logout preserves user data and device trust
+        self.client.credentials(HTTP_AUTHORIZATION=f'Bearer {trusted_login.data["access"]}')
+        logout_res = self.client.post(
+            '/api/auth/logout',
+            {'refresh': trusted_login.data['refresh']},
+            format='json',
+        )
+        self.assertEqual(logout_res.status_code, status.HTTP_200_OK)
+        self.client.credentials()
+
+        # Login again on trusted device restores existing account without OTP or duplicate profile
+        relogin = self.client.post(
+            '/api/auth/login',
+            {'email': 'karigor@example.com', 'password': 'password123', 'device_id': 'trusted-dev'},
+            format='json',
+        )
+        self.assertEqual(relogin.status_code, status.HTTP_200_OK)
+        self.assertEqual(User.objects.count(), 1)
+
+        # Login from a NEW device requires OTP
+        new_dev_login = self.client.post(
+            '/api/auth/login',
+            {'email': 'karigor@example.com', 'password': 'password123', 'device_id': 'brand-new-phone'},
+            format='json',
+        )
+        self.assertEqual(new_dev_login.status_code, status.HTTP_202_ACCEPTED)
+        self.assertTrue(new_dev_login.data['requires_device_verification'])
+
+        # Verify new device OTP -> trusts device and issues tokens
+        verify_dev = self.client.post(
+            '/api/auth/verify-device',
+            {
+                'email': 'karigor@example.com',
+                'otp': new_dev_login.data['debug_otp'],
+                'device_id': 'brand-new-phone',
+                'device_name': 'Pixel 9',
+            },
+            format='json',
+        )
+        self.assertEqual(verify_dev.status_code, status.HTTP_200_OK)
+        self.assertIn('access', verify_dev.data)
+        self.assertTrue(
+            DeviceRegistration.objects.get(
+                user__email='karigor@example.com', device_id='brand-new-phone'
+            ).is_trusted
+        )
+
+        # Expired device trust re-triggers OTP
+        DeviceRegistration.objects.filter(device_id='brand-new-phone').update(
+            trust_expires_at=timezone.now() - timedelta(days=1)
+        )
+        expired_trust = self.client.post(
+            '/api/auth/login',
+            {'email': 'karigor@example.com', 'password': 'password123', 'device_id': 'brand-new-phone'},
+            format='json',
+        )
+        self.assertEqual(expired_trust.status_code, status.HTTP_202_ACCEPTED)
+        self.assertTrue(expired_trust.data['requires_device_verification'])
+
+    @override_settings(DEBUG=True, EMAIL_BACKEND='django.core.mail.backends.locmem.EmailBackend')
+    def test_otp_password_reset_flow(self):
+        reg = self.client.post(
+            '/api/auth/register',
+            {
+                'name': 'Karim',
+                'email': 'karim@example.com',
+                'password': 'oldpass123',
+                'confirm_password': 'oldpass123',
+                'role': 'karigor',
+                'device_id': 'dev-k',
+            },
+            format='json',
+        )
+        self.client.post(
+            '/api/auth/verify-email',
+            {'email': 'karim@example.com', 'otp': reg.data['debug_otp'], 'device_id': 'dev-k'},
+            format='json',
+        )
+
+        # Missing OTP rejected
         no_otp = self.client.post(
             '/api/auth/forgot-password',
-            {'email': 'karim@example.com', 'password': 'hacked'},
+            {'email': 'karim@example.com', 'password': 'hacked123'},
             format='json',
         )
         self.assertEqual(no_otp.status_code, status.HTTP_400_BAD_REQUEST)
 
-        # Request OTP
+        # Request & confirm reset
         req_otp = self.client.post(
             '/api/auth/password-reset/request',
             {'email': 'karim@example.com'},
             format='json',
         )
         self.assertEqual(req_otp.status_code, status.HTTP_200_OK)
-        otp = req_otp.data['debug_otp']
 
-        # Confirm reset with OTP
         confirm = self.client.post(
             '/api/auth/password-reset/confirm',
-            {'email': 'karim@example.com', 'otp': otp, 'password': 'newpass123'},
+            {
+                'email': 'karim@example.com',
+                'otp': req_otp.data['debug_otp'],
+                'password': 'newpass123',
+                'confirm_password': 'newpass123',
+            },
             format='json',
         )
         self.assertEqual(confirm.status_code, status.HTTP_200_OK)
 
-        # New password works, old does not
         ok_login = self.client.post(
             '/api/auth/login',
-            {'phone': '01722222222', 'password': 'newpass123'},
+            {'email': 'karim@example.com', 'password': 'newpass123', 'device_id': 'dev-k'},
             format='json',
         )
         self.assertEqual(ok_login.status_code, status.HTTP_200_OK)
 
-    def test_device_registration_ownership_isolation(self):
-        u1 = self.client.post(
+    @override_settings(DEBUG=True, EMAIL_BACKEND='django.core.mail.backends.locmem.EmailBackend')
+    def test_shared_role_switch_and_device_isolation(self):
+        r1 = self.client.post(
             '/api/auth/register',
             {
                 'name': 'User 1',
-                'phone': '01733333331',
                 'email': 'u1@example.com',
-                'password': 'pass123',
+                'password': 'pass1234',
+                'confirm_password': 'pass1234',
                 'role': 'seeker',
+                'device_id': 'd1',
             },
             format='json',
+        )
+        u1 = self.client.post(
+            '/api/auth/verify-email',
+            {'email': 'u1@example.com', 'otp': r1.data['debug_otp'], 'device_id': 'd1'},
+            format='json',
         ).data
-        u2 = self.client.post(
+
+        r2 = self.client.post(
             '/api/auth/register',
             {
                 'name': 'User 2',
-                'phone': '01733333332',
                 'email': 'u2@example.com',
-                'password': 'pass123',
+                'password': 'pass1234',
+                'confirm_password': 'pass1234',
                 'role': 'seeker',
+                'device_id': 'd2',
             },
+            format='json',
+        )
+        u2 = self.client.post(
+            '/api/auth/verify-email',
+            {'email': 'u2@example.com', 'otp': r2.data['debug_otp'], 'device_id': 'd2'},
             format='json',
         ).data
 
         self.client.credentials(HTTP_AUTHORIZATION=f'Bearer {u1["access"]}')
-        dev_res = self.client.post(
-            '/api/devices/',
-            {'device_id': 'pixel-8', 'platform': 'android', 'fcm_token': 'tok-abc'},
-            format='json',
-        )
-        self.assertEqual(dev_res.status_code, status.HTTP_201_CREATED)
-        dev_id = dev_res.data['id']
-        self.assertEqual(DeviceRegistration.objects.count(), 1)
+        sw = self.client.post('/api/auth/switch-role', {'role': 'karigor'}, format='json')
+        self.assertEqual(sw.status_code, status.HTTP_200_OK)
+        self.assertTrue(sw.data['user']['has_seeker_profile'])
+        self.assertTrue(sw.data['user']['has_karigor_profile'])
 
-        # User 2 cannot access User 1's device
+        dev_id = DeviceRegistration.objects.get(user_id=u1['user']['id']).id
         self.client.credentials(HTTP_AUTHORIZATION=f'Bearer {u2["access"]}')
-        other_get = self.client.get(f'/api/devices/{dev_id}/')
-        self.assertEqual(other_get.status_code, status.HTTP_404_NOT_FOUND)
+        self.assertEqual(self.client.get(f'/api/devices/{dev_id}/').status_code, status.HTTP_404_NOT_FOUND)

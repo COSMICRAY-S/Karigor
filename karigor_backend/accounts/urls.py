@@ -1,4 +1,4 @@
-"""URL routes for authentication and device management."""
+"""URL routes for authentication, OTP verification, and device management."""
 
 from django.urls import include, re_path
 from rest_framework_simplejwt.views import TokenRefreshView
@@ -13,7 +13,10 @@ from .views import (
     PasswordResetConfirmView,
     PasswordResetRequestView,
     RegisterView,
+    ResendOTPView,
     SwitchRoleView,
+    VerifyDeviceView,
+    VerifyEmailView,
 )
 
 device_router = OptionalSlashRouter()
@@ -21,7 +24,10 @@ device_router.register(r'devices', DeviceRegistrationViewSet, basename='device')
 
 urlpatterns = [
     re_path(r'^auth/register/?$', RegisterView.as_view(), name='auth-register'),
+    re_path(r'^auth/verify-email/?$', VerifyEmailView.as_view(), name='auth-verify-email'),
+    re_path(r'^auth/resend-otp/?$', ResendOTPView.as_view(), name='auth-resend-otp'),
     re_path(r'^auth/login/?$', LoginView.as_view(), name='auth-login'),
+    re_path(r'^auth/verify-device/?$', VerifyDeviceView.as_view(), name='auth-verify-device'),
     re_path(r'^auth/logout/?$', LogoutView.as_view(), name='auth-logout'),
     re_path(r'^auth/refresh/?$', TokenRefreshView.as_view(), name='auth-refresh'),
     re_path(r'^auth/me/?$', MeView.as_view(), name='auth-me'),

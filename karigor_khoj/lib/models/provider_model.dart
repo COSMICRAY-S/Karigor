@@ -1,6 +1,7 @@
 class ProviderModel {
   final int id;
   final String name;
+  final String professionalTitle;
   final String category;
   final double rating;
   final int reviewCount;
@@ -11,10 +12,19 @@ class ProviderModel {
   final double distance;
   final double? latitude;
   final double? longitude;
+  final int experienceYears;
+  final double hourlyRate;
+  final String addressLine;
+  final String city;
+  final String area;
+  final String? avatarUrl;
+  final List<Map<String, dynamic>> skills;
+  final List<Map<String, dynamic>> portfolioImages;
 
   ProviderModel({
     required this.id,
     required this.name,
+    this.professionalTitle = '',
     required this.category,
     required this.rating,
     required this.reviewCount,
@@ -25,21 +35,30 @@ class ProviderModel {
     required this.distance,
     this.latitude,
     this.longitude,
+    this.experienceYears = 0,
+    this.hourlyRate = 0.0,
+    this.addressLine = '',
+    this.city = '',
+    this.area = '',
+    this.avatarUrl,
+    this.skills = const [],
+    this.portfolioImages = const [],
   });
 
   factory ProviderModel.fromJson(Map<String, dynamic> json) {
     return ProviderModel(
       id: json['id'] is int ? json['id'] : int.tryParse('${json['id']}') ?? 0,
-      name: json['name'] ?? '',
-      category: json['service_category'] ?? json['category'] ?? '',
+      name: json['name']?.toString() ?? '',
+      professionalTitle: json['professional_title']?.toString() ?? '',
+      category: json['service_category']?.toString() ?? json['category']?.toString() ?? '',
       rating: double.tryParse('${json['rating']}') ?? 0.0,
       reviewCount: json['review_count'] is int
           ? json['review_count']
           : int.tryParse('${json['review_count']}') ?? 0,
       isOnline: json['is_online'] == true || json['is_online'] == 'true',
       isVerified: json['is_verified'] == true || json['is_verified'] == 'true',
-      phone: json['phone'] ?? '',
-      bio: json['bio'] ?? '',
+      phone: json['phone']?.toString() ?? '',
+      bio: json['bio']?.toString() ?? '',
       distance: double.tryParse('${json['distance']}') ?? 0.0,
       latitude: json['latitude'] != null
           ? double.tryParse('${json['latitude']}')
@@ -47,23 +66,40 @@ class ProviderModel {
       longitude: json['longitude'] != null
           ? double.tryParse('${json['longitude']}')
           : null,
+      experienceYears: json['experience_years'] is int
+          ? json['experience_years']
+          : int.tryParse('${json['experience_years']}') ?? 0,
+      hourlyRate: double.tryParse('${json['hourly_rate']}') ?? 0.0,
+      addressLine: json['address_line']?.toString() ?? '',
+      city: json['city']?.toString() ?? '',
+      area: json['area']?.toString() ?? '',
+      avatarUrl: json['avatar_url']?.toString(),
+      skills: (json['skills_detail'] is List)
+          ? List<Map<String, dynamic>>.from(
+              (json['skills_detail'] as List).whereType<Map<String, dynamic>>())
+          : const [],
+      portfolioImages: (json['portfolio_images'] is List)
+          ? List<Map<String, dynamic>>.from(
+              (json['portfolio_images'] as List).whereType<Map<String, dynamic>>())
+          : const [],
     );
   }
 
   String get initial {
-    if (name.trim().isEmpty) return 'ক';
+    if (name.trim().isEmpty) return 'K';
     final parts = name.trim().split(RegExp(r'\s+'));
     for (final p in parts) {
       if (p.startsWith('মোঃ') || p.startsWith('মো:')) continue;
       if (p.isNotEmpty) {
-        return p.substring(0, 1);
+        return p.substring(0, 1).toUpperCase();
       }
     }
-    return name.trim().substring(0, 1);
+    return name.trim().substring(0, 1).toUpperCase();
   }
 
   String get displayTag {
+    if (professionalTitle.isNotEmpty) return professionalTitle;
     if (category.isNotEmpty) return category;
-    return 'দক্ষ কারিগর';
+    return 'Karigor';
   }
 }

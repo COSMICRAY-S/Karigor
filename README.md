@@ -153,4 +153,10 @@ flutter pub get
 flutter run
 ```
 
-*Note:* If running on Android Emulator, `ApiService.baseUrl` automatically routes to `http://10.0.2.2:3000/api`. On Web/Desktop, it uses `http://localhost:3000/api`.
+*Note:* If running on Android Emulator, `ApiService.baseUrl` automatically routes to `http://10.0.2.2:8000/api`. On Web/Desktop, it uses `http://localhost:8000/api`. You can override it with `--dart-define=API_BASE_URL=http://YOUR_IP:8000/api`.
+
+### 4. Authentication & Email OTP Flow
+
+- Registration creates an unverified account and sends a 6-digit email OTP (`/api/auth/register` -> `/api/auth/verify-email`).
+- In local development (`DEBUG=True` without SMTP credentials in `karigor_backend/.env`), OTPs are printed to the Django console and surfaced in the dev OTP hint.
+- Login (`/api/auth/login`) enforces backend-verified device trust (`DeviceRegistration`); new or expired devices require email OTP (`/api/auth/verify-device`).

@@ -5,6 +5,7 @@ import '../../services/auth_provider.dart';
 import '../../services/api_service.dart';
 import '../../services/language_provider.dart';
 import '../../widgets/language_switch_button.dart';
+import '../../widgets/profile_avatar.dart';
 import '../../models/provider_model.dart';
 import '../../theme/app_theme.dart';
 
@@ -191,8 +192,8 @@ class _KarigorHomeScreenState extends State<KarigorHomeScreen> {
   // ─── TAB 1: JOB FEED ──────────────────────────────────────
 
   Widget _buildHomeTab(AuthProvider auth) {
-    final name = auth.currentUser?.name.isNotEmpty == true ? auth.currentUser!.name : 'জসিম উদ্দিন';
-    final initial = name.trim().isNotEmpty ? name.trim().substring(0, 1) : 'জ';
+    final user = auth.currentUser;
+    final name = user?.name.isNotEmpty == true ? user!.name : 'Karigor';
 
     return RefreshIndicator(
       color: AppColors.terracotta,
@@ -220,21 +221,14 @@ class _KarigorHomeScreenState extends State<KarigorHomeScreen> {
                   children: [
                     const LanguageSwitchButton(isDark: false),
                     const SizedBox(width: 8),
-                    Container(
-                      width: 38,
-                      height: 38,
-                      decoration: const BoxDecoration(
-                        gradient: AppColors.terracottaGradient,
-                        shape: BoxShape.circle,
-                      ),
-                      alignment: Alignment.center,
-                      child: Text(
-                        initial,
-                        style: const TextStyle(
-                          color: Colors.white,
-                          fontSize: 16,
-                          fontWeight: FontWeight.bold,
-                        ),
+                    InkWell(
+                      onTap: () => Navigator.pushNamed(context, '/edit-profile'),
+                      child: ProfileAvatar(
+                        imageUrl: user?.primaryAvatarUrl,
+                        name: name,
+                        size: 38,
+                        borderRadius: 19,
+                        fallbackGradient: AppColors.terracottaGradient,
                       ),
                     ),
                   ],
@@ -666,8 +660,7 @@ class _KarigorHomeScreenState extends State<KarigorHomeScreen> {
 
   Widget _buildProfileTab(AuthProvider auth) {
     final user = auth.currentUser;
-    final name = user?.name.isNotEmpty == true ? user!.name : 'জসিম উদ্দিন';
-    final initial = name.trim().isNotEmpty ? name.trim().substring(0, 1) : 'জ';
+    final name = user?.name.isNotEmpty == true ? user!.name : 'Karigor';
 
     return SingleChildScrollView(
       padding: const EdgeInsets.all(20),
@@ -684,30 +677,40 @@ class _KarigorHomeScreenState extends State<KarigorHomeScreen> {
             ),
             child: Row(
               children: [
-                Container(
-                  width: 56,
-                  height: 56,
-                  decoration: const BoxDecoration(
-                    gradient: AppColors.terracottaGradient,
-                    shape: BoxShape.circle,
-                  ),
-                  alignment: Alignment.center,
-                  child: Text(
-                    initial,
-                    style: const TextStyle(color: Colors.white, fontSize: 22, fontWeight: FontWeight.bold),
-                  ),
+                ProfileAvatar(
+                  imageUrl: user?.primaryAvatarUrl,
+                  name: name,
+                  size: 56,
+                  borderRadius: 28,
+                  fallbackGradient: AppColors.terracottaGradient,
                 ),
                 const SizedBox(width: 14),
-                Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(name, style: const TextStyle(fontSize: 17, fontWeight: FontWeight.bold, color: AppColors.ink)),
-                    const SizedBox(height: 2),
-                    const Text('কারিগর (Provider)', style: TextStyle(fontSize: 12.5, color: AppColors.inkSoft)),
-                  ],
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(name, style: const TextStyle(fontSize: 17, fontWeight: FontWeight.bold, color: AppColors.ink)),
+                      const SizedBox(height: 2),
+                      Text(
+                        user?.email ?? 'কারিগর (Provider)',
+                        style: const TextStyle(fontSize: 12.5, color: AppColors.inkSoft),
+                      ),
+                    ],
+                  ),
+                ),
+                IconButton(
+                  icon: const Icon(Icons.edit_outlined, color: AppColors.terracotta),
+                  onPressed: () => Navigator.pushNamed(context, '/edit-profile').then((_) => _loadProfileAndJobs()),
                 ),
               ],
             ),
+          ),
+          const SizedBox(height: 12),
+          ElevatedButton.icon(
+            style: ElevatedButton.styleFrom(backgroundColor: AppColors.terracotta),
+            icon: const Icon(Icons.edit_outlined, size: 18),
+            label: Text(context.watch<LanguageProvider>().t('edit_profile_title')),
+            onPressed: () => Navigator.pushNamed(context, '/edit-profile').then((_) => _loadProfileAndJobs()),
           ),
           const SizedBox(height: 20),
 

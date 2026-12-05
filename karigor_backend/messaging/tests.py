@@ -1,46 +1,25 @@
 """Tests for 1-on-1 messaging conversations, participant isolation, and read state."""
 
+from django.test import override_settings
 from rest_framework import status
 from rest_framework.test import APITestCase
 
 from notifications.models import Notification
+from profiles.tests import _register_and_verify
 
 
+@override_settings(DEBUG=True, EMAIL_BACKEND='django.core.mail.backends.locmem.EmailBackend')
 class MessagingAPITests(APITestCase):
     def setUp(self):
-        self.seeker = self.client.post(
-            '/api/auth/register',
-            {
-                'name': 'Seeker A',
-                'phone': '01611111111',
-                'email': 'sa@example.com',
-                'password': 'pass123',
-                'role': 'seeker',
-            },
-            format='json',
-        ).data
-        self.karigor = self.client.post(
-            '/api/auth/register',
-            {
-                'name': 'Karigor B',
-                'phone': '01622222222',
-                'email': 'kb@example.com',
-                'password': 'pass123',
-                'role': 'karigor',
-            },
-            format='json',
-        ).data
-        self.outsider = self.client.post(
-            '/api/auth/register',
-            {
-                'name': 'Outsider C',
-                'phone': '01633333333',
-                'email': 'oc@example.com',
-                'password': 'pass123',
-                'role': 'seeker',
-            },
-            format='json',
-        ).data
+        self.seeker = _register_and_verify(
+            self.client, name='Seeker A', email='sa@example.com', role='seeker', device_id='msa'
+        )
+        self.karigor = _register_and_verify(
+            self.client, name='Karigor B', email='kb@example.com', role='karigor', device_id='mkb'
+        )
+        self.outsider = _register_and_verify(
+            self.client, name='Outsider C', email='oc@example.com', role='seeker', device_id='moc'
+        )
 
     def test_conversation_messaging_notifications_and_isolation(self):
         self.client.credentials(HTTP_AUTHORIZATION=f'Bearer {self.seeker["access"]}')

@@ -3,30 +3,73 @@
 from django.contrib import admin
 from django.contrib.auth.admin import UserAdmin as BaseUserAdmin
 
-from .models import DeviceRegistration, PasswordResetOTP, User
+from .models import DeviceRegistration, EmailOTP, PasswordResetOTP, User
 
 
 @admin.register(User)
 class UserAdmin(BaseUserAdmin):
-    list_display = ('id', 'phone', 'email', 'name', 'role', 'is_active', 'is_staff')
-    list_filter = ('role', 'is_active', 'is_staff')
-    search_fields = ('phone', 'email', 'name')
+    list_display = (
+        'id',
+        'email',
+        'phone',
+        'name',
+        'role',
+        'is_email_verified',
+        'is_active',
+        'is_staff',
+    )
+    list_filter = ('role', 'is_email_verified', 'is_active', 'is_staff')
+    search_fields = ('email', 'phone', 'name')
     ordering = ('-date_joined',)
     fieldsets = (
-        (None, {'fields': ('phone', 'email', 'password')}),
+        (None, {'fields': ('email', 'phone', 'password')}),
         ('Personal Info', {'fields': ('name', 'role', 'preferred_language')}),
-        ('Permissions', {'fields': ('is_active', 'is_staff', 'is_superuser', 'groups', 'user_permissions')}),
+        (
+            'Verification & Permissions',
+            {
+                'fields': (
+                    'is_email_verified',
+                    'email_verified_at',
+                    'is_active',
+                    'is_staff',
+                    'is_superuser',
+                    'groups',
+                    'user_permissions',
+                )
+            },
+        ),
     )
     add_fieldsets = (
-        (None, {'classes': ('wide',), 'fields': ('phone', 'email', 'name', 'role', 'password1', 'password2')}),
+        (
+            None,
+            {
+                'classes': ('wide',),
+                'fields': ('email', 'phone', 'name', 'role', 'password1', 'password2'),
+            },
+        ),
     )
 
 
 @admin.register(DeviceRegistration)
 class DeviceRegistrationAdmin(admin.ModelAdmin):
-    list_display = ('id', 'user', 'platform', 'device_id', 'is_active', 'last_seen_at')
-    list_filter = ('platform', 'is_active')
-    search_fields = ('user__phone', 'user__email', 'device_id')
+    list_display = (
+        'id',
+        'user',
+        'platform',
+        'device_name',
+        'device_id',
+        'is_trusted',
+        'trust_expires_at',
+        'is_active',
+    )
+    list_filter = ('platform', 'is_trusted', 'is_active')
+    search_fields = ('user__email', 'user__phone', 'device_id', 'device_name')
+
+
+@admin.register(EmailOTP)
+class EmailOTPAdmin(admin.ModelAdmin):
+    list_display = ('id', 'user', 'purpose', 'expires_at', 'used_at', 'attempts', 'resend_count')
+    list_filter = ('purpose', 'used_at')
 
 
 @admin.register(PasswordResetOTP)

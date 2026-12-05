@@ -141,6 +141,28 @@ class ProfileService:
     @classmethod
     @transaction.atomic
     def update_karigor_profile(cls, kp: KarigorProfile, *, validated_data: dict) -> KarigorProfile:
+        from rest_framework.exceptions import ValidationError as DRFValidationError
+
+        new_name = validated_data.pop('name', None)
+        has_phone = 'phone' in validated_data
+        raw_phone = validated_data.pop('phone', None)
+
+        user = kp.user
+        user_fields = []
+        if new_name is not None and new_name.strip():
+            user.name = new_name.strip()
+            user_fields.append('name')
+            if not validated_data.get('display_name'):
+                validated_data['display_name'] = user.name
+        if has_phone:
+            clean_phone = (raw_phone or '').strip() or None
+            if clean_phone and type(user).objects.filter(phone=clean_phone).exclude(pk=user.pk).exists():
+                raise DRFValidationError({'phone': 'এই ফোন নম্বরটি ইতিমধ্যে ব্যবহৃত হয়েছে'})
+            user.phone = clean_phone
+            user_fields.append('phone')
+        if user_fields:
+            user.save(update_fields=user_fields + ['updated_at'])
+
         category_input = validated_data.pop('service_category', None)
         primary_cat = validated_data.pop('primary_category', None)
         skill_ids = validated_data.pop('skill_ids', None)

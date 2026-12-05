@@ -99,6 +99,7 @@ class KarigorProfile(BaseProfile):
         on_delete=models.CASCADE,
         related_name='karigor_profile',
     )
+    professional_title = models.CharField(max_length=150, blank=True, default='')
     primary_category = models.ForeignKey(
         ServiceCategory,
         null=True,
@@ -242,6 +243,7 @@ class ProfileImage(TimeStampedModel):
         ('shared', 'Shared'),
         ('seeker', 'Seeker'),
         ('karigor', 'Karigor'),
+        ('karigor_portfolio', 'Karigor Portfolio'),
     )
 
     user = models.ForeignKey(

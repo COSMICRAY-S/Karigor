@@ -19,9 +19,9 @@ class KarigorKhojApp extends StatelessWidget {
       providers: [
         ChangeNotifierProvider(create: (_) => LanguageProvider()),
         ChangeNotifierProxyProvider<LanguageProvider, AuthProvider>(
-          create: (ctx) => AuthProvider()..loadSavedUser(),
-          update: (ctx, lang, auth) {
-            auth ??= AuthProvider()..loadSavedUser();
+          create: (_) => AuthProvider(),
+          update: (_, lang, auth) {
+            auth ??= AuthProvider();
             auth.attachLanguageProvider(lang);
             return auth;
           },

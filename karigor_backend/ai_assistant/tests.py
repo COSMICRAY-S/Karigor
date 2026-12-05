@@ -1,35 +1,22 @@
 """Tests for AI assistant conversations, intent/budget parsing, and live provider matching."""
 
+from django.test import override_settings
 from rest_framework import status
 from rest_framework.test import APITestCase
 
 from ai_assistant.models import AIMessage
+from profiles.tests import _register_and_verify
 
 
+@override_settings(DEBUG=True, EMAIL_BACKEND='django.core.mail.backends.locmem.EmailBackend')
 class AIAssistantAPITests(APITestCase):
     def setUp(self):
-        self.seeker = self.client.post(
-            '/api/auth/register',
-            {
-                'name': 'Seeker AI',
-                'phone': '01511111111',
-                'email': 'ai@example.com',
-                'password': 'pass123',
-                'role': 'seeker',
-            },
-            format='json',
-        ).data
-        self.karigor = self.client.post(
-            '/api/auth/register',
-            {
-                'name': 'Gas Expert',
-                'phone': '01522222222',
-                'email': 'gas@example.com',
-                'password': 'pass123',
-                'role': 'karigor',
-            },
-            format='json',
-        ).data
+        self.seeker = _register_and_verify(
+            self.client, name='Seeker AI', email='ai@example.com', role='seeker', device_id='sai'
+        )
+        self.karigor = _register_and_verify(
+            self.client, name='Gas Expert', email='gas@example.com', role='karigor', device_id='kai'
+        )
         self.client.credentials(HTTP_AUTHORIZATION=f'Bearer {self.karigor["access"]}')
         self.client.put(
             '/api/providers/profile',

@@ -120,6 +120,8 @@ class ProfileImageViewSet(viewsets.ModelViewSet):
 
     def perform_create(self, serializer):
         img = serializer.save(user=self.request.user)
+        if img.profile_type == 'karigor_portfolio':
+            return
         if img.is_primary or not ProfileImage.objects.filter(
             user=self.request.user, profile_type=img.profile_type, is_primary=True
         ).exclude(pk=img.pk).exists():
@@ -130,6 +132,15 @@ class ProfileImageViewSet(viewsets.ModelViewSet):
         img = self.get_object()
         ProfileService.set_primary_image(img)
         return Response(self.get_serializer(img).data)
+
+    @action(detail=False, methods=['delete'], url_path='remove-primary')
+    def remove_primary(self, request):
+        profile_type = request.query_params.get('profile_type')
+        qs = self.get_queryset().exclude(profile_type='karigor_portfolio')
+        if profile_type:
+            qs = qs.filter(profile_type=profile_type)
+        deleted_count, _ = qs.delete()
+        return Response({'removed': deleted_count})
 
 
 class ProviderListView(generics.ListAPIView):
