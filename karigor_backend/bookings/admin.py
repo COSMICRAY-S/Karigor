@@ -2,14 +2,33 @@
 
 from django.contrib import admin
 
-from .models import Booking, BookingRequest, Review, ServiceRequest
+from .models import (
+    Booking,
+    BookingRequest,
+    Review,
+    ServiceApplication,
+    ServiceRequest,
+    ServiceRequestImage,
+)
 
 
 @admin.register(ServiceRequest)
 class ServiceRequestAdmin(admin.ModelAdmin):
-    list_display = ('id', 'seeker', 'category', 'budget_amount', 'status', 'created_at')
-    list_filter = ('status', 'category')
-    search_fields = ('title', 'description', 'address', 'seeker__name')
+    list_display = ('id', 'title', 'seeker', 'category', 'selected_karigor', 'budget_amount', 'status', 'is_archived', 'created_at')
+    list_filter = ('status', 'is_archived', 'category')
+    search_fields = ('title', 'description', 'address', 'city', 'area', 'seeker__name')
+
+
+@admin.register(ServiceRequestImage)
+class ServiceRequestImageAdmin(admin.ModelAdmin):
+    list_display = ('id', 'service_request', 'caption', 'created_at')
+
+
+@admin.register(ServiceApplication)
+class ServiceApplicationAdmin(admin.ModelAdmin):
+    list_display = ('id', 'service_request', 'karigor', 'proposed_amount', 'status', 'created_at')
+    list_filter = ('status',)
+    search_fields = ('message', 'karigor__name', 'service_request__title')
 
 
 @admin.register(BookingRequest)

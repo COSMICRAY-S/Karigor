@@ -108,13 +108,26 @@ class ProfilesAPITests(APITestCase):
         self.assertEqual(k_res.data['experience_years'], 8)
         self.assertEqual(len(k_res.data['skills_detail']), 2)
 
-        # Verify updated info is visible through public marketplace API
+        # Verify updated info is visible through public marketplace API (without private PII)
         self.client.credentials()
         pub = self.client.get(f'/api/providers/{self.k1["user"]["id"]}')
         self.assertEqual(pub.status_code, status.HTTP_200_OK)
         self.assertEqual(pub.data['name'], 'Master Jasim')
         self.assertEqual(pub.data['professional_title'], 'Senior Sanitary & Pipe Engineer')
         self.assertEqual(pub.data['hourly_rate'], '550.00')
+        self.assertEqual(pub.data['city'], 'Dhaka')
+        self.assertEqual(pub.data['area'], 'Mirpur 10')
+        self.assertNotIn('email', pub.data)
+        self.assertNotIn('phone', pub.data)
+        self.assertNotIn('address_line', pub.data)
+
+        # Marketplace search, location filter, and sort
+        by_loc = self.client.get('/api/providers?location=Mirpur&sort=experience')
+        self.assertEqual(len(by_loc.data), 1)
+        self.assertEqual(by_loc.data[0]['id'], self.k1['user']['id'])
+
+        by_title = self.client.get('/api/providers?search=Sanitary')
+        self.assertEqual(len(by_title.data), 1)
 
     def test_provider_updates_require_auth_and_ownership(self):
         unauth = self.client.put(

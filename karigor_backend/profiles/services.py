@@ -203,9 +203,12 @@ class ProfileService:
         category: str | None = None,
         search: str | None = None,
         skill: str | None = None,
+        location: str | None = None,
         is_online: str | None = None,
         is_verified: str | None = None,
         min_rating: str | None = None,
+        max_rate: str | None = None,
+        min_experience: str | None = None,
         lat: float | None = None,
         lng: float | None = None,
         radius_km: float | None = None,
@@ -229,19 +232,33 @@ class ProfileService:
             queryset = queryset.filter(
                 Q(user__name__icontains=q)
                 | Q(display_name__icontains=q)
+                | Q(professional_title__icontains=q)
                 | Q(bio__icontains=q)
                 | Q(service_category__icontains=q)
                 | Q(primary_category__name_en__icontains=q)
                 | Q(primary_category__name_bn__icontains=q)
                 | Q(skills__name_en__icontains=q)
                 | Q(skills__name_bn__icontains=q)
+                | Q(city__icontains=q)
+                | Q(area__icontains=q)
             ).distinct()
 
         if skill and skill.strip():
             s = skill.strip()
             queryset = queryset.filter(
-                Q(skills__slug__iexact=s) | Q(skills__name_en__icontains=s) | Q(skills__name_bn__icontains=s)
+                Q(skills__slug__iexact=s)
+                | Q(skills__name_en__icontains=s)
+                | Q(skills__name_bn__icontains=s)
+                | Q(professional_title__icontains=s)
             ).distinct()
+
+        if location and location.strip():
+            loc_str = location.strip()
+            queryset = queryset.filter(
+                Q(city__icontains=loc_str)
+                | Q(area__icontains=loc_str)
+                | Q(address_line__icontains=loc_str)
+            )
 
         if is_online is not None and is_online.lower() in ('true', '1', 'false', '0'):
             queryset = queryset.filter(is_online=is_online.lower() in ('true', '1'))
@@ -252,6 +269,18 @@ class ProfileService:
         if min_rating is not None:
             try:
                 queryset = queryset.filter(rating__gte=float(min_rating))
+            except (TypeError, ValueError):
+                pass
+
+        if max_rate is not None and str(max_rate).strip():
+            try:
+                queryset = queryset.filter(hourly_rate__lte=float(max_rate))
+            except (TypeError, ValueError):
+                pass
+
+        if min_experience is not None and str(min_experience).strip():
+            try:
+                queryset = queryset.filter(experience_years__gte=int(min_experience))
             except (TypeError, ValueError):
                 pass
 
@@ -285,6 +314,10 @@ class ProfileService:
             providers.sort(key=lambda kp: (-float(kp.rating), -int(kp.review_count), kp._computed_distance))
         elif sort_key == 'hourly_rate':
             providers.sort(key=lambda kp: (float(kp.hourly_rate), kp._computed_distance))
+        elif sort_key == 'hourly_rate_desc':
+            providers.sort(key=lambda kp: (-float(kp.hourly_rate), -float(kp.rating)))
+        elif sort_key == 'experience':
+            providers.sort(key=lambda kp: (-int(kp.experience_years), -float(kp.rating)))
         else:
             providers.sort(key=lambda kp: (-int(kp.is_online), kp._computed_distance, -float(kp.rating)))
 

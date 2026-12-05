@@ -20,6 +20,7 @@ from .models import (
     UserLocation,
 )
 from .serializers import (
+    KarigorOwnerSerializer,
     KarigorProfileUpdateSerializer,
     ProfileImageSerializer,
     ProviderPublicSerializer,
@@ -69,14 +70,14 @@ class KarigorProfileMeView(APIView):
 
     def get(self, request):
         kp = ProfileService.ensure_profile_for_role(request.user, 'karigor')
-        return Response(ProviderPublicSerializer(kp, context={'request': request}).data)
+        return Response(KarigorOwnerSerializer(kp, context={'request': request}).data)
 
     def patch(self, request):
         kp = ProfileService.ensure_profile_for_role(request.user, 'karigor')
         serializer = KarigorProfileUpdateSerializer(kp, data=request.data, partial=True)
         serializer.is_valid(raise_exception=True)
         kp = ProfileService.update_karigor_profile(kp, validated_data=serializer.validated_data)
-        return Response(ProviderPublicSerializer(kp, context={'request': request}).data)
+        return Response(KarigorOwnerSerializer(kp, context={'request': request}).data)
 
 
 class UserLocationViewSet(viewsets.ModelViewSet):
@@ -175,9 +176,12 @@ class ProviderListView(generics.ListAPIView):
             category=request.query_params.get('category'),
             search=request.query_params.get('search') or request.query_params.get('q'),
             skill=request.query_params.get('skill'),
+            location=request.query_params.get('location'),
             is_online=request.query_params.get('is_online'),
             is_verified=request.query_params.get('is_verified'),
             min_rating=request.query_params.get('min_rating'),
+            max_rate=request.query_params.get('max_rate'),
+            min_experience=request.query_params.get('min_experience'),
             lat=lat,
             lng=lng,
             radius_km=radius,

@@ -96,3 +96,16 @@ This automatically creates `karigor_backend/venv`, installs `requirements.txt`, 
      ```
    - Restart the Django server.
 4. **Expected result:** Django automatically switches from `console.EmailBackend` to `smtp.EmailBackend` and delivers OTP emails to real inboxes.
+
+---
+
+## Phase 4: Marketplace, Service Request & Booking System
+
+**Status:** Completed
+
+No additional manual setup required for Phase 4.
+
+- **Automated in Phase 4:**
+  - All new database tables and constraints (`ServiceRequestImage`, `ServiceApplication`, updated `ServiceRequest` and `Booking` fields/partial unique constraints) are created automatically via Django migration `bookings/migrations/0002_serviceapplication_servicerequestimage_and_more.py` when running `setup.ps1`, `setup.sh`, or `python manage.py migrate`.
+  - No new third-party Python or Flutter package dependencies were added in Phase 4.
+  - Concurrency locking (`transaction.atomic()`, `select_for_update()`, conditional `UPDATE`, and DB unique constraint `uniq_sr_single_accepted_app`) and media storage for optional `ServiceRequestImage` uploads work automatically under the existing local/PostgreSQL configuration.

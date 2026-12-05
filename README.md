@@ -160,3 +160,29 @@ flutter run
 - Registration creates an unverified account and sends a 6-digit email OTP (`/api/auth/register` -> `/api/auth/verify-email`).
 - In local development (`DEBUG=True` without SMTP credentials in `karigor_backend/.env`), OTPs are printed to the Django console and surfaced in the dev OTP hint.
 - Login (`/api/auth/login`) enforces backend-verified device trust (`DeviceRegistration`); new or expired devices require email OTP (`/api/auth/verify-device`).
+
+---
+
+## Phase 4: Marketplace, Service Request & Booking System API
+
+### 1. Public Marketplace
+- `GET /api/providers?search=&category=&skill=&location=&is_online=&is_verified=&min_rating=&max_rate=&min_experience=&sort=&page=&page_size=`
+  - Returns paginated non-private professional profiles (`id`, `name`, `professional_title`, `category`, `skills_detail`, `experience_years`, `hourly_rate`, `city`, `area`, `rating`, `review_count`, `is_online`, `is_verified`, `avatar_url`, `portfolio_images`, `distance`). Private `email`, `phone`, and `address_line` are omitted on public endpoints.
+- `GET /api/providers/<id>` — Public Karigor detail view (without private PII).
+
+### 2. Service Requests (Seekers & Karigor Feed)
+- `GET /api/service-requests/?mine=true&status=open,pending&category=&skill=&location=&search=&is_archived=false&page=1`
+  - Returns owner's requests for Seekers, or open/pending/applied/assigned requests for Karigors.
+- `POST /api/service-requests/` — Create request (`title`, `description`, `category`, `required_skill`, `required_skill_name`, `address`, `city`, `area`, `latitude`, `longitude`, `budget_amount`). Status starts at `open`.
+- `PATCH /api/service-requests/<id>/` — Edit an `open` or `pending` request (owner only).
+- `POST /api/service-requests/<id>/images/` & `DELETE /api/service-requests/<id>/images/<image_id>/` — Attach/remove optional problem photos (`multipart/form-data`, owner only).
+- `GET /api/service-requests/<id>/applications/` — List all applicants (owner only; returns `403` for non-owners).
+- `POST /api/service-requests/<id>/apply/` — Karigor submits an application (`proposed_amount`, `message`, `estimated_duration`). Prevents duplicate active applications and transitions `open` -> `pending`.
+- `POST /api/service-requests/<id>/{start,complete,cancel,archive,unarchive}/` & `DELETE /api/service-requests/<id>/` — Workflow progress transitions (`booked` -> `in_progress` -> `completed` / `cancelled`) and retention management.
+
+### 3. Applications & Concurrency-Safe Bookings
+- `GET /api/service-applications/` — Lists a Karigor's own applications or applicants on a Seeker's own requests.
+- `POST /api/service-applications/<id>/accept/` — Owner selects 1 Karigor atomically (`transaction.atomic`, `select_for_update`, conditional update, and DB constraint `uniq_sr_single_accepted_app`): transitions request to `booked`, accepts chosen application, rejects all other `pending` applications, creates a confirmed `Booking`, initializes a `Conversation`, and dispatches notifications.
+- `POST /api/service-applications/<id>/reject/` — Owner rejects a pending applicant.
+- `POST /api/service-applications/<id>/cancel/` — Karigor withdraws their own pending application.
+- `GET /api/bookings/`, `GET /api/bookings/<id>/`, `POST /api/bookings/<id>/{start,complete,cancel,review}/` — Participant booking tracking and verified review submission.

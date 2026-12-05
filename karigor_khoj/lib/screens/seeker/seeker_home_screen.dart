@@ -1,18 +1,19 @@
 import 'package:flutter/material.dart';
-import 'package:provider/provider.dart';
 import 'package:geolocator/geolocator.dart';
-import '../../services/auth_provider.dart';
-import '../../services/api_service.dart';
-import '../../services/karigor_repository.dart';
+import 'package:provider/provider.dart';
+import '../../models/booking_model.dart';
 import '../../models/provider_model.dart';
-import '../../theme/app_theme.dart';
-import '../../widgets/request_job_modal.dart';
+import '../../models/service_request_model.dart';
+import '../../services/api_service.dart';
+import '../../services/auth_provider.dart';
+import '../../services/karigor_repository.dart';
 import '../../services/language_provider.dart';
+import '../../theme/app_theme.dart';
 import '../../widgets/language_switch_button.dart';
 import '../../widgets/profile_avatar.dart';
+import '../../widgets/provider_card.dart';
 import 'all_karigors_screen.dart';
 import 'karigor_ai_chat_screen.dart';
-import 'karigor_direct_chat_screen.dart';
 
 class SeekerHomeScreen extends StatefulWidget {
   const SeekerHomeScreen({super.key});
@@ -25,16 +26,17 @@ class _SeekerHomeScreenState extends State<SeekerHomeScreen> {
   int _currentIndex = 0;
   final KarigorRepository _repo = KarigorRepository();
 
-  // Location state
   double? _seekerLat;
   double? _seekerLng;
   bool _isGettingLocation = false;
-  String _locationDisplay = 'অবস্থান খোঁজা হচ্ছে...';
-  String _locationSub = 'এলাকাভিত্তিক কারিগর দেখাতে অবস্থান প্রয়োজন';
+  String _locationDisplay = '';
+  String _locationSub = '';
 
-  // Requests state
-  List<dynamic> _backendRequests = [];
-  bool _isLoadingBackendRequests = false;
+  List<ServiceRequestModel> _serviceRequests = [];
+  List<DirectBookingRequestModel> _directRequests = [];
+  List<BookingModel> _bookings = [];
+  bool _isLoadingRequests = false;
+  String? _requestsError;
 
   @override
   void initState() {
@@ -48,95 +50,85 @@ class _SeekerHomeScreenState extends State<SeekerHomeScreen> {
   Future<void> _loadBackendData() async {
     final auth = context.read<AuthProvider>();
     await _repo.fetchFromBackend(lat: _seekerLat, lng: _seekerLng);
-    if (auth.currentUser != null) {
-      if (mounted) setState(() => _isLoadingBackendRequests = true);
-      try {
-        final reqs = await ApiService.getJobsForSeeker(auth.currentUser!.id);
-        if (mounted) {
-          setState(() {
-            _backendRequests = reqs;
-            _isLoadingBackendRequests = false;
-          });
-        }
-      } catch (_) {
-        if (mounted) setState(() => _isLoadingBackendRequests = false);
-      }
+    if (!auth.isLoggedIn || auth.currentUser == null) return;
+
+    if (mounted) {
+      setState(() {
+        _isLoadingRequests = true;
+        _requestsError = null;
+      });
+    }
+    try {
+      final srFuture = ApiService.getServiceRequests(mine: true, isArchived: false, pageSize: 30);
+      final brFuture = ApiService.getBookingRequests();
+      final bkFuture = ApiService.getBookings();
+
+      final srRes = await srFuture;
+      final brRes = await brFuture;
+      final bkRes = await bkFuture;
+
+      if (!mounted) return;
+      setState(() {
+        _serviceRequests = srRes.results;
+        _directRequests = brRes.where((b) => b.seekerId == auth.currentUser!.id).toList();
+        _bookings = bkRes;
+        _isLoadingRequests = false;
+      });
+    } catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _requestsError = e.toString().replaceAll('Exception: ', '');
+        _isLoadingRequests = false;
+      });
     }
   }
 
   Future<void> _detectLocation() async {
-    setState(() {
-      _isGettingLocation = true;
-      _locationDisplay = 'অবস্থান শনাক্ত করা হচ্ছে...';
-      _locationSub = '';
-    });
-
+    setState(() => _isGettingLocation = true);
     try {
-      bool serviceEnabled = await Geolocator.isLocationServiceEnabled();
+      final serviceEnabled = await Geolocator.isLocationServiceEnabled();
       if (!serviceEnabled) {
         if (mounted) {
           setState(() {
             _isGettingLocation = false;
-            _locationDisplay = 'পবনা, বাংলাদেশ (আনুমানিক)';
-            _locationSub = 'জিপিএস বন্ধ — ডিফল্ট এলাকা দেখানো হচ্ছে';
+            _locationDisplay = 'GPS Off';
+            _locationSub = 'Enable GPS for nearby sorting';
           });
         }
         return;
       }
-
-      LocationPermission permission = await Geolocator.checkPermission();
+      var permission = await Geolocator.checkPermission();
       if (permission == LocationPermission.denied) {
         permission = await Geolocator.requestPermission();
       }
-
-      if (permission == LocationPermission.denied ||
-          permission == LocationPermission.deniedForever) {
+      if (permission == LocationPermission.denied || permission == LocationPermission.deniedForever) {
         if (mounted) {
           setState(() {
             _isGettingLocation = false;
-            _locationDisplay = 'পবনা, বাংলাদেশ (আনুমানিক)';
-            _locationSub = 'অনুমতি দেওয়া হয়নি — ডিফল্ট এলাকা দেখানো হচ্ছে';
+            _locationDisplay = 'Location permission denied';
           });
         }
         return;
       }
-
-      final pos = await Geolocator.getCurrentPosition(
-        desiredAccuracy: LocationAccuracy.high,
-      );
-
-      if (mounted) {
-        setState(() {
-          _seekerLat = pos.latitude;
-          _seekerLng = pos.longitude;
-          _isGettingLocation = false;
-          _locationDisplay = 'শনাক্ত হয়েছে (${pos.latitude.toStringAsFixed(4)}, ${pos.longitude.toStringAsFixed(4)})';
-          _locationSub = 'এখন এই অবস্থানের কাছাকাছি কারিগর দেখানো হচ্ছে';
-        });
-        _repo.fetchFromBackend(lat: pos.latitude, lng: pos.longitude);
-      }
+      final pos = await Geolocator.getCurrentPosition(desiredAccuracy: LocationAccuracy.high);
+      if (!mounted) return;
+      setState(() {
+        _seekerLat = pos.latitude;
+        _seekerLng = pos.longitude;
+        _isGettingLocation = false;
+        _locationDisplay = '${pos.latitude.toStringAsFixed(4)}, ${pos.longitude.toStringAsFixed(4)}';
+        _locationSub = 'GPS updated';
+      });
+      await _repo.fetchFromBackend(lat: pos.latitude, lng: pos.longitude);
     } catch (_) {
       if (mounted) {
         setState(() {
           _isGettingLocation = false;
-          _locationDisplay = 'পবনা, বাংলাদেশ (আনুমানিক)';
-          _locationSub = 'ডিফল্ট এলাকা দেখানো হচ্ছে';
+          _locationDisplay = 'Location unavailable';
         });
       }
     }
   }
-
-  void _callProvider(ProviderModel p) {
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: Text('${p.name} কে কল করা হচ্ছে...'),
-        backgroundColor: AppColors.slate,
-        behavior: SnackBarBehavior.floating,
-      ),
-    );
-  }
-
-  // ─── TAB 1: HOME ──────────────────────────────────────────
 
   Widget _buildHomeTab(AuthProvider auth) {
     final lang = context.watch<LanguageProvider>();
@@ -148,21 +140,24 @@ class _SeekerHomeScreenState extends State<SeekerHomeScreen> {
       color: AppColors.terracotta,
       onRefresh: _loadBackendData,
       child: SingleChildScrollView(
+        physics: const AlwaysScrollableScrollPhysics(),
         padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 16),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            // Welcome Header
             Row(
               mainAxisAlignment: MainAxisAlignment.spaceBetween,
               children: [
-                Text(
-                  '${lang.t('welcome_greeting')}, $userName 👋',
-                  style: const TextStyle(
-                    fontSize: 20,
-                    fontWeight: FontWeight.bold,
-                    color: AppColors.ink,
-                    fontFamily: 'Baloo Da 2',
+                Expanded(
+                  child: Text(
+                    '${lang.t('welcome_greeting')}, $userName 👋',
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(
+                      fontSize: 20,
+                      fontWeight: FontWeight.bold,
+                      color: AppColors.ink,
+                      fontFamily: 'Baloo Da 2',
+                    ),
                   ),
                 ),
                 Row(
@@ -184,7 +179,90 @@ class _SeekerHomeScreenState extends State<SeekerHomeScreen> {
                 ),
               ],
             ),
-            const SizedBox(height: 18),
+            const SizedBox(height: 16),
+
+            // Search Marketplace Bar
+            InkWell(
+              onTap: () => Navigator.pushNamed(context, '/search'),
+              borderRadius: BorderRadius.circular(14),
+              child: Container(
+                padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+                decoration: BoxDecoration(
+                  color: AppColors.panel,
+                  borderRadius: BorderRadius.circular(14),
+                  border: Border.all(color: AppColors.line),
+                ),
+                child: Row(
+                  children: [
+                    const Icon(Icons.search, color: AppColors.terracotta, size: 20),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: Text(
+                        lang.t('search_karigor_hint'),
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(color: AppColors.inkSoft, fontSize: 13),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+            const SizedBox(height: 14),
+
+            // Post a Service Request CTA Card
+            Container(
+              padding: const EdgeInsets.all(16),
+              decoration: BoxDecoration(
+                color: AppColors.terracotta,
+                borderRadius: BorderRadius.circular(18),
+                boxShadow: AppTheme.softShadow,
+              ),
+              child: Row(
+                children: [
+                  const CircleAvatar(
+                    backgroundColor: Colors.white24,
+                    child: Icon(Icons.add_task, color: Colors.white),
+                  ),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          lang.t('post_request_title'),
+                          style: const TextStyle(
+                            color: Colors.white,
+                            fontWeight: FontWeight.bold,
+                            fontSize: 15,
+                          ),
+                        ),
+                        Text(
+                          lang.isEnglish
+                              ? 'Describe your problem & let verified Karigors apply'
+                              : 'আপনার সমস্যার কথা লিখুন, দক্ষ কারিগররা আবেদন করবেন',
+                          style: const TextStyle(color: Colors.white70, fontSize: 12),
+                        ),
+                      ],
+                    ),
+                  ),
+                  ElevatedButton(
+                    style: ElevatedButton.styleFrom(
+                      backgroundColor: Colors.white,
+                      foregroundColor: AppColors.terracotta,
+                    ),
+                    onPressed: () async {
+                      final created = await Navigator.pushNamed(context, '/service-request-create');
+                      if (created == true) {
+                        await _loadBackendData();
+                        if (mounted) setState(() => _currentIndex = 2);
+                      }
+                    },
+                    child: Text(lang.isEnglish ? 'Post' : 'পোস্ট'),
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(height: 14),
 
             // AI Banner
             InkWell(
@@ -196,7 +274,7 @@ class _SeekerHomeScreenState extends State<SeekerHomeScreen> {
               },
               borderRadius: BorderRadius.circular(20),
               child: Container(
-                padding: const EdgeInsets.all(20),
+                padding: const EdgeInsets.all(18),
                 decoration: BoxDecoration(
                   gradient: const LinearGradient(
                     colors: [Color(0xFF2A4740), Color(0xFF1F3832)],
@@ -209,14 +287,14 @@ class _SeekerHomeScreenState extends State<SeekerHomeScreen> {
                 child: Row(
                   children: [
                     Container(
-                      width: 48,
-                      height: 48,
+                      width: 44,
+                      height: 44,
                       decoration: BoxDecoration(
                         color: Colors.white.withValues(alpha: 0.15),
                         borderRadius: BorderRadius.circular(14),
                       ),
                       alignment: Alignment.center,
-                      child: const Text('✨', style: TextStyle(fontSize: 22)),
+                      child: const Text('✨', style: TextStyle(fontSize: 20)),
                     ),
                     const SizedBox(width: 14),
                     Expanded(
@@ -225,20 +303,12 @@ class _SeekerHomeScreenState extends State<SeekerHomeScreen> {
                         children: [
                           Text(
                             lang.t('ai_banner_title'),
-                            style: const TextStyle(
-                              color: Colors.white,
-                              fontSize: 15.5,
-                              fontWeight: FontWeight.bold,
-                              fontFamily: 'Baloo Da 2',
-                            ),
+                            style: const TextStyle(color: Colors.white, fontSize: 15, fontWeight: FontWeight.bold),
                           ),
                           const SizedBox(height: 2),
                           Text(
                             lang.t('ai_banner_subtitle'),
-                            style: const TextStyle(
-                              color: Colors.white70,
-                              fontSize: 12,
-                            ),
+                            style: const TextStyle(color: Colors.white70, fontSize: 12),
                           ),
                         ],
                       ),
@@ -248,7 +318,7 @@ class _SeekerHomeScreenState extends State<SeekerHomeScreen> {
                 ),
               ),
             ),
-            const SizedBox(height: 24),
+            const SizedBox(height: 22),
 
             // Service Categories Section
             Row(
@@ -256,100 +326,100 @@ class _SeekerHomeScreenState extends State<SeekerHomeScreen> {
               children: [
                 Text(
                   lang.t('popular_services'),
-                  style: const TextStyle(
-                    fontSize: 15,
-                    fontWeight: FontWeight.bold,
-                    color: AppColors.ink,
-                    fontFamily: 'Baloo Da 2',
-                  ),
+                  style: const TextStyle(fontSize: 15, fontWeight: FontWeight.bold, color: AppColors.ink),
                 ),
                 InkWell(
-                  onTap: () {
-                    Navigator.push(
-                      context,
-                      MaterialPageRoute(
-                        builder: (_) => AllKarigorsScreen(title: lang.t('cat_all')),
-                      ),
-                    );
-                  },
+                  onTap: () => Navigator.pushNamed(context, '/marketplace'),
                   child: Text(
-                    lang.t('view_all'),
-                    style: const TextStyle(
-                      fontSize: 12.5,
-                      fontWeight: FontWeight.w600,
-                      color: AppColors.terracotta,
-                    ),
+                    lang.t('browse_marketplace'),
+                    style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600, color: AppColors.terracotta),
                   ),
                 ),
               ],
             ),
             const SizedBox(height: 12),
-
-            // Category Grid (4 items)
             Row(
               mainAxisAlignment: MainAxisAlignment.spaceBetween,
               children: [
-                _buildCategoryItem('🔌', lang.t('cat_electrician'), 'ইলেকট্রিক'),
-                _buildCategoryItem('🔥', lang.t('cat_gas'), 'গ্যাস'),
-                _buildCategoryItem('🚰', lang.t('cat_plumber'), 'প্লাম্ব'),
-                _buildCategoryItem('🪚', lang.t('cat_carpenter'), 'কাঠ'),
+                _buildCategoryItem('🔌', lang.t('cat_electrician'), 'electrician'),
+                _buildCategoryItem('🔥', lang.t('cat_gas'), 'gas'),
+                _buildCategoryItem('🚰', lang.t('cat_plumber'), 'plumber'),
+                _buildCategoryItem('🪚', lang.t('cat_carpenter'), 'carpenter'),
               ],
             ),
-            const SizedBox(height: 26),
+            const SizedBox(height: 24),
 
-            // Nearby Karigors Section
+            // Marketplace Karigors Section
             Row(
               mainAxisAlignment: MainAxisAlignment.spaceBetween,
               children: [
                 Text(
                   lang.t('nearby_karigors'),
-                  style: const TextStyle(
-                    fontSize: 15,
-                    fontWeight: FontWeight.bold,
-                    color: AppColors.ink,
-                    fontFamily: 'Baloo Da 2',
-                  ),
+                  style: const TextStyle(fontSize: 15, fontWeight: FontWeight.bold, color: AppColors.ink),
                 ),
                 InkWell(
-                  onTap: () {
-                    Navigator.push(
-                      context,
-                      MaterialPageRoute(
-                        builder: (_) => AllKarigorsScreen(title: lang.t('nearby_karigors')),
-                      ),
-                    );
-                  },
+                  onTap: () => Navigator.pushNamed(context, '/marketplace'),
                   child: Text(
                     lang.t('view_all'),
-                    style: const TextStyle(
-                      fontSize: 12.5,
-                      fontWeight: FontWeight.w600,
-                      color: AppColors.terracotta,
-                    ),
+                    style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600, color: AppColors.terracotta),
                   ),
                 ),
               ],
             ),
             const SizedBox(height: 12),
-
-            // Nearby Karigors List
-            ...nearby.map((k) => _buildKarigorCard(k)),
+            if (_repo.isLoading)
+              const Padding(
+                padding: EdgeInsets.symmetric(vertical: 20),
+                child: Center(child: CircularProgressIndicator(color: AppColors.terracotta)),
+              )
+            else if (_repo.lastError != null && nearby.isEmpty)
+              Center(
+                child: Column(
+                  children: [
+                    Text(_repo.lastError!, textAlign: TextAlign.center),
+                    const SizedBox(height: 8),
+                    ElevatedButton(onPressed: _loadBackendData, child: Text(lang.t('retry'))),
+                  ],
+                ),
+              )
+            else if (nearby.isEmpty)
+              Container(
+                width: double.infinity,
+                padding: const EdgeInsets.all(18),
+                decoration: BoxDecoration(
+                  color: AppColors.panel,
+                  borderRadius: BorderRadius.circular(14),
+                  border: Border.all(color: AppColors.line),
+                ),
+                child: Text(
+                  lang.t('no_karigors_found'),
+                  textAlign: TextAlign.center,
+                  style: const TextStyle(color: AppColors.inkSoft),
+                ),
+              )
+            else
+              ...nearby.map(
+                (ProviderModel k) => Padding(
+                  padding: const EdgeInsets.only(bottom: 12),
+                  child: ProviderCard(
+                    provider: k,
+                    onTap: () => Navigator.pushNamed(context, '/provider-detail', arguments: k.id),
+                  ),
+                ),
+              ),
           ],
         ),
       ),
     );
   }
 
-  Widget _buildCategoryItem(String icon, String label, String catKey) {
+  Widget _buildCategoryItem(String icon, String label, String catSlug) {
     return InkWell(
       onTap: () {
         Navigator.push(
           context,
           MaterialPageRoute(
-            builder: (_) => AllKarigorsScreen(
-              initialCategory: catKey,
-              title: '$label কারিগর',
-            ),
+            builder: (_) => AllKarigorsScreen(initialCategory: catSlug, title: label),
           ),
         );
       },
@@ -369,458 +439,208 @@ class _SeekerHomeScreenState extends State<SeekerHomeScreen> {
             child: Text(icon, style: const TextStyle(fontSize: 24)),
           ),
           const SizedBox(height: 6),
-          Text(
-            label,
-            style: const TextStyle(
-              fontSize: 11,
-              fontWeight: FontWeight.w500,
-              color: AppColors.inkSoft,
-            ),
-          ),
+          Text(label, style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w500, color: AppColors.inkSoft)),
         ],
       ),
     );
   }
-
-  Widget _buildKarigorCard(ProviderModel k) {
-    final lang = context.watch<LanguageProvider>();
-
-    return Container(
-      margin: const EdgeInsets.only(bottom: 12),
-      padding: const EdgeInsets.all(14),
-      decoration: BoxDecoration(
-        color: AppColors.panel,
-        borderRadius: BorderRadius.circular(18),
-        border: Border.all(color: AppColors.line),
-        boxShadow: AppTheme.softShadow,
-      ),
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Stack(
-            children: [
-              Container(
-                width: 56,
-                height: 56,
-                decoration: BoxDecoration(
-                  gradient: AppColors.brassGradient,
-                  borderRadius: BorderRadius.circular(16),
-                ),
-                alignment: Alignment.center,
-                child: Text(
-                  k.initial,
-                  style: const TextStyle(
-                    color: Colors.white,
-                    fontWeight: FontWeight.bold,
-                    fontSize: 20,
-                  ),
-                ),
-              ),
-              Positioned(
-                bottom: -2,
-                right: -2,
-                child: Container(
-                  width: 12,
-                  height: 12,
-                  decoration: BoxDecoration(
-                    color: k.isOnline ? AppColors.success : AppColors.offline,
-                    shape: BoxShape.circle,
-                    border: Border.all(color: Colors.white, width: 2),
-                  ),
-                ),
-              ),
-            ],
-          ),
-          const SizedBox(width: 12),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  k.name,
-                  style: const TextStyle(
-                    fontSize: 14.5,
-                    fontWeight: FontWeight.bold,
-                    color: AppColors.ink,
-                  ),
-                ),
-                const SizedBox(height: 2),
-                Text(
-                  lang.trCategory(k.category),
-                  style: const TextStyle(
-                    fontSize: 11.5,
-                    fontWeight: FontWeight.w600,
-                    color: AppColors.terracotta,
-                  ),
-                ),
-                const SizedBox(height: 6),
-                Row(
-                  children: [
-                    Text(
-                      k.isOnline ? '🟢 ${lang.t('online')}' : '⚪ ${lang.t('offline')}',
-                      style: const TextStyle(fontSize: 11.5, color: AppColors.inkSoft),
-                    ),
-                    const SizedBox(width: 8),
-                    Text(
-                      '📍 ${k.distance.toStringAsFixed(1)} ${lang.t('km_away')}',
-                      style: const TextStyle(fontSize: 11.5, color: AppColors.inkSoft),
-                    ),
-                    const SizedBox(width: 8),
-                    Text(
-                      '⭐ ${k.rating.toStringAsFixed(1)}',
-                      style: const TextStyle(fontSize: 11.5, color: AppColors.inkSoft),
-                    ),
-                  ],
-                ),
-              ],
-            ),
-          ),
-          Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              _buildSmallBtn('📞 ${lang.t('call')}', AppColors.clayBg, AppColors.slate, () => _callProvider(k)),
-              const SizedBox(height: 6),
-              _buildSmallBtn('💬 ${lang.t('message')}', AppColors.sageBg, AppColors.slate, () {
-                Navigator.push(
-                  context,
-                  MaterialPageRoute(builder: (_) => KarigorDirectChatScreen(karigor: k)),
-                );
-              }),
-              const SizedBox(height: 6),
-              _buildSmallBtn(lang.t('request_service_btn'), AppColors.terracotta, Colors.white, () {
-                RequestJobModal.show(context, karigor: k);
-              }),
-            ],
-          ),
-        ],
-      ),
-    );
-  }
-
-  Widget _buildSmallBtn(String label, Color bg, Color textColor, VoidCallback onTap) {
-    return InkWell(
-      onTap: onTap,
-      borderRadius: BorderRadius.circular(10),
-      child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-        decoration: BoxDecoration(
-          color: bg,
-          borderRadius: BorderRadius.circular(10),
-          border: Border.all(color: AppColors.line),
-        ),
-        child: Text(
-          label,
-          style: TextStyle(
-            fontSize: 11,
-            fontWeight: FontWeight.w600,
-            color: textColor,
-          ),
-        ),
-      ),
-    );
-  }
-
-  // ─── TAB 2: REQUESTS ──────────────────────────────────────
 
   Widget _buildRequestsTab() {
-    final sent = _repo.sentRequests;
+    final lang = context.watch<LanguageProvider>();
 
-    return SingleChildScrollView(
-      padding: const EdgeInsets.all(20),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          const Text(
-            'সক্রিয় অনুরোধ',
-            style: TextStyle(
-              fontSize: 16,
-              fontWeight: FontWeight.bold,
-              color: AppColors.ink,
-              fontFamily: 'Baloo Da 2',
-            ),
-          ),
-          const SizedBox(height: 12),
-
-          if (_isLoadingBackendRequests)
-            const Padding(
-              padding: EdgeInsets.symmetric(vertical: 8),
-              child: Center(
-                child: SizedBox(
-                  width: 18,
-                  height: 18,
-                  child: CircularProgressIndicator(strokeWidth: 2, color: AppColors.terracotta),
-                ),
-              ),
-            ),
-
-          if (sent.isEmpty && _backendRequests.isEmpty && !_isLoadingBackendRequests)
-            Container(
-              padding: const EdgeInsets.symmetric(vertical: 36),
-              alignment: Alignment.center,
-              child: const Text(
-                'এখনো কোনো সক্রিয় অনুরোধ নেই। AI চ্যাট বা কারিগর তালিকা থেকে অনুরোধ পাঠান।',
-                textAlign: TextAlign.center,
-                style: TextStyle(fontSize: 13, color: AppColors.inkSoft),
-              ),
-            )
-          else ...[
-            ...sent.map((r) => _buildSentRequestCard(r)),
-            ..._backendRequests.map((b) => _buildBackendJobCard(b)),
-          ],
-
-          const SizedBox(height: 24),
-          const Text(
-            'সম্পন্ন হয়েছে',
-            style: TextStyle(
-              fontSize: 16,
-              fontWeight: FontWeight.bold,
-              color: AppColors.ink,
-              fontFamily: 'Baloo Da 2',
-            ),
-          ),
-          const SizedBox(height: 12),
-
-          // Static/Past completed example
-          Opacity(
-            opacity: 0.75,
-            child: Container(
-              padding: const EdgeInsets.all(16),
-              decoration: BoxDecoration(
-                color: AppColors.panel,
-                borderRadius: BorderRadius.circular(18),
-                border: Border.all(color: AppColors.line),
-                boxShadow: AppTheme.softShadow,
-              ),
-              child: Row(
-                children: [
-                  Container(
-                    width: 44,
-                    height: 44,
-                    decoration: BoxDecoration(
-                      color: AppColors.sageBg,
-                      borderRadius: BorderRadius.circular(12),
-                    ),
-                    alignment: Alignment.center,
-                    child: const Text('🚰', style: TextStyle(fontSize: 20)),
-                  ),
-                  const SizedBox(width: 12),
-                  const Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          'বাথরুম কল মেরামত',
-                          style: TextStyle(fontSize: 14, fontWeight: FontWeight.bold, color: AppColors.ink),
-                        ),
-                        SizedBox(height: 2),
-                        Text(
-                          '২ দিন আগে · রহিম মিয়া',
-                          style: TextStyle(fontSize: 11.5, color: AppColors.inkSoft),
-                        ),
-                      ],
-                    ),
-                  ),
-                  const Text(
-                    '৳ ৪৫০',
-                    style: TextStyle(
-                      fontSize: 15,
-                      fontWeight: FontWeight.bold,
-                      color: AppColors.success,
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-
-  Widget _buildSentRequestCard(SentJobRequest r) {
-    return Container(
-      margin: const EdgeInsets.only(bottom: 14),
-      padding: const EdgeInsets.all(16),
-      decoration: BoxDecoration(
-        color: AppColors.panel,
-        borderRadius: BorderRadius.circular(18),
-        border: Border.all(color: AppColors.line),
-        boxShadow: AppTheme.softShadow,
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
+    if (_isLoadingRequests) {
+      return const Center(child: CircularProgressIndicator(color: AppColors.terracotta));
+    }
+    if (_requestsError != null) {
+      return Center(
+        child: Padding(
+          padding: const EdgeInsets.all(24),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
             children: [
-              Container(
-                width: 38,
-                height: 38,
-                decoration: BoxDecoration(
-                  color: AppColors.sageBg,
-                  borderRadius: BorderRadius.circular(10),
-                ),
-                alignment: Alignment.center,
-                child: const Text('📋', style: TextStyle(fontSize: 18)),
-              ),
-              const SizedBox(width: 10),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      r.karigor?.name ?? 'সাধারণ অনুরোধ',
-                      style: const TextStyle(fontSize: 14, fontWeight: FontWeight.bold, color: AppColors.ink),
-                    ),
-                    Text(
-                      'পোস্ট করা হয়েছে ${r.timeAgo}',
-                      style: const TextStyle(fontSize: 11, color: AppColors.inkSoft),
-                    ),
-                  ],
-                ),
-              ),
-              Text(
-                '৳ ${r.amount.toInt()}',
-                style: const TextStyle(fontSize: 15, fontWeight: FontWeight.bold, color: AppColors.success),
-              ),
+              Text(_requestsError!, textAlign: TextAlign.center),
+              const SizedBox(height: 12),
+              ElevatedButton(onPressed: _loadBackendData, child: Text(lang.t('retry'))),
             ],
           ),
-          const SizedBox(height: 10),
-          Container(
-            width: double.infinity,
-            padding: const EdgeInsets.all(10),
-            decoration: BoxDecoration(
-              color: AppColors.clayBg,
-              borderRadius: BorderRadius.circular(12),
-            ),
-            child: Text(
-              r.description,
-              style: const TextStyle(fontSize: 12.5, color: AppColors.inkSoft),
-            ),
-          ),
-          const SizedBox(height: 8),
-          Row(
-            children: [
-              const Icon(Icons.location_on_outlined, size: 14, color: AppColors.inkSoft),
-              const SizedBox(width: 4),
-              Text(
-                r.location,
-                style: const TextStyle(fontSize: 11.5, color: AppColors.inkSoft),
-              ),
-            ],
-          ),
-          const SizedBox(height: 12),
-          Row(
-            children: [
-              if (r.karigor != null)
+        ),
+      );
+    }
+
+    return RefreshIndicator(
+      onRefresh: _loadBackendData,
+      child: SingleChildScrollView(
+        physics: const AlwaysScrollableScrollPhysics(),
+        padding: const EdgeInsets.all(20),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              children: [
                 Expanded(
                   child: ElevatedButton.icon(
-                    style: ElevatedButton.styleFrom(
-                      backgroundColor: AppColors.sageBg,
-                      foregroundColor: AppColors.slate,
-                      elevation: 0,
-                      side: const BorderSide(color: AppColors.line),
-                      padding: const EdgeInsets.symmetric(vertical: 10),
-                    ),
-                    icon: const Icon(Icons.chat_bubble_outline, size: 16),
-                    label: const Text('চ্যাট করুন', style: TextStyle(fontSize: 12, fontWeight: FontWeight.bold)),
-                    onPressed: () {
-                      Navigator.push(
-                        context,
-                        MaterialPageRoute(
-                          builder: (_) => KarigorDirectChatScreen(karigor: r.karigor!),
-                        ),
-                      );
+                    style: ElevatedButton.styleFrom(backgroundColor: AppColors.terracotta),
+                    icon: const Icon(Icons.add),
+                    label: Text(lang.t('post_request_title')),
+                    onPressed: () async {
+                      final created = await Navigator.pushNamed(context, '/service-request-create');
+                      if (created == true) _loadBackendData();
                     },
                   ),
                 ),
-              if (r.karigor != null) const SizedBox(width: 8),
-              Expanded(
-                child: ElevatedButton.icon(
-                  style: ElevatedButton.styleFrom(
-                    backgroundColor: AppColors.danger,
-                    foregroundColor: Colors.white,
-                    elevation: 0,
-                    padding: const EdgeInsets.symmetric(vertical: 10),
-                  ),
-                  icon: const Icon(Icons.delete_outline, size: 16),
-                  label: const Text('ডিলিট করুন', style: TextStyle(fontSize: 12, fontWeight: FontWeight.bold)),
-                  onPressed: () {
-                    _repo.deleteRequest(r.id);
-                    ScaffoldMessenger.of(context).showSnackBar(
-                      const SnackBar(content: Text('অনুরোধটি ডিলিট করা হয়েছে')),
-                    );
+                const SizedBox(width: 8),
+                OutlinedButton.icon(
+                  icon: const Icon(Icons.history),
+                  label: Text(lang.t('nav_history')),
+                  onPressed: () async {
+                    await Navigator.pushNamed(context, '/request-history');
+                    _loadBackendData();
                   },
                 ),
-              ),
-            ],
-          ),
-        ],
-      ),
-    );
-  }
+              ],
+            ),
+            const SizedBox(height: 20),
 
-  Widget _buildBackendJobCard(dynamic job) {
-    final status = job['status']?.toString() ?? 'pending';
-    final desc = job['description']?.toString() ?? '';
-    final name = job['karigor_name']?.toString() ?? 'কারিগর';
-    final amount = job['amount'] ?? 0;
-    final location = job['location']?.toString() ?? 'পবনা';
-
-    return Container(
-      margin: const EdgeInsets.only(bottom: 14),
-      padding: const EdgeInsets.all(16),
-      decoration: BoxDecoration(
-        color: AppColors.panel,
-        borderRadius: BorderRadius.circular(18),
-        border: Border.all(color: AppColors.line),
-        boxShadow: AppTheme.softShadow,
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            children: [
-              Text(name, style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 14)),
-              const Spacer(),
+            Text(
+              '${lang.t('my_requests_title')} (${_serviceRequests.length})',
+              style: const TextStyle(fontSize: 16, fontWeight: FontWeight.bold, color: AppColors.ink),
+            ),
+            const SizedBox(height: 10),
+            if (_serviceRequests.isEmpty)
               Container(
-                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                width: double.infinity,
+                padding: const EdgeInsets.all(18),
                 decoration: BoxDecoration(
-                  color: (status == 'accepted' ? Colors.blue : Colors.orange).withValues(alpha: 0.15),
-                  borderRadius: BorderRadius.circular(12),
+                  color: AppColors.panel,
+                  borderRadius: BorderRadius.circular(14),
+                  border: Border.all(color: AppColors.line),
                 ),
-                child: Text(
-                  status == 'accepted' ? 'গৃহীত' : 'অপেক্ষমান',
-                  style: TextStyle(
-                    fontSize: 11,
-                    fontWeight: FontWeight.bold,
-                    color: status == 'accepted' ? Colors.blue : Colors.orange,
-                  ),
-                ),
+                child: Text(lang.t('no_requests_found'), style: const TextStyle(color: AppColors.inkSoft)),
+              )
+            else
+              ..._serviceRequests.map((sr) => Card(
+                    margin: const EdgeInsets.only(bottom: 12),
+                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+                    child: ListTile(
+                      contentPadding: const EdgeInsets.all(14),
+                      title: Text(
+                        sr.title.isNotEmpty ? sr.title : sr.description,
+                        style: const TextStyle(fontWeight: FontWeight.bold),
+                      ),
+                      subtitle: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          const SizedBox(height: 4),
+                          Text(
+                            '${lang.trStatus(sr.status).toUpperCase()} · '
+                            '${sr.applicationsCount} ${lang.t('applicants_section')}'
+                            '${sr.budgetAmount > 0 ? ' · ৳${sr.budgetAmount.toInt()}' : ''}',
+                            style: const TextStyle(fontSize: 12, color: AppColors.terracotta, fontWeight: FontWeight.w600),
+                          ),
+                          if (sr.displayLocation.isNotEmpty)
+                            Text(sr.displayLocation, style: const TextStyle(fontSize: 12, color: AppColors.inkSoft)),
+                        ],
+                      ),
+                      trailing: const Icon(Icons.chevron_right),
+                      onTap: () async {
+                        await Navigator.pushNamed(context, '/service-request-detail', arguments: sr.id);
+                        _loadBackendData();
+                      },
+                    ),
+                  )),
+
+            if (_bookings.isNotEmpty) ...[
+              const SizedBox(height: 20),
+              Text(
+                '${lang.t('my_bookings_title')} (${_bookings.length})',
+                style: const TextStyle(fontSize: 16, fontWeight: FontWeight.bold, color: AppColors.ink),
               ),
+              const SizedBox(height: 10),
+              ..._bookings.map((bk) => Card(
+                    margin: const EdgeInsets.only(bottom: 10),
+                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+                    child: ListTile(
+                      leading: ProfileAvatar(imageUrl: bk.karigorAvatarUrl, name: bk.karigorName, size: 42, borderRadius: 12),
+                      title: Text(
+                        bk.serviceRequestTitle.isNotEmpty ? bk.serviceRequestTitle : bk.karigorName,
+                        style: const TextStyle(fontWeight: FontWeight.bold),
+                      ),
+                      subtitle: Text('${bk.karigorName} · ${lang.trStatus(bk.status).toUpperCase()} · ৳${bk.agreedAmount.toInt()}'),
+                      trailing: const Icon(Icons.chevron_right),
+                      onTap: () async {
+                        await Navigator.pushNamed(context, '/booking-detail', arguments: bk.id);
+                        _loadBackendData();
+                      },
+                    ),
+                  )),
             ],
-          ),
-          const SizedBox(height: 8),
-          Text(desc, style: const TextStyle(fontSize: 12.5)),
-          const SizedBox(height: 6),
-          Text('📍 $location · ৳ $amount', style: const TextStyle(fontSize: 11.5, color: AppColors.inkSoft)),
-        ],
+
+            if (_directRequests.isNotEmpty) ...[
+              const SizedBox(height: 20),
+              Text(
+                '${lang.t('direct_requests_title')} (${_directRequests.length})',
+                style: const TextStyle(fontSize: 16, fontWeight: FontWeight.bold, color: AppColors.ink),
+              ),
+              const SizedBox(height: 10),
+              ..._directRequests.map((dr) => Card(
+                    margin: const EdgeInsets.only(bottom: 10),
+                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+                    child: Padding(
+                      padding: const EdgeInsets.all(14),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Row(
+                            children: [
+                              Expanded(child: Text(dr.karigorName, style: const TextStyle(fontWeight: FontWeight.bold))),
+                              Text(lang.trStatus(dr.status).toUpperCase(),
+                                  style: const TextStyle(fontSize: 11.5, fontWeight: FontWeight.bold, color: AppColors.terracotta)),
+                            ],
+                          ),
+                          const SizedBox(height: 4),
+                          Text(dr.description, style: const TextStyle(fontSize: 12.5, color: AppColors.inkSoft)),
+                          const SizedBox(height: 6),
+                          Row(
+                            children: [
+                              Text('📍 ${dr.location} · ৳${dr.amount.toInt()}',
+                                  style: const TextStyle(fontSize: 11.5, color: AppColors.inkSoft)),
+                              const Spacer(),
+                              if (dr.status == 'pending')
+                                TextButton(
+                                  onPressed: () async {
+                                    await ApiService.transitionDirectBookingRequest(dr.id, 'cancel');
+                                    _loadBackendData();
+                                  },
+                                  child: Text(lang.t('cancel'), style: const TextStyle(color: AppColors.danger)),
+                                ),
+                              if (dr.bookingId != null)
+                                TextButton(
+                                  onPressed: () => Navigator.pushNamed(context, '/booking-detail', arguments: dr.bookingId),
+                                  child: Text(lang.t('booking_details_title')),
+                                ),
+                            ],
+                          ),
+                        ],
+                      ),
+                    ),
+                  )),
+            ],
+          ],
+        ),
       ),
     );
   }
-
-  // ─── TAB 3: PROFILE ───────────────────────────────────────
 
   Widget _buildProfileTab(AuthProvider auth) {
+    final lang = context.watch<LanguageProvider>();
     final user = auth.currentUser;
     final name = user?.name.isNotEmpty == true ? user!.name : 'Guest';
-    final activeChats = _repo.directChats;
 
     return SingleChildScrollView(
       padding: const EdgeInsets.all(20),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          // User Card
           Container(
             padding: const EdgeInsets.all(16),
             decoration: BoxDecoration(
@@ -843,15 +663,9 @@ class _SeekerHomeScreenState extends State<SeekerHomeScreen> {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Text(
-                        name,
-                        style: const TextStyle(fontSize: 17, fontWeight: FontWeight.bold, color: AppColors.ink),
-                      ),
+                      Text(name, style: const TextStyle(fontSize: 17, fontWeight: FontWeight.bold, color: AppColors.ink)),
                       const SizedBox(height: 2),
-                      Text(
-                        user?.email ?? 'সেবা গ্রহণকারী',
-                        style: const TextStyle(fontSize: 12.5, color: AppColors.inkSoft),
-                      ),
+                      Text(user?.email ?? '', style: const TextStyle(fontSize: 12.5, color: AppColors.inkSoft)),
                     ],
                   ),
                 ),
@@ -866,236 +680,90 @@ class _SeekerHomeScreenState extends State<SeekerHomeScreen> {
           ElevatedButton.icon(
             style: ElevatedButton.styleFrom(backgroundColor: AppColors.terracotta),
             icon: const Icon(Icons.edit_outlined, size: 18),
-            label: Text(context.watch<LanguageProvider>().t('edit_profile_title')),
+            label: Text(lang.t('edit_profile_title')),
             onPressed: () => Navigator.pushNamed(context, '/edit-profile'),
           ),
           const SizedBox(height: 20),
 
-          // Location Section
-          const Text(
-            'অবস্থান',
-            style: TextStyle(fontSize: 15, fontWeight: FontWeight.bold, color: AppColors.ink, fontFamily: 'Baloo Da 2'),
-          ),
-          const SizedBox(height: 10),
           Container(
             padding: const EdgeInsets.all(16),
             decoration: BoxDecoration(
               color: AppColors.panel,
               borderRadius: BorderRadius.circular(18),
               border: Border.all(color: AppColors.line),
-              boxShadow: AppTheme.softShadow,
             ),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Row(
-                  children: [
-                    Container(
-                      width: 38,
-                      height: 38,
-                      decoration: BoxDecoration(
-                        color: AppColors.sageBg,
-                        borderRadius: BorderRadius.circular(10),
-                      ),
-                      alignment: Alignment.center,
-                      child: const Text('📍', style: TextStyle(fontSize: 18)),
-                    ),
-                    const SizedBox(width: 12),
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            _locationDisplay,
-                            style: const TextStyle(fontSize: 13.5, fontWeight: FontWeight.bold, color: AppColors.ink),
-                          ),
-                          if (_locationSub.isNotEmpty)
-                            Text(
-                              _locationSub,
-                              style: const TextStyle(fontSize: 11, color: AppColors.inkSoft),
-                            ),
-                        ],
-                      ),
-                    ),
-                  ],
+                Text(
+                  _locationDisplay.isNotEmpty ? _locationDisplay : lang.t('your_location'),
+                  style: const TextStyle(fontSize: 13.5, fontWeight: FontWeight.bold),
                 ),
-                const SizedBox(height: 14),
+                if (_locationSub.isNotEmpty) Text(_locationSub, style: const TextStyle(fontSize: 11.5, color: AppColors.inkSoft)),
+                const SizedBox(height: 10),
                 ElevatedButton.icon(
-                  style: ElevatedButton.styleFrom(
-                    backgroundColor: AppColors.slate,
-                    minimumSize: const Size.fromHeight(44),
-                  ),
+                  style: ElevatedButton.styleFrom(backgroundColor: AppColors.slate, minimumSize: const Size.fromHeight(44)),
                   icon: _isGettingLocation
                       ? const SizedBox(width: 16, height: 16, child: CircularProgressIndicator(color: Colors.white, strokeWidth: 2))
                       : const Icon(Icons.my_location, size: 18),
-                  label: const Text('📍 বর্তমান অবস্থান শনাক্ত করুন'),
+                  label: Text(lang.t('update_gps_btn')),
                   onPressed: _isGettingLocation ? null : _detectLocation,
                 ),
               ],
             ),
           ),
-          const SizedBox(height: 24),
+          const SizedBox(height: 20),
 
-          // Direct Chats Section
-          const Text(
-            'আমার চ্যাটসমূহ',
-            style: TextStyle(fontSize: 15, fontWeight: FontWeight.bold, color: AppColors.ink, fontFamily: 'Baloo Da 2'),
-          ),
-          const SizedBox(height: 10),
           Container(
             decoration: BoxDecoration(
               color: AppColors.panel,
               borderRadius: BorderRadius.circular(18),
               border: Border.all(color: AppColors.line),
-              boxShadow: AppTheme.softShadow,
             ),
-            child: activeChats.isEmpty
-                ? const Padding(
-                    padding: EdgeInsets.all(16),
-                    child: Text(
-                      'এখনো কোনো কারিগরের সাথে চ্যাট শুরু হয়নি। কারিগর তালিকা বা AI চ্যাট থেকে "চ্যাট" বাটনে ক্লিক করুন।',
-                      style: TextStyle(fontSize: 12.5, color: AppColors.inkSoft),
-                    ),
-                  )
-                : Column(
-                    children: activeChats.entries.map((entry) {
-                      final karigor = _repo.allProviders.firstWhere(
-                        (k) => k.id == entry.key,
-                        orElse: () => ProviderModel(
-                          id: entry.key,
-                          name: 'কারিগর #${entry.key}',
-                          category: 'সেবা',
-                          rating: 4.8,
-                          reviewCount: 10,
-                          isOnline: true,
-                          isVerified: true,
-                          phone: '',
-                          bio: '',
-                          distance: 1.5,
-                        ),
-                      );
-                      final lastMsg = entry.value.isNotEmpty ? entry.value.last.text : '';
-
-                      return ListTile(
-                        onTap: () {
-                          Navigator.push(
-                            context,
-                            MaterialPageRoute(builder: (_) => KarigorDirectChatScreen(karigor: karigor)),
-                          );
-                        },
-                        leading: Stack(
-                          children: [
-                            Container(
-                              width: 40,
-                              height: 40,
-                              decoration: BoxDecoration(
-                                gradient: AppColors.brassGradient,
-                                borderRadius: BorderRadius.circular(12),
-                              ),
-                              alignment: Alignment.center,
-                              child: Text(
-                                karigor.initial,
-                                style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold),
-                              ),
-                            ),
-                            Positioned(
-                              right: 0,
-                              bottom: 0,
-                              child: Container(
-                                width: 8,
-                                height: 8,
-                                decoration: BoxDecoration(
-                                  color: karigor.isOnline ? AppColors.success : AppColors.offline,
-                                  shape: BoxShape.circle,
-                                ),
-                              ),
-                            ),
-                          ],
-                        ),
-                        title: Text(karigor.name, style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 13.5)),
-                        subtitle: Text(lastMsg, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 11.5)),
-                        trailing: const Icon(Icons.arrow_forward_ios, size: 14, color: AppColors.inkSoft),
-                      );
-                    }).toList(),
-                  ),
-          ),
-          const SizedBox(height: 24),
-
-          // Account Options
-          Text(
-            context.watch<LanguageProvider>().t('account_section_title'),
-            style: const TextStyle(fontSize: 15, fontWeight: FontWeight.bold, color: AppColors.ink, fontFamily: 'Baloo Da 2'),
-          ),
-          const SizedBox(height: 10),
-          Consumer<LanguageProvider>(
-            builder: (context, lang, _) {
-              return Container(
-                decoration: BoxDecoration(
-                  color: AppColors.panel,
-                  borderRadius: BorderRadius.circular(18),
-                  border: Border.all(color: AppColors.line),
-                  boxShadow: AppTheme.softShadow,
+            child: Column(
+              children: [
+                ListTile(
+                  leading: const Icon(Icons.storefront_outlined, color: AppColors.terracotta),
+                  title: Text(lang.t('browse_marketplace')),
+                  trailing: const Icon(Icons.arrow_forward_ios, size: 14),
+                  onTap: () => Navigator.pushNamed(context, '/marketplace'),
                 ),
-                child: Column(
-                  children: [
-                    // Language Switcher Tile
-                    ListTile(
-                      leading: const Text('🌐', style: TextStyle(fontSize: 18)),
-                      title: Text(lang.t('language'), style: const TextStyle(fontSize: 13.5, color: AppColors.ink, fontWeight: FontWeight.w600)),
-                      subtitle: Text(lang.isEnglish ? 'English' : 'বাংলা', style: const TextStyle(fontSize: 11.5, color: AppColors.inkSoft)),
-                      trailing: const LanguageSwitchButton(isDark: false),
-                    ),
-                    const Divider(height: 1, color: AppColors.line),
-                    _buildSettingsRow(
-                      '⚙️',
-                      lang.t('settings'),
-                      onTap: () => Navigator.pushNamed(context, '/settings'),
-                    ),
-                    const Divider(height: 1, color: AppColors.line),
-                    _buildSettingsRow(
-                      '🛎️',
-                      lang.t('notifications'),
-                      onTap: () => Navigator.pushNamed(context, '/settings'),
-                    ),
-                    const Divider(height: 1, color: AppColors.line),
-                    _buildSettingsRow('❓', lang.t('help_support')),
-                    const Divider(height: 1, color: AppColors.line),
-                    ListTile(
-                      leading: const Text('🚪', style: TextStyle(fontSize: 18)),
-                      title: Text(lang.t('logout'), style: const TextStyle(color: AppColors.danger, fontWeight: FontWeight.bold, fontSize: 13.5)),
-                      onTap: () async {
-                        await auth.logout();
-                        if (context.mounted) {
-                          Navigator.pushNamedAndRemoveUntil(context, '/role-select', (r) => false);
-                        }
-                      },
-                    ),
-                  ],
+                const Divider(height: 1),
+                ListTile(
+                  leading: const Icon(Icons.history, color: AppColors.slate),
+                  title: Text(lang.t('request_history_title')),
+                  trailing: const Icon(Icons.arrow_forward_ios, size: 14),
+                  onTap: () => Navigator.pushNamed(context, '/request-history'),
                 ),
-              );
-            },
+                const Divider(height: 1),
+                ListTile(
+                  leading: const Icon(Icons.language),
+                  title: Text(lang.t('language')),
+                  trailing: const LanguageSwitchButton(isDark: false),
+                ),
+                const Divider(height: 1),
+                ListTile(
+                  leading: const Icon(Icons.settings_outlined),
+                  title: Text(lang.t('settings')),
+                  trailing: const Icon(Icons.arrow_forward_ios, size: 14),
+                  onTap: () => Navigator.pushNamed(context, '/settings'),
+                ),
+                const Divider(height: 1),
+                ListTile(
+                  leading: const Icon(Icons.logout, color: AppColors.danger),
+                  title: Text(lang.t('logout'), style: const TextStyle(color: AppColors.danger, fontWeight: FontWeight.bold)),
+                  onTap: () async {
+                    await auth.logout();
+                    if (mounted) Navigator.pushNamedAndRemoveUntil(context, '/role-select', (r) => false);
+                  },
+                ),
+              ],
+            ),
           ),
-          const SizedBox(height: 20),
         ],
       ),
     );
   }
-
-  Widget _buildSettingsRow(String icon, String label, {VoidCallback? onTap}) {
-    return ListTile(
-      leading: Text(icon, style: const TextStyle(fontSize: 18)),
-      title: Text(label, style: const TextStyle(fontSize: 13.5, color: AppColors.ink)),
-      trailing: const Icon(Icons.arrow_forward_ios, size: 14, color: AppColors.inkSoft),
-      onTap: onTap ??
-          () {
-            ScaffoldMessenger.of(context).showSnackBar(
-              SnackBar(content: Text('$label শীঘ্রই আসছে')),
-            );
-          },
-    );
-  }
-
-  // ─── MAIN BUILD ───────────────────────────────────────────
 
   @override
   Widget build(BuildContext context) {
@@ -1119,7 +787,6 @@ class _SeekerHomeScreenState extends State<SeekerHomeScreen> {
                   actions: [
                     IconButton(
                       icon: const Icon(Icons.settings_outlined),
-                      tooltip: lang.t('settings'),
                       onPressed: () => Navigator.pushNamed(context, '/settings'),
                     ),
                   ],
@@ -1130,7 +797,7 @@ class _SeekerHomeScreenState extends State<SeekerHomeScreen> {
               index: _currentIndex,
               children: [
                 _buildHomeTab(auth),
-                const SizedBox(), // Placeholder for index 1 (AI Chat opens as screen or tab)
+                const SizedBox(),
                 _buildRequestsTab(),
                 _buildProfileTab(auth),
               ],
@@ -1148,8 +815,6 @@ class _SeekerHomeScreenState extends State<SeekerHomeScreen> {
               type: BottomNavigationBarType.fixed,
               selectedItemColor: AppColors.terracotta,
               unselectedItemColor: AppColors.inkSoft,
-              selectedLabelStyle: const TextStyle(fontWeight: FontWeight.w600, fontSize: 11),
-              unselectedLabelStyle: const TextStyle(fontWeight: FontWeight.normal, fontSize: 11),
               onTap: (i) {
                 if (i == 1) {
                   Navigator.push(
@@ -1161,26 +826,10 @@ class _SeekerHomeScreenState extends State<SeekerHomeScreen> {
                 }
               },
               items: [
-                BottomNavigationBarItem(
-                  icon: const Icon(Icons.home_outlined),
-                  activeIcon: const Icon(Icons.home),
-                  label: lang.t('nav_home'),
-                ),
-                const BottomNavigationBarItem(
-                  icon: Icon(Icons.auto_awesome_outlined),
-                  activeIcon: Icon(Icons.auto_awesome),
-                  label: 'AI Chat',
-                ),
-                BottomNavigationBarItem(
-                  icon: const Icon(Icons.receipt_long_outlined),
-                  activeIcon: const Icon(Icons.receipt_long),
-                  label: lang.t('nav_requests'),
-                ),
-                BottomNavigationBarItem(
-                  icon: const Icon(Icons.person_outline),
-                  activeIcon: const Icon(Icons.person),
-                  label: lang.t('nav_profile'),
-                ),
+                BottomNavigationBarItem(icon: const Icon(Icons.home_outlined), activeIcon: const Icon(Icons.home), label: lang.t('nav_home')),
+                const BottomNavigationBarItem(icon: Icon(Icons.auto_awesome_outlined), activeIcon: Icon(Icons.auto_awesome), label: 'AI Chat'),
+                BottomNavigationBarItem(icon: const Icon(Icons.receipt_long_outlined), activeIcon: const Icon(Icons.receipt_long), label: lang.t('nav_requests')),
+                BottomNavigationBarItem(icon: const Icon(Icons.person_outline), activeIcon: const Icon(Icons.person), label: lang.t('nav_profile')),
               ],
             ),
           ),

@@ -2,8 +2,24 @@ import 'dart:convert';
 import 'dart:io';
 import 'package:flutter/foundation.dart';
 import 'package:http/http.dart' as http;
+import '../models/booking_model.dart';
 import '../models/provider_model.dart';
+import '../models/service_request_model.dart';
 import '../models/user_model.dart';
+
+class PagedResult<T> {
+  final int count;
+  final bool hasNext;
+  final bool hasPrevious;
+  final List<T> results;
+
+  PagedResult({
+    required this.count,
+    required this.hasNext,
+    required this.hasPrevious,
+    required this.results,
+  });
+}
 
 enum LoginStatus {
   authenticated,
@@ -554,31 +570,98 @@ class ApiService {
     }
   }
 
-  // ─── PROVIDERS ──────────────────────────────────────────────────────────────
+  // ─── PROVIDERS / MARKETPLACE ───────────────────────────────────────────────
 
-  static Future<List<ProviderModel>> getProviders({
+  static Future<PagedResult<ProviderModel>> getProvidersPaged({
+    String? search,
     String? category,
+    String? skill,
+    String? location,
+    bool? isOnline,
+    bool? isVerified,
+    double? minRating,
+    double? maxRate,
+    int? minExperience,
     double? lat,
     double? lng,
-    double radius = 15.0,
+    double radius = 25.0,
+    String? sort,
+    int page = 1,
+    int pageSize = 15,
   }) async {
-    final queryParams = <String, String>{};
+    final queryParams = <String, String>{
+      'page': page.toString(),
+      'page_size': pageSize.toString(),
+    };
+    if (search != null && search.trim().isNotEmpty) {
+      queryParams['search'] = search.trim();
+    }
     if (category != null && category.trim().isNotEmpty && category != 'সব') {
       queryParams['category'] = category.trim();
     }
+    if (skill != null && skill.trim().isNotEmpty) {
+      queryParams['skill'] = skill.trim();
+    }
+    if (location != null && location.trim().isNotEmpty) {
+      queryParams['location'] = location.trim();
+    }
+    if (isOnline != null) queryParams['is_online'] = isOnline.toString();
+    if (isVerified != null) queryParams['is_verified'] = isVerified.toString();
+    if (minRating != null) queryParams['min_rating'] = minRating.toString();
+    if (maxRate != null) queryParams['max_rate'] = maxRate.toString();
+    if (minExperience != null) queryParams['min_experience'] = minExperience.toString();
     if (lat != null) queryParams['lat'] = lat.toString();
     if (lng != null) queryParams['lng'] = lng.toString();
     if (lat != null && lng != null) queryParams['radius'] = radius.toString();
+    if (sort != null && sort.isNotEmpty) queryParams['sort'] = sort;
 
     final uri = Uri.parse('$baseUrl/providers').replace(queryParameters: queryParams);
     final response = await http.get(uri);
 
     if (response.statusCode == 200) {
       final decoded = jsonDecode(response.body);
-      final list = decoded is Map ? (decoded['results'] as List? ?? []) : (decoded as List);
-      return list.map((e) => ProviderModel.fromJson(e as Map<String, dynamic>)).toList();
+      if (decoded is Map<String, dynamic>) {
+        final rawList = (decoded['results'] as List? ?? []);
+        final items = rawList.map((e) => ProviderModel.fromJson(e as Map<String, dynamic>)).toList();
+        return PagedResult<ProviderModel>(
+          count: decoded['count'] is int ? decoded['count'] : items.length,
+          hasNext: decoded['next'] != null,
+          hasPrevious: decoded['previous'] != null,
+          results: items,
+        );
+      }
+      final items = (decoded as List)
+          .map((e) => ProviderModel.fromJson(e as Map<String, dynamic>))
+          .toList();
+      return PagedResult<ProviderModel>(
+        count: items.length,
+        hasNext: false,
+        hasPrevious: false,
+        results: items,
+      );
     }
-    throw Exception(_extractErrorMessage(response, 'Failed to load providers'));
+    throw Exception(_extractErrorMessage(response, 'Failed to load marketplace'));
+  }
+
+  static Future<List<ProviderModel>> getProviders({
+    String? category,
+    String? search,
+    double? lat,
+    double? lng,
+    double radius = 15.0,
+    String? sort,
+  }) async {
+    final paged = await getProvidersPaged(
+      category: category,
+      search: search,
+      lat: lat,
+      lng: lng,
+      radius: radius,
+      sort: sort,
+      page: 1,
+      pageSize: 50,
+    );
+    return paged.results;
   }
 
   static Future<ProviderModel?> getProviderById(int id) async {
@@ -650,7 +733,494 @@ class ApiService {
     return response.statusCode == 201;
   }
 
-  // ─── JOBS ───────────────────────────────────────────────────────────────────
+  // ─── SERVICE REQUESTS, APPLICATIONS & BOOKINGS ──────────────────────────────
+
+  static Future<PagedResult<ServiceRequestModel>> getServiceRequests({
+    bool mine = false,
+    String? statusFilter,
+    String? category,
+    String? skill,
+    String? location,
+    String? search,
+    bool? isArchived,
+    String? ordering,
+    int page = 1,
+    int pageSize = 20,
+  }) async {
+    final params = <String, String>{
+      'page': page.toString(),
+      'page_size': pageSize.toString(),
+    };
+    if (mine) params['mine'] = 'true';
+    if (statusFilter != null && statusFilter.isNotEmpty) params['status'] = statusFilter;
+    if (category != null && category.isNotEmpty) params['category'] = category;
+    if (skill != null && skill.isNotEmpty) params['skill'] = skill;
+    if (location != null && location.isNotEmpty) params['location'] = location;
+    if (search != null && search.isNotEmpty) params['search'] = search;
+    if (isArchived != null) params['is_archived'] = isArchived.toString();
+    if (ordering != null && ordering.isNotEmpty) params['ordering'] = ordering;
+
+    final uri = Uri.parse('$baseUrl/service-requests/').replace(queryParameters: params);
+    final response = await _authorizedSend(() => http.get(uri, headers: _headers(auth: true)));
+
+    if (response.statusCode == 200) {
+      final decoded = jsonDecode(response.body);
+      if (decoded is Map<String, dynamic>) {
+        final raw = (decoded['results'] as List? ?? []);
+        final items = raw
+            .whereType<Map<String, dynamic>>()
+            .map(ServiceRequestModel.fromJson)
+            .toList();
+        return PagedResult<ServiceRequestModel>(
+          count: decoded['count'] is int ? decoded['count'] : items.length,
+          hasNext: decoded['next'] != null,
+          hasPrevious: decoded['previous'] != null,
+          results: items,
+        );
+      }
+      final items = (decoded as List)
+          .whereType<Map<String, dynamic>>()
+          .map(ServiceRequestModel.fromJson)
+          .toList();
+      return PagedResult<ServiceRequestModel>(
+        count: items.length,
+        hasNext: false,
+        hasPrevious: false,
+        results: items,
+      );
+    }
+    throw Exception(_extractErrorMessage(response, 'Failed to load service requests'));
+  }
+
+  static Future<ServiceRequestModel> getServiceRequestById(int id) async {
+    final response = await _authorizedSend(
+      () => http.get(Uri.parse('$baseUrl/service-requests/$id/'), headers: _headers(auth: true)),
+    );
+    if (response.statusCode == 200) {
+      return ServiceRequestModel.fromJson(jsonDecode(response.body) as Map<String, dynamic>);
+    }
+    throw Exception(_extractErrorMessage(response, 'Failed to load service request'));
+  }
+
+  static Future<ServiceRequestModel> createServiceRequest({
+    required String title,
+    required String description,
+    int? categoryId,
+    int? requiredSkillId,
+    String requiredSkillName = '',
+    String address = '',
+    String city = '',
+    String area = '',
+    double? latitude,
+    double? longitude,
+    double budgetAmount = 0.0,
+  }) async {
+    final response = await _authorizedSend(
+      () => http.post(
+        Uri.parse('$baseUrl/service-requests/'),
+        headers: _headers(auth: true),
+        body: jsonEncode({
+          'title': title.trim(),
+          'description': description.trim(),
+          if (categoryId != null) 'category': categoryId,
+          if (requiredSkillId != null) 'required_skill': requiredSkillId,
+          'required_skill_name': requiredSkillName.trim(),
+          'address': address.trim(),
+          'city': city.trim(),
+          'area': area.trim(),
+          if (latitude != null) 'latitude': latitude,
+          if (longitude != null) 'longitude': longitude,
+          'budget_amount': budgetAmount,
+        }),
+      ),
+    );
+    if (response.statusCode == 201) {
+      return ServiceRequestModel.fromJson(jsonDecode(response.body) as Map<String, dynamic>);
+    }
+    throw Exception(_extractErrorMessage(response, 'Failed to create service request'));
+  }
+
+  static Future<ServiceRequestModel> updateServiceRequest(
+    int id, {
+    String? title,
+    String? description,
+    int? categoryId,
+    int? requiredSkillId,
+    String? requiredSkillName,
+    String? address,
+    String? city,
+    String? area,
+    double? latitude,
+    double? longitude,
+    double? budgetAmount,
+  }) async {
+    final body = <String, dynamic>{};
+    if (title != null) body['title'] = title.trim();
+    if (description != null) body['description'] = description.trim();
+    if (categoryId != null) body['category'] = categoryId;
+    if (requiredSkillId != null) body['required_skill'] = requiredSkillId;
+    if (requiredSkillName != null) body['required_skill_name'] = requiredSkillName.trim();
+    if (address != null) body['address'] = address.trim();
+    if (city != null) body['city'] = city.trim();
+    if (area != null) body['area'] = area.trim();
+    if (latitude != null) body['latitude'] = latitude;
+    if (longitude != null) body['longitude'] = longitude;
+    if (budgetAmount != null) body['budget_amount'] = budgetAmount;
+
+    final response = await _authorizedSend(
+      () => http.patch(
+        Uri.parse('$baseUrl/service-requests/$id/'),
+        headers: _headers(auth: true),
+        body: jsonEncode(body),
+      ),
+    );
+    if (response.statusCode == 200) {
+      return ServiceRequestModel.fromJson(jsonDecode(response.body) as Map<String, dynamic>);
+    }
+    throw Exception(_extractErrorMessage(response, 'Failed to update service request'));
+  }
+
+  static Future<ServiceRequestImageModel> uploadServiceRequestImage(
+    int serviceRequestId,
+    String filePath, {
+    String caption = '',
+  }) async {
+    Future<http.Response> sendMultipart() async {
+      final req = http.MultipartRequest(
+        'POST',
+        Uri.parse('$baseUrl/service-requests/$serviceRequestId/images/'),
+      );
+      if (_accessToken != null && _accessToken!.isNotEmpty) {
+        req.headers['Authorization'] = 'Bearer $_accessToken';
+      }
+      req.fields['caption'] = caption;
+      req.files.add(await http.MultipartFile.fromPath('image', filePath));
+      final streamed = await req.send();
+      return http.Response.fromStream(streamed);
+    }
+
+    final response = await _authorizedSend(sendMultipart);
+    if (response.statusCode == 201) {
+      return ServiceRequestImageModel.fromJson(jsonDecode(response.body) as Map<String, dynamic>);
+    }
+    throw Exception(_extractErrorMessage(response, 'Failed to upload image'));
+  }
+
+  static Future<void> deleteServiceRequestImage(int serviceRequestId, int imageId) async {
+    final response = await _authorizedSend(
+      () => http.delete(
+        Uri.parse('$baseUrl/service-requests/$serviceRequestId/images/$imageId/'),
+        headers: _headers(auth: true),
+      ),
+    );
+    if (response.statusCode != 204 && response.statusCode != 200) {
+      throw Exception(_extractErrorMessage(response, 'Failed to delete image'));
+    }
+  }
+
+  static Future<ServiceRequestModel> _postServiceRequestAction(int id, String action) async {
+    final response = await _authorizedSend(
+      () => http.post(
+        Uri.parse('$baseUrl/service-requests/$id/$action/'),
+        headers: _headers(auth: true),
+        body: jsonEncode({}),
+      ),
+    );
+    if (response.statusCode == 200) {
+      return ServiceRequestModel.fromJson(jsonDecode(response.body) as Map<String, dynamic>);
+    }
+    throw Exception(_extractErrorMessage(response, 'Failed to $action service request'));
+  }
+
+  static Future<ServiceRequestModel> startServiceRequest(int id) =>
+      _postServiceRequestAction(id, 'start');
+
+  static Future<ServiceRequestModel> completeServiceRequest(int id) =>
+      _postServiceRequestAction(id, 'complete');
+
+  static Future<ServiceRequestModel> cancelServiceRequest(int id) =>
+      _postServiceRequestAction(id, 'cancel');
+
+  static Future<ServiceRequestModel> archiveServiceRequest(int id, {bool archived = true}) =>
+      _postServiceRequestAction(id, archived ? 'archive' : 'unarchive');
+
+  static Future<void> deleteServiceRequest(int id) async {
+    final response = await _authorizedSend(
+      () => http.delete(Uri.parse('$baseUrl/service-requests/$id/'), headers: _headers(auth: true)),
+    );
+    if (response.statusCode != 204 && response.statusCode != 200) {
+      throw Exception(_extractErrorMessage(response, 'Failed to delete service request'));
+    }
+  }
+
+  static Future<List<ServiceApplicationModel>> getServiceRequestApplications(int serviceRequestId) async {
+    final response = await _authorizedSend(
+      () => http.get(
+        Uri.parse('$baseUrl/service-requests/$serviceRequestId/applications/'),
+        headers: _headers(auth: true),
+      ),
+    );
+    if (response.statusCode == 200) {
+      final decoded = jsonDecode(response.body);
+      final list = decoded is Map ? (decoded['results'] as List? ?? []) : (decoded as List);
+      return list
+          .whereType<Map<String, dynamic>>()
+          .map(ServiceApplicationModel.fromJson)
+          .toList();
+    }
+    throw Exception(_extractErrorMessage(response, 'Failed to load applicants'));
+  }
+
+  static Future<ServiceApplicationModel> applyToServiceRequest(
+    int serviceRequestId, {
+    double? proposedAmount,
+    String message = '',
+    String estimatedDuration = '',
+  }) async {
+    final response = await _authorizedSend(
+      () => http.post(
+        Uri.parse('$baseUrl/service-requests/$serviceRequestId/apply/'),
+        headers: _headers(auth: true),
+        body: jsonEncode({
+          if (proposedAmount != null) 'proposed_amount': proposedAmount,
+          'message': message.trim(),
+          'estimated_duration': estimatedDuration.trim(),
+        }),
+      ),
+    );
+    if (response.statusCode == 201) {
+      return ServiceApplicationModel.fromJson(jsonDecode(response.body) as Map<String, dynamic>);
+    }
+    throw Exception(_extractErrorMessage(response, 'Failed to submit application'));
+  }
+
+  static Future<List<ServiceApplicationModel>> getMyApplications({String? statusFilter}) async {
+    final params = <String, String>{'page_size': '50'};
+    if (statusFilter != null && statusFilter.isNotEmpty) params['status'] = statusFilter;
+    final uri = Uri.parse('$baseUrl/service-applications/').replace(queryParameters: params);
+    final response = await _authorizedSend(() => http.get(uri, headers: _headers(auth: true)));
+    if (response.statusCode == 200) {
+      final decoded = jsonDecode(response.body);
+      final list = decoded is Map ? (decoded['results'] as List? ?? []) : (decoded as List);
+      return list
+          .whereType<Map<String, dynamic>>()
+          .map(ServiceApplicationModel.fromJson)
+          .toList();
+    }
+    throw Exception(_extractErrorMessage(response, 'Failed to load applications'));
+  }
+
+  static Future<Map<String, dynamic>> acceptServiceApplication(int applicationId) async {
+    final response = await _authorizedSend(
+      () => http.post(
+        Uri.parse('$baseUrl/service-applications/$applicationId/accept/'),
+        headers: _headers(auth: true),
+        body: jsonEncode({}),
+      ),
+    );
+    if (response.statusCode == 200) {
+      return jsonDecode(response.body) as Map<String, dynamic>;
+    }
+    throw Exception(_extractErrorMessage(response, 'Failed to accept applicant'));
+  }
+
+  static Future<ServiceApplicationModel> rejectServiceApplication(int applicationId) async {
+    final response = await _authorizedSend(
+      () => http.post(
+        Uri.parse('$baseUrl/service-applications/$applicationId/reject/'),
+        headers: _headers(auth: true),
+        body: jsonEncode({}),
+      ),
+    );
+    if (response.statusCode == 200) {
+      return ServiceApplicationModel.fromJson(jsonDecode(response.body) as Map<String, dynamic>);
+    }
+    throw Exception(_extractErrorMessage(response, 'Failed to reject applicant'));
+  }
+
+  static Future<ServiceApplicationModel> cancelServiceApplication(int applicationId) async {
+    final response = await _authorizedSend(
+      () => http.post(
+        Uri.parse('$baseUrl/service-applications/$applicationId/cancel/'),
+        headers: _headers(auth: true),
+        body: jsonEncode({}),
+      ),
+    );
+    if (response.statusCode == 200) {
+      return ServiceApplicationModel.fromJson(jsonDecode(response.body) as Map<String, dynamic>);
+    }
+    throw Exception(_extractErrorMessage(response, 'Failed to withdraw application'));
+  }
+
+  static Future<List<BookingModel>> getBookings({String? statusFilter}) async {
+    final params = <String, String>{'page_size': '50'};
+    if (statusFilter != null && statusFilter.isNotEmpty) params['status'] = statusFilter;
+    final uri = Uri.parse('$baseUrl/bookings/').replace(queryParameters: params);
+    final response = await _authorizedSend(() => http.get(uri, headers: _headers(auth: true)));
+    if (response.statusCode == 200) {
+      final decoded = jsonDecode(response.body);
+      final list = decoded is Map ? (decoded['results'] as List? ?? []) : (decoded as List);
+      return list.whereType<Map<String, dynamic>>().map(BookingModel.fromJson).toList();
+    }
+    throw Exception(_extractErrorMessage(response, 'Failed to load bookings'));
+  }
+
+  static Future<BookingModel> getBookingById(int id) async {
+    final response = await _authorizedSend(
+      () => http.get(Uri.parse('$baseUrl/bookings/$id/'), headers: _headers(auth: true)),
+    );
+    if (response.statusCode == 200) {
+      return BookingModel.fromJson(jsonDecode(response.body) as Map<String, dynamic>);
+    }
+    throw Exception(_extractErrorMessage(response, 'Failed to load booking'));
+  }
+
+  static Future<BookingModel> _postBookingAction(int bookingId, String action) async {
+    final response = await _authorizedSend(
+      () => http.post(
+        Uri.parse('$baseUrl/bookings/$bookingId/$action/'),
+        headers: _headers(auth: true),
+        body: jsonEncode({}),
+      ),
+    );
+    if (response.statusCode == 200) {
+      return BookingModel.fromJson(jsonDecode(response.body) as Map<String, dynamic>);
+    }
+    throw Exception(_extractErrorMessage(response, 'Failed to $action booking'));
+  }
+
+  static Future<BookingModel> startBooking(int id) => _postBookingAction(id, 'start');
+  static Future<BookingModel> completeBooking(int id) => _postBookingAction(id, 'complete');
+  static Future<BookingModel> cancelBooking(int id) => _postBookingAction(id, 'cancel');
+
+  static Future<void> submitBookingReview(int bookingId, int rating, String comment) async {
+    final response = await _authorizedSend(
+      () => http.post(
+        Uri.parse('$baseUrl/bookings/$bookingId/review/'),
+        headers: _headers(auth: true),
+        body: jsonEncode({'rating': rating, 'comment': comment.trim()}),
+      ),
+    );
+    if (response.statusCode != 201) {
+      throw Exception(_extractErrorMessage(response, 'Failed to submit review'));
+    }
+  }
+
+  static Future<List<DirectBookingRequestModel>> getBookingRequests() async {
+    final response = await _authorizedSend(
+      () => http.get(Uri.parse('$baseUrl/booking-requests/?page_size=50'), headers: _headers(auth: true)),
+    );
+    if (response.statusCode == 200) {
+      final decoded = jsonDecode(response.body);
+      final list = decoded is Map ? (decoded['results'] as List? ?? []) : (decoded as List);
+      return list
+          .whereType<Map<String, dynamic>>()
+          .map(DirectBookingRequestModel.fromJson)
+          .toList();
+    }
+    throw Exception(_extractErrorMessage(response, 'Failed to load booking requests'));
+  }
+
+  static Future<DirectBookingRequestModel> sendDirectBookingRequest({
+    required int karigorId,
+    required String description,
+    required String location,
+    required double amount,
+  }) async {
+    final response = await _authorizedSend(
+      () => http.post(
+        Uri.parse('$baseUrl/booking-requests/'),
+        headers: _headers(auth: true),
+        body: jsonEncode({
+          'karigor_id': karigorId,
+          'description': description.trim(),
+          'location': location.trim(),
+          'proposed_amount': amount,
+        }),
+      ),
+    );
+    if (response.statusCode == 201) {
+      return DirectBookingRequestModel.fromJson(jsonDecode(response.body) as Map<String, dynamic>);
+    }
+    throw Exception(_extractErrorMessage(response, 'Failed to send booking request'));
+  }
+
+  static Future<DirectBookingRequestModel> transitionDirectBookingRequest(
+    int id,
+    String action,
+  ) async {
+    final response = await _authorizedSend(
+      () => http.post(
+        Uri.parse('$baseUrl/booking-requests/$id/$action/'),
+        headers: _headers(auth: true),
+        body: jsonEncode({}),
+      ),
+    );
+    if (response.statusCode == 200) {
+      return DirectBookingRequestModel.fromJson(jsonDecode(response.body) as Map<String, dynamic>);
+    }
+    throw Exception(_extractErrorMessage(response, 'Failed to $action booking request'));
+  }
+
+  // ─── CONVERSATIONS (PARTICIPANT CHAT) ──────────────────────────────────────
+
+  static Future<Map<String, dynamic>> startConversation({
+    int? karigorId,
+    int? seekerId,
+    int? participantId,
+    int? bookingRequestId,
+  }) async {
+    final response = await _authorizedSend(
+      () => http.post(
+        Uri.parse('$baseUrl/conversations/start/'),
+        headers: _headers(auth: true),
+        body: jsonEncode({
+          if (karigorId != null) 'karigor_id': karigorId,
+          if (seekerId != null) 'seeker_id': seekerId,
+          if (participantId != null) 'participant_id': participantId,
+          if (bookingRequestId != null) 'booking_request': bookingRequestId,
+        }),
+      ),
+    );
+    if (response.statusCode == 201 || response.statusCode == 200) {
+      return jsonDecode(response.body) as Map<String, dynamic>;
+    }
+    throw Exception(_extractErrorMessage(response, 'Failed to start conversation'));
+  }
+
+  static Future<List<Map<String, dynamic>>> getConversationMessages(int conversationId) async {
+    final response = await _authorizedSend(
+      () => http.get(
+        Uri.parse('$baseUrl/conversations/$conversationId/messages/?page_size=100'),
+        headers: _headers(auth: true),
+      ),
+    );
+    if (response.statusCode == 200) {
+      final decoded = jsonDecode(response.body);
+      final list = decoded is Map ? (decoded['results'] as List? ?? []) : (decoded as List);
+      return List<Map<String, dynamic>>.from(list.whereType<Map<String, dynamic>>());
+    }
+    throw Exception(_extractErrorMessage(response, 'Failed to load messages'));
+  }
+
+  static Future<Map<String, dynamic>> sendConversationMessage(
+    int conversationId,
+    String text,
+  ) async {
+    final response = await _authorizedSend(
+      () => http.post(
+        Uri.parse('$baseUrl/conversations/$conversationId/messages/'),
+        headers: _headers(auth: true),
+        body: jsonEncode({'text': text.trim()}),
+      ),
+    );
+    if (response.statusCode == 201) {
+      return jsonDecode(response.body) as Map<String, dynamic>;
+    }
+    throw Exception(_extractErrorMessage(response, 'Failed to send message'));
+  }
+
+  // ─── JOBS (LEGACY WRAPPERS) ────────────────────────────────────────────────
 
   static Future<bool> sendJobRequest({
     required int seekerId,
@@ -659,20 +1229,13 @@ class ApiService {
     required String location,
     required double amount,
   }) async {
-    final response = await _authorizedSend(
-      () => http.post(
-        Uri.parse('$baseUrl/jobs'),
-        headers: _headers(auth: true),
-        body: jsonEncode({
-          'seeker_id': seekerId,
-          'karigor_id': karigorId,
-          'description': description,
-          'location': location,
-          'amount': amount,
-        }),
-      ),
+    await sendDirectBookingRequest(
+      karigorId: karigorId,
+      description: description,
+      location: location,
+      amount: amount,
     );
-    return response.statusCode == 201;
+    return true;
   }
 
   static Future<List<dynamic>> getJobsForKarigor(int karigorId) async {

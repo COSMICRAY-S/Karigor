@@ -182,13 +182,11 @@ class KarigorProfileUpdateSerializer(serializers.ModelSerializer):
 
 
 class ProviderPublicSerializer(serializers.ModelSerializer):
-    """Backward-compatible provider serializer keyed on user_id as 'id'."""
+    """Public marketplace Karigor serializer exposing only non-private professional data."""
 
     id = serializers.IntegerField(source='user.id', read_only=True)
     profile_id = serializers.IntegerField(source='pk', read_only=True)
     name = serializers.CharField(source='user.name', read_only=True)
-    phone = serializers.CharField(source='user.phone', read_only=True)
-    email = serializers.EmailField(source='user.email', read_only=True)
     category = serializers.CharField(source='service_category', read_only=True)
     primary_category_detail = ServiceCategorySerializer(source='primary_category', read_only=True)
     skills_detail = KarigorSkillSerializer(source='karigor_skills', many=True, read_only=True)
@@ -202,8 +200,6 @@ class ProviderPublicSerializer(serializers.ModelSerializer):
             'id',
             'profile_id',
             'name',
-            'phone',
-            'email',
             'professional_title',
             'display_name',
             'category',
@@ -220,7 +216,6 @@ class ProviderPublicSerializer(serializers.ModelSerializer):
             'experience_years',
             'hourly_rate',
             'service_radius_km',
-            'address_line',
             'city',
             'area',
             'latitude',
@@ -258,4 +253,18 @@ class ProviderPublicSerializer(serializers.ModelSerializer):
             }
             for img in portfolio
             if img.image
+        ]
+
+
+class KarigorOwnerSerializer(ProviderPublicSerializer):
+    """Owner-only Karigor serializer including private contact/address fields."""
+
+    phone = serializers.CharField(source='user.phone', read_only=True)
+    email = serializers.EmailField(source='user.email', read_only=True)
+
+    class Meta(ProviderPublicSerializer.Meta):
+        fields = ProviderPublicSerializer.Meta.fields + [
+            'phone',
+            'email',
+            'address_line',
         ]

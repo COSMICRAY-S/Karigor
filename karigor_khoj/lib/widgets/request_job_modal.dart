@@ -1,24 +1,24 @@
 import 'package:flutter/material.dart';
+import 'package:provider/provider.dart';
 import '../models/provider_model.dart';
-import '../services/karigor_repository.dart';
+import '../services/api_service.dart';
+import '../services/auth_provider.dart';
+import '../services/language_provider.dart';
 import '../theme/app_theme.dart';
 
 class RequestJobModal extends StatefulWidget {
   final ProviderModel? targetKarigor;
-  final int? seekerId;
   final VoidCallback? onSuccess;
 
   const RequestJobModal({
     super.key,
     this.targetKarigor,
-    this.seekerId,
     this.onSuccess,
   });
 
   static Future<void> show(
     BuildContext context, {
     ProviderModel? karigor,
-    int? seekerId,
     VoidCallback? onSuccess,
   }) {
     return showModalBottomSheet(
@@ -27,7 +27,6 @@ class RequestJobModal extends StatefulWidget {
       backgroundColor: Colors.transparent,
       builder: (_) => RequestJobModal(
         targetKarigor: karigor,
-        seekerId: seekerId,
         onSuccess: onSuccess,
       ),
     );
@@ -47,7 +46,14 @@ class _RequestJobModalState extends State<RequestJobModal> {
   @override
   void initState() {
     super.initState();
-    _locController.text = "পবনা, শহর এলাকা";
+    final user = context.read<AuthProvider>().currentUser;
+    if (user?.currentLocation != null) {
+      final loc = user!.currentLocation!;
+      final text = [loc['area'], loc['city'], loc['address']]
+          .where((e) => e != null && e.toString().trim().isNotEmpty)
+          .join(', ');
+      if (text.isNotEmpty) _locController.text = text;
+    }
   }
 
   @override
@@ -59,22 +65,35 @@ class _RequestJobModalState extends State<RequestJobModal> {
   }
 
   Future<void> _submit() async {
+    final karigor = widget.targetKarigor;
+    final auth = context.read<AuthProvider>();
+    final lang = context.read<LanguageProvider>();
+
+    if (auth.currentUser == null || !auth.isLoggedIn) {
+      setState(() => _errorMessage = 'Please sign in first.');
+      return;
+    }
+    if (karigor == null) {
+      setState(() => _errorMessage = 'No provider selected.');
+      return;
+    }
+    if (karigor.id == auth.currentUser!.id) {
+      setState(() => _errorMessage = 'You cannot send a booking request to yourself.');
+      return;
+    }
+
     final desc = _descController.text.trim();
     final loc = _locController.text.trim();
     final budgetStr = _budgetController.text.trim();
 
     if (desc.isEmpty || loc.isEmpty || budgetStr.isEmpty) {
-      setState(() {
-        _errorMessage = "অনুগ্রহ করে কাজের বিবরণ, ঠিকানা এবং বাজেট — সবগুলো পূরণ করুন।";
-      });
+      setState(() => _errorMessage = lang.t('fill_all_fields'));
       return;
     }
 
     final amount = double.tryParse(budgetStr);
     if (amount == null || amount <= 0) {
-      setState(() {
-        _errorMessage = "সঠিক বাজেট পরিমাণ লিখুন।";
-      });
+      setState(() => _errorMessage = 'Please enter a valid positive budget.');
       return;
     }
 
@@ -83,34 +102,40 @@ class _RequestJobModalState extends State<RequestJobModal> {
       _isSubmitting = true;
     });
 
-    final repo = KarigorRepository();
-
-    await repo.sendRequest(
-      seekerId: widget.seekerId,
-      karigor: widget.targetKarigor,
-      description: desc,
-      location: loc,
-      amount: amount,
-    );
-
-    if (mounted) {
+    try {
+      await ApiService.sendDirectBookingRequest(
+        karigorId: karigor.id,
+        description: desc,
+        location: loc,
+        amount: amount,
+      );
+      if (!mounted) return;
       Navigator.pop(context);
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
-          content: Text(widget.targetKarigor != null
-              ? "${widget.targetKarigor!.name} কে অনুরোধ পাঠানো হয়েছে!"
-              : "অনুরোধ পাঠানো হয়েছে!"),
+          content: Text(
+            lang.isEnglish
+                ? 'Booking request sent to ${karigor.name}!'
+                : '${karigor.name}-কে বুকিং অনুরোধ পাঠানো হয়েছে!',
+          ),
           backgroundColor: AppColors.success,
           behavior: SnackBarBehavior.floating,
-          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
         ),
       );
       widget.onSuccess?.call();
+    } catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _isSubmitting = false;
+        _errorMessage = e.toString().replaceAll('Exception: ', '');
+      });
     }
   }
 
   @override
   Widget build(BuildContext context) {
+    final lang = context.watch<LanguageProvider>();
+
     return Padding(
       padding: EdgeInsets.only(bottom: MediaQuery.of(context).viewInsets.bottom),
       child: Container(
@@ -135,52 +160,53 @@ class _RequestJobModalState extends State<RequestJobModal> {
                 ),
               ),
               const SizedBox(height: 16),
-              const Text(
-                'কাজের অনুরোধ পাঠান',
-                style: TextStyle(
+              Text(
+                lang.isEnglish ? 'Send Booking Request' : 'কাজের অনুরোধ পাঠান',
+                style: const TextStyle(
                   fontSize: 18,
                   fontWeight: FontWeight.bold,
                   color: AppColors.ink,
-                  fontFamily: 'Baloo Da 2',
                 ),
               ),
               const SizedBox(height: 2),
               Text(
                 widget.targetKarigor != null
-                    ? 'প্রাপক: ${widget.targetKarigor!.name} (${widget.targetKarigor!.category})'
-                    : 'প্রাপক: সাধারণ অনুরোধ',
+                    ? '${widget.targetKarigor!.name} (${lang.trCategory(widget.targetKarigor!.category)})'
+                    : '',
                 style: const TextStyle(fontSize: 12.5, color: AppColors.inkSoft),
               ),
               const SizedBox(height: 16),
-              const Text(
-                'কাজের বিবরণ',
-                style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600, color: AppColors.ink),
+              Text(
+                lang.t('request_desc_label'),
+                style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600, color: AppColors.ink),
               ),
               const SizedBox(height: 6),
               TextField(
                 controller: _descController,
                 maxLines: 3,
-                decoration: const InputDecoration(
-                  hintText: 'আপনার সমস্যাটি বিস্তারিত লিখুন...',
+                decoration: InputDecoration(
+                  hintText: lang.isEnglish
+                      ? 'Describe the issue or required service...'
+                      : 'আপনার সমস্যাটি বিস্তারিত লিখুন...',
                 ),
               ),
               const SizedBox(height: 14),
-              const Text(
-                'আপনার ঠিকানা',
-                style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600, color: AppColors.ink),
+              Text(
+                lang.t('location_address_label'),
+                style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600, color: AppColors.ink),
               ),
               const SizedBox(height: 6),
               TextField(
                 controller: _locController,
-                decoration: const InputDecoration(
-                  prefixIcon: Icon(Icons.location_on_outlined, color: AppColors.inkSoft),
-                  hintText: 'যেমন: পবনা, শহর এলাকা',
+                decoration: InputDecoration(
+                  prefixIcon: const Icon(Icons.location_on_outlined, color: AppColors.inkSoft),
+                  hintText: lang.isEnglish ? 'e.g. Mirpur 10, Dhaka' : 'যেমন: মিরপুর ১০, ঢাকা',
                 ),
               ),
               const SizedBox(height: 14),
-              const Text(
-                'বাজেট / অফারকৃত টাকা',
-                style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600, color: AppColors.ink),
+              Text(
+                lang.t('budget_label'),
+                style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600, color: AppColors.ink),
               ),
               const SizedBox(height: 6),
               TextField(
@@ -189,17 +215,15 @@ class _RequestJobModalState extends State<RequestJobModal> {
                 decoration: const InputDecoration(
                   prefixIcon: Padding(
                     padding: EdgeInsets.symmetric(horizontal: 14, vertical: 12),
-                    child: Text('৳', style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold, color: AppColors.inkSoft)),
+                    child: Text('৳',
+                        style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold, color: AppColors.inkSoft)),
                   ),
-                  hintText: 'যেমন: ৫০০',
+                  hintText: '500',
                 ),
               ),
               if (_errorMessage != null) ...[
                 const SizedBox(height: 8),
-                Text(
-                  _errorMessage!,
-                  style: const TextStyle(color: AppColors.danger, fontSize: 12),
-                ),
+                Text(_errorMessage!, style: const TextStyle(color: AppColors.danger, fontSize: 12)),
               ],
               const SizedBox(height: 20),
               Row(
@@ -212,7 +236,7 @@ class _RequestJobModalState extends State<RequestJobModal> {
                         backgroundColor: AppColors.clayBg,
                         side: const BorderSide(color: AppColors.line),
                       ),
-                      child: const Text('বাতিল', style: TextStyle(color: AppColors.inkSoft)),
+                      child: Text(lang.t('cancel'), style: const TextStyle(color: AppColors.inkSoft)),
                     ),
                   ),
                   const SizedBox(width: 10),
@@ -229,7 +253,7 @@ class _RequestJobModalState extends State<RequestJobModal> {
                               height: 20,
                               child: CircularProgressIndicator(color: Colors.white, strokeWidth: 2),
                             )
-                          : const Text('পাঠান'),
+                          : Text(lang.t('request_service_btn')),
                     ),
                   ),
                 ],

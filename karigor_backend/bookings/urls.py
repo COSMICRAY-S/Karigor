@@ -12,11 +12,13 @@ from .views import (
     LegacyKarigorJobsView,
     LegacySeekerJobsView,
     ProviderReviewsView,
+    ServiceApplicationViewSet,
     ServiceRequestViewSet,
 )
 
 router = OptionalSlashRouter()
 router.register(r'service-requests', ServiceRequestViewSet, basename='service-request')
+router.register(r'service-applications', ServiceApplicationViewSet, basename='service-application')
 router.register(r'booking-requests', BookingRequestViewSet, basename='booking-request')
 router.register(r'bookings', BookingViewSet, basename='booking')
 

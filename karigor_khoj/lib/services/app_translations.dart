@@ -189,6 +189,62 @@ class AppTranslations {
       'app_version': 'Version 1.0.0+1',
       'app_desc': 'Local service provider and gig worker directory connecting service seekers with skilled workers.',
       'language_updated_msg': 'Language updated to English',
+
+      // Phase 4: Marketplace, Service Requests & Bookings
+      'marketplace_title': 'Karigor Marketplace',
+      'browse_marketplace': 'Browse Marketplace',
+      'search_karigor_hint': 'Search by name, skill, category or location...',
+      'filter_location_hint': 'Filter by city or area',
+      'online_only': 'Online Only',
+      'sort_by': 'Sort',
+      'sort_status': 'Active First',
+      'sort_rating': 'Top Rated',
+      'sort_distance': 'Nearest',
+      'sort_rate': 'Lowest Rate',
+      'sort_experience': 'Most Experienced',
+      'load_more': 'Load More',
+      'retry': 'Retry',
+      'no_karigors_found': 'No Karigors match your search.',
+      'post_request_title': 'Post Service Request',
+      'edit_request_title': 'Edit Service Request',
+      'request_details_title': 'Service Request Details',
+      'request_title_label': 'Problem Title',
+      'request_desc_label': 'Detailed Description',
+      'required_skill_label': 'Required Skill / Service',
+      'location_address_label': 'Address / Location',
+      'budget_label': 'Budget (BDT)',
+      'request_images_label': 'Problem Photos (Optional)',
+      'publish_request_btn': 'Publish Request',
+      'save_changes_btn': 'Save Changes',
+      'cancel_request_btn': 'Cancel Request',
+      'archive_request_btn': 'Archive',
+      'unarchive_request_btn': 'Unarchive',
+      'delete_request_btn': 'Delete',
+      'request_history_title': 'Completed & Archived History',
+      'applicants_section': 'Applicants',
+      'no_applicants_yet': 'No Karigors have applied yet.',
+      'apply_now_btn': 'Apply for Job',
+      'withdraw_app_btn': 'Withdraw Application',
+      'proposed_budget_label': 'Proposed Budget (BDT)',
+      'estimated_duration_label': 'Estimated Duration (e.g. 2 hours)',
+      'proposal_message_label': 'Proposal Message',
+      'submit_application_btn': 'Submit Application',
+      'accept_karigor_btn': 'Accept Karigor',
+      'reject_btn': 'Reject',
+      'confirm_accept_title': 'Confirm Karigor Selection',
+      'confirm_accept_msg': 'Selecting this Karigor will book the request and reject other applicants. Continue?',
+      'selected_karigor_label': 'Selected Karigor',
+      'booking_details_title': 'Booking Details',
+      'start_work_btn': 'Start Work',
+      'complete_work_btn': 'Mark Completed',
+      'write_review_btn': 'Write Review',
+      'review_submitted_msg': 'Thank you! Your review has been submitted.',
+      'my_applications_title': 'My Applications',
+      'my_bookings_title': 'Bookings',
+      'direct_requests_title': 'Direct Requests',
+      'open_feed_title': 'Open Service Requests',
+      'search_requests_hint': 'Search open jobs by skill, category, or area...',
+      'per_hour': 'hr',
     },
     'bn': {
       // General & Branding
@@ -379,6 +435,62 @@ class AppTranslations {
       'app_version': 'ভার্সন ১.০.০+১',
       'app_desc': 'স্থানীয় দক্ষ কারিগর ও সেবা গ্রহণকারীদের সংযোগকারী ডিজিটাল প্ল্যাটফর্ম।',
       'language_updated_msg': 'ভাষা সফলভাবে বাংলায় পরিবর্তন করা হয়েছে',
+
+      // Phase 4: Marketplace, Service Requests & Bookings
+      'marketplace_title': 'কারিগর মার্কেটপ্লেস',
+      'browse_marketplace': 'মার্কেটপ্লেস দেখুন',
+      'search_karigor_hint': 'নাম, দক্ষতা, পেশা বা এলাকা লিখে খুঁজুন...',
+      'filter_location_hint': 'শহর বা এলাকা দিয়ে ফিল্টার',
+      'online_only': 'শুধু অনলাইন',
+      'sort_by': 'সাজান',
+      'sort_status': 'অনলাইন আগে',
+      'sort_rating': 'সর্বোচ্চ রেটিং',
+      'sort_distance': 'সবচেয়ে কাছে',
+      'sort_rate': 'কম রেট',
+      'sort_experience': 'বেশি অভিজ্ঞতা',
+      'load_more': 'আরও দেখুন',
+      'retry': 'আবার চেষ্টা করুন',
+      'no_karigors_found': 'আপনার সার্চ অনুযায়ী কোনো কারিগর পাওয়া যায়নি।',
+      'post_request_title': 'নতুন সেবা অনুরোধ পোস্ট করুন',
+      'edit_request_title': 'সেবা অনুরোধ সম্পাদনা',
+      'request_details_title': 'সেবা অনুরোধের বিস্তারিত',
+      'request_title_label': 'সমস্যার শিরোনাম',
+      'request_desc_label': 'বিস্তারিত বিবরণ',
+      'required_skill_label': 'প্রয়োজনীয় দক্ষতা / সেবা',
+      'location_address_label': 'ঠিকানা / অবস্থান',
+      'budget_label': 'বাজেট (টাকা)',
+      'request_images_label': 'সমস্যার ছবি (ঐচ্ছিক)',
+      'publish_request_btn': 'অনুরোধ প্রকাশ করুন',
+      'save_changes_btn': 'পরিবর্তন সংরক্ষণ করুন',
+      'cancel_request_btn': 'অনুরোধ বাতিল করুন',
+      'archive_request_btn': 'আর্কাইভ করুন',
+      'unarchive_request_btn': 'আর্কাইভ থেকে সরান',
+      'delete_request_btn': 'মুছে ফেলুন',
+      'request_history_title': 'সম্পন্ন ও আর্কাইভ ইতিহাস',
+      'applicants_section': 'আবেদনকারী কারিগরগণ',
+      'no_applicants_yet': 'এখনো কোনো কারিগর আবেদন করেননি।',
+      'apply_now_btn': 'কাজের জন্য আবেদন করুন',
+      'withdraw_app_btn': 'আবেদন প্রত্যাহার করুন',
+      'proposed_budget_label': 'প্রস্তাবিত বাজেট (টাকা)',
+      'estimated_duration_label': 'সম্ভাব্য সময় (যেমন: ২ ঘণ্টা)',
+      'proposal_message_label': 'আবেদন বার্তা',
+      'submit_application_btn': 'আবেদন জমা দিন',
+      'accept_karigor_btn': 'নির্বাচন করুন',
+      'reject_btn': 'প্রত্যাখ্যান',
+      'confirm_accept_title': 'কারিগর নির্বাচন নিশ্চিত করুন',
+      'confirm_accept_msg': 'এই কারিগরকে নির্বাচন করলে অনুরোধটি বুক হয়ে যাবে এবং বাকি আবেদনগুলো বাতিল হবে। এগিয়ে যাবেন?',
+      'selected_karigor_label': 'নির্বাচিত কারিগর',
+      'booking_details_title': 'বুকিং বিস্তারিত',
+      'start_work_btn': 'কাজ শুরু করুন',
+      'complete_work_btn': 'কাজ সম্পন্ন হয়েছে',
+      'write_review_btn': 'রিভিউ লিখুন',
+      'review_submitted_msg': 'ধন্যবাদ! আপনার রিভিউ জমা দেওয়া হয়েছে।',
+      'my_applications_title': 'আমার আবেদনসমূহ',
+      'my_bookings_title': 'বুকিংসমূহ',
+      'direct_requests_title': 'সরাসরি অনুরোধ',
+      'open_feed_title': 'খোলা সেবা অনুরোধসমূহ',
+      'search_requests_hint': 'দক্ষতা, পেশা বা এলাকা দিয়ে কাজ খুঁজুন...',
+      'per_hour': 'ঘণ্টা',
     },
   };
 
@@ -430,10 +542,20 @@ class AppTranslations {
   static String translateStatus(String status, String langCode) {
     final isBn = langCode == 'bn';
     switch (status.toLowerCase()) {
+      case 'open':
+        return isBn ? 'উন্মুক্ত' : 'Open';
       case 'pending':
         return isBn ? 'অপেক্ষমান' : 'Pending';
+      case 'booked':
+        return isBn ? 'বুকড' : 'Booked';
+      case 'confirmed':
+        return isBn ? 'নিশ্চিত' : 'Booked';
+      case 'in_progress':
+        return isBn ? 'চলমান' : 'In Progress';
       case 'accepted':
         return isBn ? 'গৃহীত' : 'Accepted';
+      case 'rejected':
+        return isBn ? 'প্রত্যাখ্যাত' : 'Rejected';
       case 'completed':
         return isBn ? 'সম্পন্ন' : 'Completed';
       case 'cancelled':

@@ -102,4 +102,9 @@ class ProviderModel {
     if (category.isNotEmpty) return category;
     return 'Karigor';
   }
+
+  String get publicLocation {
+    final parts = [area, city].where((s) => s.trim().isNotEmpty).toList();
+    return parts.join(', ');
+  }
 }

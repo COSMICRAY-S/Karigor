@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'models/service_request_model.dart';
 import 'screens/splash_screen.dart';
 import 'screens/role_select_screen.dart';
 import 'screens/auth/login_screen.dart';
@@ -11,6 +12,10 @@ import 'screens/seeker/all_karigors_screen.dart';
 import 'screens/seeker/karigor_ai_chat_screen.dart';
 import 'screens/karigor/karigor_home_screen.dart';
 import 'screens/karigor/karigor_profile_screen.dart';
+import 'screens/marketplace/booking_detail_screen.dart';
+import 'screens/marketplace/request_history_screen.dart';
+import 'screens/marketplace/service_request_detail_screen.dart';
+import 'screens/marketplace/service_request_form_screen.dart';
 import 'screens/profile/edit_profile_screen.dart';
 import 'screens/profile/profile_screen.dart';
 import 'screens/settings_screen.dart';
@@ -37,19 +42,31 @@ class AppRouter {
       case '/search':
         return MaterialPageRoute(builder: (_) => const SearchScreen());
       case '/all-karigors':
+      case '/marketplace':
         final cat = settings.arguments as String?;
         return MaterialPageRoute(builder: (_) => AllKarigorsScreen(initialCategory: cat));
       case '/ai-chat':
         return MaterialPageRoute(builder: (_) => const KarigorAiChatScreen());
       case '/provider-detail':
         final providerId = settings.arguments as int? ?? 0;
-        return MaterialPageRoute(
-            builder: (_) => ProviderDetailScreen(providerId: providerId));
+        return MaterialPageRoute(builder: (_) => ProviderDetailScreen(providerId: providerId));
+      case '/service-request-create':
+        return MaterialPageRoute(builder: (_) => const ServiceRequestFormScreen());
+      case '/service-request-edit':
+        final existing = settings.arguments as ServiceRequestModel?;
+        return MaterialPageRoute(builder: (_) => ServiceRequestFormScreen(existing: existing));
+      case '/service-request-detail':
+        final srId = settings.arguments as int? ?? 0;
+        return MaterialPageRoute(builder: (_) => ServiceRequestDetailScreen(requestId: srId));
+      case '/booking-detail':
+        final bkId = settings.arguments as int? ?? 0;
+        return MaterialPageRoute(builder: (_) => BookingDetailScreen(bookingId: bkId));
+      case '/request-history':
+        return MaterialPageRoute(builder: (_) => const RequestHistoryScreen());
       case '/karigor-home':
         return MaterialPageRoute(builder: (_) => const KarigorHomeScreen());
       case '/karigor-profile':
-        return MaterialPageRoute(
-            builder: (_) => const KarigorProfileScreen());
+        return MaterialPageRoute(builder: (_) => const KarigorProfileScreen());
       case '/profile':
         return MaterialPageRoute(builder: (_) => const ProfileScreen());
       case '/edit-profile':

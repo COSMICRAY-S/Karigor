@@ -3,6 +3,7 @@ import 'package:provider/provider.dart';
 import '../models/provider_model.dart';
 import '../services/language_provider.dart';
 import '../theme/app_theme.dart';
+import 'profile_avatar.dart';
 
 class ProviderCard extends StatelessWidget {
   final ProviderModel provider;
@@ -27,32 +28,21 @@ class ProviderCard extends StatelessWidget {
         ),
         child: Row(
           children: [
-            // Avatar
             Stack(
               children: [
-                Container(
-                  width: 52,
-                  height: 52,
-                  decoration: BoxDecoration(
-                    gradient: AppColors.brassGradient,
-                    borderRadius: BorderRadius.circular(16),
-                  ),
-                  alignment: Alignment.center,
-                  child: Text(
-                    provider.initial,
-                    style: const TextStyle(
-                      color: Colors.white,
-                      fontWeight: FontWeight.bold,
-                      fontSize: 18,
-                    ),
-                  ),
+                ProfileAvatar(
+                  imageUrl: provider.avatarUrl,
+                  name: provider.name,
+                  size: 52,
+                  borderRadius: 16,
+                  fallbackGradient: AppColors.brassGradient,
                 ),
                 Positioned(
                   bottom: -1,
                   right: -1,
                   child: Container(
-                    width: 11,
-                    height: 11,
+                    width: 12,
+                    height: 12,
                     decoration: BoxDecoration(
                       color: provider.isOnline ? AppColors.success : AppColors.offline,
                       shape: BoxShape.circle,
@@ -63,8 +53,6 @@ class ProviderCard extends StatelessWidget {
               ],
             ),
             const SizedBox(width: 14),
-
-            // Info
             Expanded(
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
@@ -88,6 +76,14 @@ class ProviderCard extends StatelessWidget {
                       ],
                     ],
                   ),
+                  if (provider.professionalTitle.isNotEmpty) ...[
+                    const SizedBox(height: 1),
+                    Text(
+                      provider.professionalTitle,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(fontSize: 12, color: AppColors.inkSoft),
+                    ),
+                  ],
                   const SizedBox(height: 2),
                   Row(
                     children: [
@@ -106,11 +102,12 @@ class ProviderCard extends StatelessWidget {
                       Container(
                         padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
                         decoration: BoxDecoration(
-                          color: (provider.isOnline ? AppColors.success : AppColors.offline).withValues(alpha: 0.12),
+                          color: (provider.isOnline ? AppColors.success : AppColors.offline)
+                              .withValues(alpha: 0.12),
                           borderRadius: BorderRadius.circular(6),
                         ),
                         child: Text(
-                          provider.isOnline ? '🟢 ${lang.t('online')}' : '⚪ ${lang.t('offline')}',
+                          provider.isOnline ? lang.t('online') : lang.t('offline'),
                           style: TextStyle(
                             fontSize: 10,
                             fontWeight: FontWeight.bold,
@@ -120,7 +117,7 @@ class ProviderCard extends StatelessWidget {
                       ),
                     ],
                   ),
-                  const SizedBox(height: 4),
+                  const SizedBox(height: 6),
                   Row(
                     children: [
                       const Icon(Icons.star, size: 14, color: AppColors.brassDark),
@@ -133,13 +130,36 @@ class ProviderCard extends StatelessWidget {
                         ' (${provider.reviewCount})',
                         style: const TextStyle(color: AppColors.inkSoft, fontSize: 11.5),
                       ),
+                      if (provider.hourlyRate > 0) ...[
+                        const SizedBox(width: 8),
+                        Text(
+                          '৳${provider.hourlyRate.toInt()}/${lang.t('per_hour')}',
+                          style: const TextStyle(
+                            fontSize: 11.5,
+                            fontWeight: FontWeight.w600,
+                            color: AppColors.slate,
+                          ),
+                        ),
+                      ],
                       const Spacer(),
-                      const Icon(Icons.location_on_outlined, size: 14, color: AppColors.inkSoft),
-                      const SizedBox(width: 2),
-                      Text(
-                        '${provider.distance.toStringAsFixed(1)} ${lang.t('km_away')}',
-                        style: const TextStyle(color: AppColors.inkSoft, fontSize: 11.5),
-                      ),
+                      if (provider.distance > 0) ...[
+                        const Icon(Icons.location_on_outlined, size: 14, color: AppColors.inkSoft),
+                        const SizedBox(width: 2),
+                        Text(
+                          '${provider.distance.toStringAsFixed(1)} ${lang.t('km_away')}',
+                          style: const TextStyle(color: AppColors.inkSoft, fontSize: 11.5),
+                        ),
+                      ] else if (provider.publicLocation.isNotEmpty) ...[
+                        const Icon(Icons.location_on_outlined, size: 14, color: AppColors.inkSoft),
+                        const SizedBox(width: 2),
+                        Flexible(
+                          child: Text(
+                            provider.publicLocation,
+                            overflow: TextOverflow.ellipsis,
+                            style: const TextStyle(color: AppColors.inkSoft, fontSize: 11.5),
+                          ),
+                        ),
+                      ],
                     ],
                   ),
                 ],
