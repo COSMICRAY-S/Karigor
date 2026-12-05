@@ -6,7 +6,6 @@ import '../../services/api_service.dart';
 import '../../services/language_provider.dart';
 import '../../widgets/language_switch_button.dart';
 import '../../widgets/profile_avatar.dart';
-import '../../models/provider_model.dart';
 import '../../theme/app_theme.dart';
 
 class KarigorHomeScreen extends StatefulWidget {

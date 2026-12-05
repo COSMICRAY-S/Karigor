@@ -142,6 +142,7 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
       context,
       hasExistingImage: _avatarUrl != null && _avatarUrl!.isNotEmpty,
       onPicked: (file) async {
+        final auth = context.read<AuthProvider>();
         setState(() => _isUploadingImage = true);
         try {
           final res = await ApiService.uploadProfileImage(
@@ -149,7 +150,7 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
             profileType: profileType,
             isPrimary: true,
           );
-          await context.read<AuthProvider>().refreshUser();
+          await auth.refreshUser();
           if (!mounted) return;
           setState(() {
             _avatarUrl = res['image_url']?.toString();
@@ -167,10 +168,11 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
         }
       },
       onRemove: () async {
+        final auth = context.read<AuthProvider>();
         setState(() => _isUploadingImage = true);
         try {
           await ApiService.removePrimaryProfileImage(profileType: profileType);
-          await context.read<AuthProvider>().refreshUser();
+          await auth.refreshUser();
           if (!mounted) return;
           setState(() {
             _avatarUrl = null;
@@ -220,7 +222,8 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
   }
 
   Future<void> _updateGpsLocation() async {
-    final user = context.read<AuthProvider>().currentUser;
+    final auth = context.read<AuthProvider>();
+    final user = auth.currentUser;
     if (user == null) return;
     try {
       var permission = await Geolocator.checkPermission();
@@ -240,7 +243,7 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
         city: _cityCtrl.text.trim(),
         area: _areaCtrl.text.trim(),
       );
-      await context.read<AuthProvider>().refreshUser();
+      await auth.refreshUser();
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
@@ -398,7 +401,7 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
                     ),
                     const SizedBox(height: 12),
                     DropdownButtonFormField<int>(
-                      value: _categories.any((c) => c['id'] == _selectedCategoryId)
+                      initialValue: _categories.any((c) => c['id'] == _selectedCategoryId)
                           ? _selectedCategoryId
                           : null,
                       decoration: InputDecoration(labelText: lang.t('select_profession')),
@@ -439,7 +442,7 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
                       contentPadding: EdgeInsets.zero,
                       title: Text(lang.t('toggle_online')),
                       value: _isOnline,
-                      activeColor: AppColors.success,
+                      activeThumbColor: AppColors.success,
                       onChanged: (v) => setState(() => _isOnline = v),
                     ),
                     const SizedBox(height: 8),

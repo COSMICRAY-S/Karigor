@@ -105,36 +105,18 @@ class _RegisterScreenState extends State<RegisterScreen> {
     final lang = context.watch<LanguageProvider>();
     final isKarigor = _selectedRole == 'karigor';
     final primaryColor = isKarigor ? AppColors.terracotta : AppColors.slate;
-    final canPop = Navigator.canPop(context);
 
     return Scaffold(
       backgroundColor: AppColors.clayBg,
       appBar: AppBar(
         backgroundColor: primaryColor,
         foregroundColor: Colors.white,
-        leadingWidth: canPop ? 134 : 96,
-        leading: Padding(
-          padding: const EdgeInsets.only(left: 8),
-          child: Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              if (canPop)
-                IconButton(
-                  icon: const Icon(Icons.arrow_back, size: 20),
-                  onPressed: () => Navigator.pop(context),
-                  padding: EdgeInsets.zero,
-                  constraints: const BoxConstraints(minWidth: 28, minHeight: 28),
-                ),
-              if (canPop) const SizedBox(width: 4),
-              const LanguageSwitchButton(isDark: true),
-            ],
-          ),
-        ),
         title: Text(
           lang.t('register_title'),
           style: const TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
         ),
         actions: [
+          const Center(child: LanguageSwitchButton(isDark: true)),
           IconButton(
             icon: const Icon(Icons.settings_outlined, size: 20),
             tooltip: lang.t('settings'),

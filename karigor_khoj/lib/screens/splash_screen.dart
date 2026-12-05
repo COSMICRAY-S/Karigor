@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import '../../services/auth_provider.dart';
@@ -15,6 +16,7 @@ class _SplashScreenState extends State<SplashScreen>
     with SingleTickerProviderStateMixin {
   late AnimationController _controller;
   late Animation<double> _fadeAnim;
+  Timer? _navTimer;
 
   @override
   void initState() {
@@ -24,11 +26,10 @@ class _SplashScreenState extends State<SplashScreen>
     _fadeAnim = CurvedAnimation(parent: _controller, curve: Curves.easeIn);
     _controller.forward();
 
-    _navigate();
+    _navTimer = Timer(const Duration(milliseconds: 1600), _navigate);
   }
 
   Future<void> _navigate() async {
-    await Future.delayed(const Duration(milliseconds: 1600));
     if (!mounted) return;
 
     final auth = context.read<AuthProvider>();
@@ -46,6 +47,7 @@ class _SplashScreenState extends State<SplashScreen>
 
   @override
   void dispose() {
+    _navTimer?.cancel();
     _controller.dispose();
     super.dispose();
   }
