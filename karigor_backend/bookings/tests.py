@@ -375,6 +375,51 @@ class BookingsAPITests(APITestCase):
         self.assertEqual(cancel.data['status'], 'cancelled')
         self.assertEqual(ServiceRequest.objects.get(pk=sr_id).status, 'open')
 
+    def test_edit_service_request_updates_bangladesh_location_and_masks_pending_address(self):
+        self.client.credentials(HTTP_AUTHORIZATION=f'Bearer {self.seeker["access"]}')
+        sr = self.client.post(
+            '/api/service-requests/',
+            {
+                'title': 'Water pump wiring',
+                'description': 'Pump starter trip issue',
+                'address': 'Flat 4A, House 19',
+                'division': 'Dhaka',
+                'district': 'Dhaka',
+                'upazila': 'Mirpur',
+                'area': 'Mirpur 10',
+                'budget_amount': 1200,
+            },
+            format='json',
+        )
+        self.assertEqual(sr.status_code, status.HTTP_201_CREATED)
+        sr_id = sr.data['id']
+
+        edited = self.client.patch(
+            f'/api/service-requests/{sr_id}/',
+            {
+                'division': 'Chattogram',
+                'district': 'Chattogram',
+                'upazila': 'Kotwali',
+                'area': 'GEC Circle',
+            },
+            format='json',
+        )
+        self.assertEqual(edited.status_code, status.HTTP_200_OK)
+        self.assertEqual(edited.data['division'], 'Chattogram')
+        self.assertEqual(edited.data['district'], 'Chattogram')
+        self.assertEqual(edited.data['upazila'], 'Kotwali')
+        self.assertEqual(edited.data['area'], 'GEC Circle')
+
+        self.client.credentials(HTTP_AUTHORIZATION=f'Bearer {self.karigor["access"]}')
+        applied = self.client.post(
+            f'/api/service-requests/{sr_id}/apply/',
+            {'proposed_amount': 1100, 'message': 'Ready today'},
+            format='json',
+        )
+        self.assertEqual(applied.status_code, status.HTTP_201_CREATED)
+        self.assertNotIn('Flat 4A', applied.data['service_request_location'])
+        self.assertIn('GEC Circle', applied.data['service_request_location'])
+
 
 @override_settings(DEBUG=True, EMAIL_BACKEND='django.core.mail.backends.locmem.EmailBackend')
 class ConcurrentBookingAcceptanceTests(TransactionTestCase):

@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 import 'package:flutter/foundation.dart';
@@ -59,7 +60,13 @@ class LoginOutcome {
 class ApiService {
   static const String _envBaseUrl = String.fromEnvironment('API_BASE_URL');
 
+  @visibleForTesting
+  static String? baseUrlOverride;
+
   static String get baseUrl {
+    if (baseUrlOverride != null && baseUrlOverride!.isNotEmpty) {
+      return baseUrlOverride!;
+    }
     if (_envBaseUrl.isNotEmpty) {
       return _envBaseUrl;
     }
@@ -74,10 +81,35 @@ class ApiService {
     return 'http://localhost:8000/api';
   }
 
+  static const Duration _defaultTimeout = Duration(seconds: 20);
+  static const Duration _aiTimeout = Duration(seconds: 35);
+  static const Duration _refreshTimeout = Duration(seconds: 12);
+
   static String? _accessToken;
   static String? _refreshToken;
+  static Future<bool>? _refreshInFlight;
   static Future<void> Function(String access, String refresh)? onTokensRefreshed;
   static VoidCallback? onSessionExpired;
+
+  static Map<String, dynamic>? _tryDecodeJsonMap(String body) {
+    try {
+      final decoded = jsonDecode(body);
+      return decoded is Map<String, dynamic> ? decoded : null;
+    } catch (_) {
+      return null;
+    }
+  }
+
+  static Future<http.Response> _sendWithTimeout(
+    Future<http.Response> Function() requestFn, {
+    Duration timeout = _defaultTimeout,
+  }) async {
+    try {
+      return await requestFn().timeout(timeout);
+    } on TimeoutException {
+      throw Exception('Request timed out. Please check your connection and try again.');
+    }
+  }
 
   static void setTokens({String? access, String? refresh}) {
     _accessToken = access;
@@ -114,35 +146,56 @@ class ApiService {
     return '$fallback (${response.statusCode})';
   }
 
-  static Future<bool> _tryRefreshToken() async {
+  static Future<bool> _tryRefreshToken({String? failedAccessToken}) async {
+    // If another concurrent call already rotated tokens while this request was in flight, retry directly.
+    if (failedAccessToken != null &&
+        _accessToken != null &&
+        _accessToken!.isNotEmpty &&
+        _accessToken != failedAccessToken) {
+      return true;
+    }
+    if (_refreshInFlight != null) {
+      return _refreshInFlight!;
+    }
     if (_refreshToken == null || _refreshToken!.isEmpty) return false;
+
+    final completer = Completer<bool>();
+    _refreshInFlight = completer.future;
+    var ok = false;
     try {
-      final resp = await http.post(
-        Uri.parse('$baseUrl/auth/refresh'),
-        headers: {'Content-Type': 'application/json'},
-        body: jsonEncode({'refresh': _refreshToken}),
-      );
+      final resp = await http
+          .post(
+            Uri.parse('$baseUrl/auth/refresh'),
+            headers: {'Content-Type': 'application/json'},
+            body: jsonEncode({'refresh': _refreshToken}),
+          )
+          .timeout(_refreshTimeout);
       if (resp.statusCode == 200) {
-        final data = jsonDecode(resp.body) as Map<String, dynamic>;
-        final newAccess = data['access']?.toString();
-        final newRefresh = data['refresh']?.toString() ?? _refreshToken!;
+        final data = _tryDecodeJsonMap(resp.body);
+        final newAccess = data?['access']?.toString();
+        final newRefresh = data?['refresh']?.toString() ?? _refreshToken!;
         if (newAccess != null && newAccess.isNotEmpty) {
           _accessToken = newAccess;
           _refreshToken = newRefresh;
           await onTokensRefreshed?.call(newAccess, newRefresh);
-          return true;
+          ok = true;
         }
       }
     } catch (_) {}
-    return false;
+    completer.complete(ok);
+    _refreshInFlight = null;
+    return ok;
   }
 
   static Future<http.Response> _authorizedSend(
-    Future<http.Response> Function() requestFn,
-  ) async {
-    var response = await requestFn();
-    if (response.statusCode == 401 && await _tryRefreshToken()) {
-      response = await requestFn();
+    Future<http.Response> Function() requestFn, {
+    Duration timeout = _defaultTimeout,
+  }) async {
+    final tokenUsed = _accessToken;
+    var response = await _sendWithTimeout(requestFn, timeout: timeout);
+    if (response.statusCode == 401 &&
+        await _tryRefreshToken(failedAccessToken: tokenUsed)) {
+      response = await _sendWithTimeout(requestFn, timeout: timeout);
     }
     if (response.statusCode == 401) {
       onSessionExpired?.call();
@@ -163,20 +216,22 @@ class ApiService {
     String platform = 'android',
     String preferredLanguage = 'en',
   }) async {
-    final response = await http.post(
-      Uri.parse('$baseUrl/auth/register'),
-      headers: _headers(),
-      body: jsonEncode({
-        'name': name.trim(),
-        'email': email.trim(),
-        'password': password,
-        'confirm_password': confirmPassword,
-        'role': role,
-        'preferred_language': preferredLanguage,
-        if (deviceId != null && deviceId.isNotEmpty) 'device_id': deviceId,
-        if (deviceName != null && deviceName.isNotEmpty) 'device_name': deviceName,
-        'platform': platform,
-      }),
+    final response = await _sendWithTimeout(
+      () => http.post(
+        Uri.parse('$baseUrl/auth/register'),
+        headers: _headers(),
+        body: jsonEncode({
+          'name': name.trim(),
+          'email': email.trim(),
+          'password': password,
+          'confirm_password': confirmPassword,
+          'role': role,
+          'preferred_language': preferredLanguage,
+          if (deviceId != null && deviceId.isNotEmpty) 'device_id': deviceId,
+          if (deviceName != null && deviceName.isNotEmpty) 'device_name': deviceName,
+          'platform': platform,
+        }),
+      ),
     );
 
     if (response.statusCode == 201) {
@@ -192,16 +247,18 @@ class ApiService {
     String? deviceName,
     String platform = 'android',
   }) async {
-    final response = await http.post(
-      Uri.parse('$baseUrl/auth/verify-email'),
-      headers: _headers(),
-      body: jsonEncode({
-        'email': email.trim(),
-        'otp': otp.trim(),
-        if (deviceId != null && deviceId.isNotEmpty) 'device_id': deviceId,
-        if (deviceName != null && deviceName.isNotEmpty) 'device_name': deviceName,
-        'platform': platform,
-      }),
+    final response = await _sendWithTimeout(
+      () => http.post(
+        Uri.parse('$baseUrl/auth/verify-email'),
+        headers: _headers(),
+        body: jsonEncode({
+          'email': email.trim(),
+          'otp': otp.trim(),
+          if (deviceId != null && deviceId.isNotEmpty) 'device_id': deviceId,
+          if (deviceName != null && deviceName.isNotEmpty) 'device_name': deviceName,
+          'platform': platform,
+        }),
+      ),
     );
 
     if (response.statusCode == 200) {
@@ -222,10 +279,12 @@ class ApiService {
     required String email,
     required String purpose,
   }) async {
-    final response = await http.post(
-      Uri.parse('$baseUrl/auth/resend-otp'),
-      headers: _headers(),
-      body: jsonEncode({'email': email.trim(), 'purpose': purpose}),
+    final response = await _sendWithTimeout(
+      () => http.post(
+        Uri.parse('$baseUrl/auth/resend-otp'),
+        headers: _headers(),
+        body: jsonEncode({'email': email.trim(), 'purpose': purpose}),
+      ),
     );
 
     if (response.statusCode == 200) {
@@ -242,20 +301,25 @@ class ApiService {
     String? deviceName,
     String platform = 'android',
   }) async {
-    final response = await http.post(
-      Uri.parse('$baseUrl/auth/login'),
-      headers: _headers(),
-      body: jsonEncode({
-        'identifier': identifier.trim(),
-        'password': password,
-        if (role != null) 'role': role,
-        'device_id': deviceId,
-        if (deviceName != null && deviceName.isNotEmpty) 'device_name': deviceName,
-        'platform': platform,
-      }),
+    final response = await _sendWithTimeout(
+      () => http.post(
+        Uri.parse('$baseUrl/auth/login'),
+        headers: _headers(),
+        body: jsonEncode({
+          'identifier': identifier.trim(),
+          'password': password,
+          if (role != null) 'role': role,
+          'device_id': deviceId,
+          if (deviceName != null && deviceName.isNotEmpty) 'device_name': deviceName,
+          'platform': platform,
+        }),
+      ),
     );
 
-    final data = jsonDecode(response.body) as Map<String, dynamic>;
+    final data = _tryDecodeJsonMap(response.body);
+    if (data == null) {
+      throw Exception(_extractErrorMessage(response, 'Login failed'));
+    }
 
     if (response.statusCode == 200) {
       final access = data['access']?.toString() ?? data['token']?.toString() ?? '';
@@ -296,16 +360,18 @@ class ApiService {
     String? deviceName,
     String platform = 'android',
   }) async {
-    final response = await http.post(
-      Uri.parse('$baseUrl/auth/verify-device'),
-      headers: _headers(),
-      body: jsonEncode({
-        'email': email.trim(),
-        'otp': otp.trim(),
-        'device_id': deviceId,
-        if (deviceName != null && deviceName.isNotEmpty) 'device_name': deviceName,
-        'platform': platform,
-      }),
+    final response = await _sendWithTimeout(
+      () => http.post(
+        Uri.parse('$baseUrl/auth/verify-device'),
+        headers: _headers(),
+        body: jsonEncode({
+          'email': email.trim(),
+          'otp': otp.trim(),
+          'device_id': deviceId,
+          if (deviceName != null && deviceName.isNotEmpty) 'device_name': deviceName,
+          'platform': platform,
+        }),
+      ),
     );
 
     if (response.statusCode == 200) {
@@ -386,10 +452,12 @@ class ApiService {
   }
 
   static Future<Map<String, dynamic>> requestPasswordResetOtp(String email) async {
-    final response = await http.post(
-      Uri.parse('$baseUrl/auth/password-reset/request'),
-      headers: _headers(),
-      body: jsonEncode({'email': email.trim()}),
+    final response = await _sendWithTimeout(
+      () => http.post(
+        Uri.parse('$baseUrl/auth/password-reset/request'),
+        headers: _headers(),
+        body: jsonEncode({'email': email.trim()}),
+      ),
     );
     if (response.statusCode == 200) {
       return jsonDecode(response.body) as Map<String, dynamic>;
@@ -403,15 +471,17 @@ class ApiService {
     required String password,
     required String confirmPassword,
   }) async {
-    final response = await http.post(
-      Uri.parse('$baseUrl/auth/password-reset/confirm'),
-      headers: _headers(),
-      body: jsonEncode({
-        'email': email.trim(),
-        'otp': otp.trim(),
-        'password': password,
-        'confirm_password': confirmPassword,
-      }),
+    final response = await _sendWithTimeout(
+      () => http.post(
+        Uri.parse('$baseUrl/auth/password-reset/confirm'),
+        headers: _headers(),
+        body: jsonEncode({
+          'email': email.trim(),
+          'otp': otp.trim(),
+          'password': password,
+          'confirm_password': confirmPassword,
+        }),
+      ),
     );
     if (response.statusCode == 200) {
       return true;
@@ -470,7 +540,9 @@ class ApiService {
   }
 
   static Future<List<Map<String, dynamic>>> getCategories() async {
-    final response = await http.get(Uri.parse('$baseUrl/categories/?page_size=50'));
+    final response = await _sendWithTimeout(
+      () => http.get(Uri.parse('$baseUrl/categories/?page_size=50')),
+    );
     if (response.statusCode == 200) {
       final decoded = jsonDecode(response.body);
       final list = decoded is Map ? (decoded['results'] as List? ?? []) : (decoded as List);
@@ -483,7 +555,7 @@ class ApiService {
     final url = categoryId != null
         ? '$baseUrl/skills/?category=$categoryId&page_size=100'
         : '$baseUrl/skills/?page_size=100';
-    final response = await http.get(Uri.parse(url));
+    final response = await _sendWithTimeout(() => http.get(Uri.parse(url)));
     if (response.statusCode == 200) {
       final decoded = jsonDecode(response.body);
       final list = decoded is Map ? (decoded['results'] as List? ?? []) : (decoded as List);
@@ -501,7 +573,7 @@ class ApiService {
     if (district != null && district.trim().isNotEmpty) params['district'] = district.trim();
     final uri = Uri.parse('$baseUrl/locations/administrative/')
         .replace(queryParameters: params.isEmpty ? null : params);
-    final response = await http.get(uri);
+    final response = await _sendWithTimeout(() => http.get(uri));
     if (response.statusCode == 200) {
       return jsonDecode(response.body) as Map<String, dynamic>;
     }
@@ -707,7 +779,7 @@ class ApiService {
     if (sort != null && sort.isNotEmpty) queryParams['sort'] = sort;
 
     final uri = Uri.parse('$baseUrl/providers').replace(queryParameters: queryParams);
-    final response = await http.get(uri);
+    final response = await _sendWithTimeout(() => http.get(uri));
 
     if (response.statusCode == 200) {
       final decoded = jsonDecode(response.body);
@@ -764,7 +836,7 @@ class ApiService {
   }
 
   static Future<ProviderModel?> getProviderById(int id) async {
-    final response = await http.get(Uri.parse('$baseUrl/providers/$id'));
+    final response = await _sendWithTimeout(() => http.get(Uri.parse('$baseUrl/providers/$id')));
     if (response.statusCode == 200) {
       final decoded = jsonDecode(response.body);
       if (decoded is Map<String, dynamic>) {
@@ -775,7 +847,9 @@ class ApiService {
   }
 
   static Future<List<dynamic>> getProviderReviews(int karigorId) async {
-    final response = await http.get(Uri.parse('$baseUrl/providers/$karigorId/reviews'));
+    final response = await _sendWithTimeout(
+      () => http.get(Uri.parse('$baseUrl/providers/$karigorId/reviews')),
+    );
     if (response.statusCode == 200) {
       final decoded = jsonDecode(response.body);
       if (decoded is List) return decoded;
@@ -1642,6 +1716,7 @@ class ApiService {
           if (lng != null) 'lng': lng,
         }),
       ),
+      timeout: _aiTimeout,
     );
     if (response.statusCode == 201 || response.statusCode == 200) {
       return jsonDecode(response.body) as Map<String, dynamic>;

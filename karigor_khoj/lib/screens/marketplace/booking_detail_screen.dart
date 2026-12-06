@@ -94,73 +94,77 @@ class _BookingDetailScreenState extends State<BookingDetailScreen> {
     final lang = context.read<LanguageProvider>();
     int rating = 5;
     final commentCtrl = TextEditingController();
-
-    final submitted = await showDialog<bool>(
-      context: context,
-      builder: (ctx) => StatefulBuilder(
-        builder: (ctx, setDialogState) => AlertDialog(
-          title: Text(lang.t('write_review_btn'), style: AppTextStyles.h3),
-          content: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Row(
-                mainAxisAlignment: MainAxisAlignment.center,
-                children: List.generate(5, (index) {
-                  final star = index + 1;
-                  return IconButton(
-                    icon: Icon(
-                      star <= rating
-                          ? Icons.star_rounded
-                          : Icons.star_border_rounded,
-                      color: AppColors.brassDark,
-                    ),
-                    onPressed: () => setDialogState(() => rating = star),
-                  );
-                }),
-              ),
-              const SizedBox(height: AppSpacing.xs),
-              TextField(
-                controller: commentCtrl,
-                maxLines: 3,
-                decoration: InputDecoration(
-                  hintText: lang.t('share_feedback_hint'),
+    bool? submitted;
+    try {
+      submitted = await showDialog<bool>(
+        context: context,
+        builder: (ctx) => StatefulBuilder(
+          builder: (ctx, setDialogState) => AlertDialog(
+            title: Text(lang.t('write_review_btn'), style: AppTextStyles.h3),
+            content: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: List.generate(5, (index) {
+                    final star = index + 1;
+                    return IconButton(
+                      icon: Icon(
+                        star <= rating
+                            ? Icons.star_rounded
+                            : Icons.star_border_rounded,
+                        color: AppColors.brassDark,
+                      ),
+                      onPressed: () => setDialogState(() => rating = star),
+                    );
+                  }),
                 ),
+                const SizedBox(height: AppSpacing.xs),
+                TextField(
+                  controller: commentCtrl,
+                  maxLines: 3,
+                  decoration: InputDecoration(
+                    hintText: lang.t('share_feedback_hint'),
+                  ),
+                ),
+              ],
+            ),
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.pop(ctx, false),
+                child: Text(lang.t('cancel')),
+              ),
+              ElevatedButton(
+                onPressed: () async {
+                  if (commentCtrl.text.trim().isEmpty) return;
+                  try {
+                    await ApiService.submitBookingReview(
+                      bk.id,
+                      rating,
+                      commentCtrl.text,
+                    );
+                    if (ctx.mounted) Navigator.pop(ctx, true);
+                  } catch (e) {
+                    if (ctx.mounted) {
+                      ScaffoldMessenger.of(ctx).showSnackBar(
+                        SnackBar(
+                          content:
+                              Text(e.toString().replaceAll('Exception: ', '')),
+                          backgroundColor: AppColors.danger,
+                        ),
+                      );
+                    }
+                  }
+                },
+                child: Text(lang.t('submit_btn')),
               ),
             ],
           ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.pop(ctx, false),
-              child: Text(lang.t('cancel')),
-            ),
-            ElevatedButton(
-              onPressed: () async {
-                if (commentCtrl.text.trim().isEmpty) return;
-                try {
-                  await ApiService.submitBookingReview(
-                    bk.id,
-                    rating,
-                    commentCtrl.text,
-                  );
-                  if (ctx.mounted) Navigator.pop(ctx, true);
-                } catch (e) {
-                  if (ctx.mounted) {
-                    ScaffoldMessenger.of(ctx).showSnackBar(
-                      SnackBar(
-                        content:
-                            Text(e.toString().replaceAll('Exception: ', '')),
-                        backgroundColor: AppColors.danger,
-                      ),
-                    );
-                  }
-                }
-              },
-              child: Text(lang.t('submit_btn')),
-            ),
-          ],
         ),
-      ),
-    );
+      );
+    } finally {
+      commentCtrl.dispose();
+    }
 
     if (submitted == true) {
       if (mounted) {

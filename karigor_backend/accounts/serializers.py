@@ -30,11 +30,23 @@ class UserSerializer(serializers.ModelSerializer):
         read_only_fields = [
             'id',
             'email',
+            'role',
             'is_email_verified',
             'date_joined',
             'has_seeker_profile',
             'has_karigor_profile',
         ]
+
+    def validate_phone(self, value):
+        cleaned = (value or '').strip()
+        if not cleaned:
+            return None
+        qs = User.objects.filter(phone=cleaned)
+        if self.instance is not None:
+            qs = qs.exclude(pk=self.instance.pk)
+        if qs.exists():
+            raise serializers.ValidationError('এই ফোন নম্বরটি ইতিমধ্যে ব্যবহৃত হয়েছে')
+        return cleaned
 
     def get_primary_avatar_url(self, obj):
         img = (

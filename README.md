@@ -1,240 +1,218 @@
 # Karigor Khoj (কারিগর খোঁজ)
 
-**Karigor Khoj** is a full-stack on-demand service marketplace designed to connect customers with skilled local service providers (Karigors) quickly and efficiently based on GPS location, intelligent AI assistance, and service categories.
+**Karigor Khoj** is a full-stack local home-service marketplace connecting **Service Seekers** with skilled local service providers (**Karigors**) across Bangladesh through location-aware discovery, structured service-request bidding and bookings, persistent real-time messaging, server-side Google Gemini AI triage, and reactive Bangla/English localization.
 
 ---
 
-## 🎨 New Design & Features
+## Main Features
 
-The app features a culturally inspired terracotta and brass design system along with an integrated AI assistant:
-
-### 1. **Terracotta & Brass Design Theme**
-- **Palette**: Clay background (`#FBF3E7`), Terracotta accents (`#C1502E`), Brass gradients (`#C89B3C`), Slate green containers (`#3E5C55`), and clean panel styling.
-- **Typography**: Bengali aesthetic with support for *Baloo Da 2* and *Hind Siliguri*.
-- **Role Selection Screen**: Visual dual-card selector with seamless one-tap authentication for both Seekers and Karigors.
-
-### 2. **Karigor AI Assistant (কারিগর খোঁজ AI)**
-- **Multilingual NLP**: Understands natural conversational queries in **Bangla, English, and Banglish** (e.g., *"gas line e problem hocche"*, *"চুলা থেকে গ্যাস বের হচ্ছে"*, *"electrician দরকার"*).
-- **Smart Intent & Trade Classification**: Automatically identifies service categories including Gas Line, Electrical, Plumbing, Carpentry, AC/Cooling, and Painting.
-- **Budget Extraction & Safety Tips**: Detects offered budgets from conversational text and gives practical safety advice (e.g. gas leak safety precautions, circuit breaker safety) before a Karigor arrives.
-- **Embedded Provider Matching**: Immediately finds and presents available online providers in the chat with a direct "অনুরোধ" (Request) button.
-
-### 3. **1-on-1 Direct Messaging (Seeker ↔ Karigor Chat)**
-- Direct chat window connecting customers and service providers.
-- Quick suggestion chips (*"আপনি কখন আসতে পারবেন?"*, *"খরচ কেমন হবে?"*, *"ঠিকানা পাঠাচ্ছি"*).
-- Real-time status indicators (🟢 অনলাইন / ⚪ অফলাইন).
-
-### 4. **Service Request Bottom-Sheet Modal**
-- Clean sliding bottom sheet for instant job request submission.
-- Fields for work description, address location, and proposed budget in BDT (৳).
-- Live validation and automatic syncing with the backend and local state.
-
-### 5. **All Karigors Directory (Filter & Sort)**
-- Category filter chips: সব ধরন, 🔥 গ্যাস লাইন, 🔌 ইলেকট্রিশিয়ান, 🚰 প্লাম্বার, 🪚 কাঠমিস্ত্রি, ❄️ এসি, 🎨 রং মিস্ত্রি.
-- Dual sorting options: **🟢 সক্রিয় অবস্থা (Online status first)** and **📍 দূরত্ব (Distance)**.
-- Direct action buttons on every card: **📞 কল**, **💬 চ্যাট**, and **অনুরোধ**.
-
-### 6. **Karigor Dashboard (Job Feed & Online Switch)**
-- Live online/offline toggle switch that updates provider availability in real-time.
-- Incoming job requests feed with customer details, distance, description, budget, and **"সাড়া দিন" / "এড়িয়ে যান"** actions.
-- Past completed jobs history and ratings breakdown.
-
-### 7. **Profile & GPS Location Detection**
-- Automatic device GPS detection via `Geolocator` with estimated fallback.
-- **"আমার চ্যাটসমূহ"**: Direct access to ongoing conversations with Karigors.
-- Account settings and secure logout.
-
-### 8. **Multilingual Support (English / Bangla) & Language Switcher**
-- **Top-Left Quick Switcher**: Interactive toggle pill (`[ 🌐 EN | বাং ]`) placed at the top-left corner of the Login, Role Selection / Sign-In, Registration, and Password Recovery pages for one-tap switching before or during authentication.
-- **In-App Settings Screen**: Dedicated App Settings screen (`/settings`) accessible from the Profile tab in both Seeker and Karigor dashboards, featuring an interactive language selection card with active checkmarks and flags (`🇺🇸 English` / `🇧🇩 বাংলা`).
-- **Individual User State Persistence**:
-  - Stores each user's language preference individually in `SharedPreferences` (`user_language_<userId>`).
-  - Seamlessly restores the individual user's saved language upon login, across sessions and devices.
-  - Safe logout preserves stored user language preferences while clearing session auth credentials.
-- **Initial English Default**: The application initializes in **English** by default, allowing effortless alternating to Bangla anytime.
-- **Full Reactive Localization (`LanguageProvider` & `AppTranslations`)**:
-  - All critical sections dynamically react to language changes without restarting the app:
-    - Authentication, Role Selection, and Password Recovery screens.
-    - Seeker Home, Promotional AI Assistant banner, and Bottom Navigation.
-    - Karigor Dashboard, Online/Offline availability toggle, and Incoming Job Feed.
-    - Categories (e.g. *Electrician* ↔ *ইলেকট্রিশিয়ান*, *Plumber* ↔ *প্লাম্বার*).
-    - Status badges (*Pending* ↔ *অপেক্ষমান*, *Accepted* ↔ *গৃহীত*, *Completed* ↔ *সম্পন্ন*).
-    - Provider cards, ratings, reviews, and distance metrics (*km away* ↔ *কিমি দূরে*).
+- **Authentication, OTP & Device Trust (`accounts`)**:
+  - Email + password registration with 6-digit hashed OTP email verification (`/api/auth/register`, `/api/auth/verify-email`, `/api/auth/resend-otp`).
+  - JWT authentication (`SimpleJWT` access + rotating blacklisted refresh tokens) with device registration & OTP verification on new/untrusted devices (`/api/auth/verify-device`, `/api/devices/`).
+  - OTP-verified password reset, session restoration (`/api/auth/me`), and shared-account Seeker/Karigor role switching (`/api/auth/switch-role`).
+- **Profiles, Media & Marketplace (`profiles`)**:
+  - Separate `SeekerProfile` and `KarigorProfile` on a shared `User` account, online/offline toggle, bilingual categories & skills, and avatar + portfolio photo uploads (`Pillow`-validated size, extension, and image integrity).
+  - Public Karigor marketplace (`/api/providers`) with search, category/skill filters, Bangladesh administrative/GPS location filtering, rating/rate/experience sorting, and Haversine distance calculation.
+- **Service Requests, Bidding & Concurrency-Safe Bookings (`bookings`)**:
+  - Full `ServiceRequest` lifecycle (`open` → `pending` → `booked` → `in_progress` → `completed` / `cancelled`) with photo uploads, edit/cancel/archive/delete, and Karigor job applications (`/api/service-applications/`).
+  - Atomic Karigor acceptance (`transaction.atomic()`, `select_for_update()`, conditional update, and DB constraint `uniq_sr_single_accepted_app`) preventing double-booking race conditions, plus direct `BookingRequest` workflows and verified `Review` ratings.
+- **Persistent Messaging (`messaging` + `notifications`)**:
+  - Private participant-scoped 1-on-1 conversations linked to service requests/bookings, duplicate-conversation prevention, server timestamps, unread counts, pagination (`before_id` & page/page_size), and DB-backed notifications.
+  - Real-time WebSockets (`/ws/conversations/<id>/`, `/ws/inbox/`) via Django Channels + ASGI Daphne with automatic incremental HTTP polling fallback (`?after_id=`).
+- **Server-Side Google Gemini AI Assistant (`ai_assistant`)**:
+  - Backend-only `google-genai` integration (`GEMINI_API_KEY` stored only in `karigor_backend/.env`), multi-turn persistent AI conversations (`AIConversation`, `AIMessage`), per-minute rate limiting, trade detection, safety tips, live provider recommendations, and EN/BN support.
+- **Bangladesh Location Management & Privacy**:
+  - Complete offline + backend hierarchy covering all **8 Divisions**, **64 Districts**, and **Upazilas / Metropolitan Thanas** (`Division → District → Upazila → Area → Optional Detailed Address`).
+  - User-triggered **Auto Detect Location** (`geolocator` + backend OpenStreetMap Nominatim + device `geocoding` + offline centroid fallback) with confirmation modal before saving, privacy address masking before booking acceptance, and `POST /api/locations/clear-gps/`.
+- **Bangla / English Localization & Responsive UI (`karigor_khoj`)**:
+  - Instant EN/BN switching via centralized `LanguageProvider`, `translations_en.dart`, `translations_bn.dart`, and backend `preferred_language` cross-device sync, while preserving user-generated content untouched.
+  - Design system tokens (`AppTheme`, `AppColors`, `AppSpacing`, `AppRadius`, `AppTextStyles`), shared cards/states (`app_components.dart`), and adaptive 6-destination shells (`NavigationBar` + `NavigationDrawer` on `< 720dp` phones, `NavigationRail` on `>= 720dp` tablets/desktop).
 
 ---
 
-## Key Backend & Full-Stack Capabilities
+## Technology Stack
 
-- **Authentication & Roles**: Customer (Seeker) and Service Provider (Karigor) registration and login with JWT and Bcrypt password hashing.
-- **Location-Based Search**: Real-time GPS distance calculation (Haversine formula in PostgreSQL) to find nearby service providers within a given radius.
-- **Service Request Management**: Send, accept, reject, and complete service requests with real-time status tracking.
-- **Reviews & Ratings**: Customers can review and rate completed jobs; automatic calculation of provider ratings.
-- **Profile Management**: Providers can update their service category, bio, and toggle online/offline availability.
+- **Frontend:** Flutter (Dart, Material 3), `provider`, `http`, `web_socket_channel`, `flutter_secure_storage`, `shared_preferences`, `cached_network_image`, `image_picker`, `geolocator`, `geocoding`, `flutter_localizations`, `intl`
+- **Backend:** Django 5, Django REST Framework, `djangorestframework-simplejwt` (with `token_blacklist`), `django-channels`, `daphne`, `django-cors-headers`, `django-filter`, `drf-spectacular`, `Pillow`, `google-genai`, `python-dotenv`, `psycopg[binary]`
+- **Database:** SQLite (`db.sqlite3`) default for local dev / PostgreSQL (`psycopg`) for PostgreSQL dev & production
 
 ---
 
-## Technologies Used
+## Architecture
 
-### Frontend
-- **Flutter** & **Dart**
-- State Management: `Provider` & `ChangeNotifier`
-- Localization: Custom reactive `LanguageProvider` & `AppTranslations` (English & Bangla with per-user persistence)
-- Networking: `http` (REST API client)
-- Location Services: `geolocator`, `geocoding`
-- Local Storage: `shared_preferences`
-- Styling: Custom Terracotta/Brass AppTheme with Material 3
-
-### Backend
-- **Django 5** & **Django REST Framework** (with SimpleJWT, `django-filter`, `django-cors-headers`, `drf-spectacular`, and Pillow)
-- **PostgreSQL** (`psycopg[binary]`) / SQLite local dev fallback
-- *(Legacy Express prototype files remain in `karigor_backend/` for reference during transition)*
+- **Client:** Flutter mobile/web/desktop app communicates with Django over REST HTTP (`ApiService` with single-flight JWT refresh deduplication and 20s/35s request timeouts) and WebSockets (`wss`/`ws` with JWT authentication and HTTP `after_id` polling fallback).
+- **Server:** ASGI entrypoint (`config/asgi.py`) routes `http` traffic to DRF views/services and `websocket` traffic through `JWTAuthMiddleware` to Channels `ChatConsumer` and `InboxConsumer`.
+- **Note:** Legacy prototype Express files (`server.js`, `db.js`, `routes/`, `package.json`) remain unused in `karigor_backend/` for historical reference only; the active application stack is exclusively **Flutter + Django REST Framework**.
 
 ---
 
-## Installation and Setup
+## Folder Structure
 
-### 1. Database Setup (PostgreSQL)
-
-Create a PostgreSQL database named `karigor_khoj`:
-
-```sql
-CREATE DATABASE karigor_khoj;
+```text
+32Project/
+├── karigor_backend/            # Django 5 + DRF + Channels backend
+│   ├── accounts/               # Custom User, EmailOTP, DeviceRegistration, JWT & OTP flows
+│   ├── ai_assistant/           # Gemini AI integration, AIConversation & AIMessage
+│   ├── bookings/               # ServiceRequest, ServiceApplication, BookingRequest, Booking, Review
+│   ├── config/                 # settings.py, urls.py, asgi.py, wsgi.py
+│   ├── core/                   # Permissions, pagination, exception handler, image/geo utils
+│   ├── messaging/              # Conversation, Message, Channels consumers & WebSocket JWT middleware
+│   ├── notifications/          # Persistent in-app notifications API
+│   ├── profiles/               # Categories, skills, Seeker/Karigor profiles, BD locations & media
+│   ├── manage.py
+│   ├── requirements.txt
+│   └── .env.example
+├── karigor_khoj/               # Flutter application
+│   ├── lib/
+│   │   ├── data/               # Offline Bangladesh 8 divisions / 64 districts / upazilas tree
+│   │   ├── l10n/               # translations_en.dart & translations_bn.dart
+│   │   ├── models/             # User, Provider, ServiceRequest, Booking, Chat, Location models
+│   │   ├── screens/            # Auth, Seeker, Karigor, Marketplace, Chat, AI, Location, Profile, Settings
+│   │   ├── services/           # ApiService, AuthProvider, LanguageProvider, KarigorRepository, LocationHelper
+│   │   ├── theme/              # Centralized AppColors, AppSpacing, AppRadius, AppTextStyles, AppTheme
+│   │   ├── widgets/            # AppComponents, ServiceCards, ProviderCard, LocationSelector, LanguageSwitch
+│   │   ├── app_router.dart
+│   │   └── main.dart
+│   ├── test/                   # Unit, widget, responsive & loopback HTTP integration tests
+│   └── pubspec.yaml
+├── setup.ps1                   # Automated Windows setup & test runner
+├── setup.sh                    # Automated Linux/macOS setup & test runner
+├── README.md
+└── ZMANUAL.md                  # Manual setup & operations guide
 ```
 
-### 2. Backend Setup (Django REST Framework)
+---
 
-Navigate to `karigor_backend`, activate the virtual environment, and install dependencies:
+## Prerequisites
 
-```bash
+- **Python 3.11+**
+- **Flutter SDK 3.x+** (with Android SDK if building Android APKs)
+- **PostgreSQL** *(optional — local SQLite `db.sqlite3` works automatically when `DB_ENGINE` is unset)*
+- **Redis** *(optional — required only for multi-worker production ASGI WebSocket fan-out; local dev uses `InMemoryChannelLayer`)*
+
+---
+
+## Automated Setup Instructions
+
+From the repository root:
+
+- **Windows (PowerShell):**
+  ```powershell
+  .\setup.ps1
+  ```
+- **Linux / macOS:**
+  ```bash
+  chmod +x setup.sh && ./setup.sh
+  ```
+
+`setup.ps1` / `setup.sh` automatically create `karigor_backend/venv`, install `requirements.txt`, generate `karigor_backend/.env` with a random `DJANGO_SECRET_KEY`, run Django `check`, `makemigrations --check --dry-run`, `migrate` (including category & skill seeding), run the Django test suite, and run `flutter pub get`.
+
+---
+
+## Django Setup & Database Configuration
+
+1. Navigate to `karigor_backend`, create/activate a virtual environment, and install dependencies:
+   ```powershell
+   cd karigor_backend
+   python -m venv venv
+   .\venv\Scripts\Activate.ps1
+   pip install -r requirements.txt
+   ```
+2. **Database configuration (`karigor_backend/.env`):**
+   - **SQLite (default local dev):** Leave `DB_ENGINE` commented out or unset (`karigor_backend/db.sqlite3`).
+   - **PostgreSQL:** Create DB `CREATE DATABASE karigor_khoj;`, set `DB_ENGINE=postgresql`, and configure `DATABASE_URL=postgresql://postgres:YOUR_PASSWORD@localhost:5432/karigor_khoj`.
+3. Apply migrations cleanly (never reset an existing database):
+   ```powershell
+   python manage.py migrate
+   ```
+
+---
+
+## Environment Variables (`karigor_backend/.env`)
+
+Copy `karigor_backend/.env.example` to `karigor_backend/.env` (never commit real `.env` secrets):
+
+| Variable | Purpose | Local Default |
+|---|---|---|
+| `DJANGO_SECRET_KEY` | Django cryptographic signing key | Generated by `setup.ps1`/`setup.sh` (must be 50+ random chars in prod) |
+| `DJANGO_DEBUG` | Debug mode (`False` in production) | `True` |
+| `DJANGO_ALLOWED_HOSTS` | Comma-separated allowed hostnames | `localhost,127.0.0.1,10.0.2.2,*` |
+| `CORS_ALLOWED_ORIGINS` | Allowed web origins when `DEBUG=False` | Empty (`CORS_ALLOW_ALL_ORIGINS = DEBUG`) |
+| `DB_ENGINE` / `DATABASE_URL` | PostgreSQL toggle and connection string | SQLite (`db.sqlite3`) when unset |
+| `JWT_ACCESS_DAYS` / `JWT_REFRESH_DAYS` | SimpleJWT token lifetimes | `7` / `30` |
+| `EMAIL_HOST_USER` / `EMAIL_HOST_PASSWORD` | Optional SMTP credentials for live OTP emails | Blank (uses Django console backend) |
+| `GEMINI_API_KEY` | Server-only Google Gemini API key | Blank (required for live Gemini calls) |
+| `GEMINI_MODEL` | Gemini model ID | `gemini-2.5-flash` |
+| `GEMINI_TIMEOUT_MS` | Gemini HTTP timeout in ms | `25000` |
+| `AI_RATE_LIMIT_PER_MINUTE` | Max AI prompts per user per minute | `20` |
+| `REDIS_URL` | Production Redis channel layer URL | Blank (`InMemoryChannelLayer`) |
+
+When `DJANGO_DEBUG=False`, `config/settings.py` also enforces `SECURE_CONTENT_TYPE_NOSNIFF=True`, `X_FRAME_OPTIONS='DENY'`, and supports `DJANGO_SECURE_SSL_REDIRECT`, `DJANGO_SESSION_COOKIE_SECURE`, `DJANGO_CSRF_COOKIE_SECURE`, `DJANGO_SECURE_HSTS_SECONDS`, and `DJANGO_USE_X_FORWARDED_PROTO`.
+
+---
+
+## Flutter Setup & API Configuration
+
+1. Install dependencies:
+   ```powershell
+   cd karigor_khoj
+   flutter pub get
+   ```
+2. **API Base URL (`ApiService.baseUrl`):**
+   - Android Emulator defaults automatically to `http://10.0.2.2:8000/api` (`ws://10.0.2.2:8000/ws/...`).
+   - Web / Windows / Linux / macOS Desktop defaults to `http://localhost:8000/api`.
+   - Physical devices on the same Wi-Fi must override via Dart define:
+     ```powershell
+     flutter run --dart-define=API_BASE_URL=http://YOUR_PC_LAN_IP:8000/api
+     ```
+3. **Gemini Configuration:** Keep `GEMINI_API_KEY` strictly in `karigor_backend/.env`. Never place API keys inside `karigor_khoj/`.
+4. **OpenAPI Documentation:** When the backend is running, inspect live API schemas at `http://localhost:8000/api/docs/` (`GET /api/schema/`).
+
+---
+
+## Running Instructions
+
+### 1. Start the Django ASGI Server (HTTP + WebSockets)
+Do not use `manage.py runserver` when testing WebSockets; run Daphne instead:
+```powershell
 cd karigor_backend
-python -m venv venv
-# Windows PowerShell:
-.\venv\Scripts\Activate.ps1
-# macOS/Linux:
-# source venv/bin/activate
-pip install -r requirements.txt
-```
-
-Configure `karigor_backend/.env` using `karigor_backend/.env.example`:
-
-```env
-DJANGO_SECRET_KEY=your_long_random_secret_key
-DJANGO_DEBUG=True
-DB_ENGINE=postgresql
-DATABASE_URL=postgresql://postgres:YOUR_PASSWORD@localhost:5432/karigor_khoj
-```
-
-*(Omit `DB_ENGINE=postgresql` to run with local SQLite `db.sqlite3` during offline development.)*
-
-Apply migrations and start the ASGI server (supports both HTTP REST APIs and Phase 5 WebSockets):
-
-```bash
-python manage.py migrate
-# Windows PowerShell:
 .\venv\Scripts\daphne.exe -b 0.0.0.0 -p 8000 config.asgi:application
-# macOS/Linux:
-# ./venv/bin/daphne -b 0.0.0.0 -p 8000 config.asgi:application
 ```
+*(Linux/macOS: `./venv/bin/daphne -b 0.0.0.0 -p 8000 config.asgi:application`)*
 
-API health check: `http://localhost:8000/` | OpenAPI docs: `http://localhost:8000/api/docs/`
+Health check: `http://localhost:8000/`
 
-Run backend checks & tests:
-
-```bash
-python manage.py check
-python manage.py makemigrations --check --dry-run
-python manage.py test
-```
-
-### 3. Frontend Setup
-
-Open another terminal and navigate to `karigor_khoj`:
-
-```bash
+### 2. Run the Flutter App
+```powershell
 cd karigor_khoj
-flutter pub get
 flutter run
 ```
 
-*Note:* If running on Android Emulator, `ApiService.baseUrl` automatically routes to `http://10.0.2.2:8000/api`. On Web/Desktop, it uses `http://localhost:8000/api`. You can override it with `--dart-define=API_BASE_URL=http://YOUR_IP:8000/api`.
+---
 
-### 4. Authentication & Email OTP Flow
+## Testing Instructions
 
-- Registration creates an unverified account and sends a 6-digit email OTP (`/api/auth/register` -> `/api/auth/verify-email`).
-- In local development (`DEBUG=True` without SMTP credentials in `karigor_backend/.env`), OTPs are printed to the Django console and surfaced in the dev OTP hint.
-- Login (`/api/auth/login`) enforces backend-verified device trust (`DeviceRegistration`); new or expired devices require email OTP (`/api/auth/verify-device`).
+### Django Backend
+```powershell
+cd karigor_backend
+.\venv\Scripts\python.exe manage.py check
+.\venv\Scripts\python.exe manage.py makemigrations --check --dry-run
+.\venv\Scripts\python.exe manage.py test -v 2
+```
+
+### Flutter Frontend & Build
+```powershell
+cd karigor_khoj
+flutter pub get
+flutter analyze
+flutter test -r expanded
+flutter build apk --debug
+```
 
 ---
 
-## Phase 4: Marketplace, Service Request & Booking System API
+## Important Development Notes
 
-### 1. Public Marketplace
-- `GET /api/providers?search=&category=&skill=&location=&is_online=&is_verified=&min_rating=&max_rate=&min_experience=&sort=&page=&page_size=`
-  - Returns paginated non-private professional profiles (`id`, `name`, `professional_title`, `category`, `skills_detail`, `experience_years`, `hourly_rate`, `city`, `area`, `rating`, `review_count`, `is_online`, `is_verified`, `avatar_url`, `portfolio_images`, `distance`). Private `email`, `phone`, and `address_line` are omitted on public endpoints.
-- `GET /api/providers/<id>` — Public Karigor detail view (without private PII).
-
-### 2. Service Requests (Seekers & Karigor Feed)
-- `GET /api/service-requests/?mine=true&status=open,pending&category=&skill=&location=&search=&is_archived=false&page=1`
-  - Returns owner's requests for Seekers, or open/pending/applied/assigned requests for Karigors.
-- `POST /api/service-requests/` — Create request (`title`, `description`, `category`, `required_skill`, `required_skill_name`, `address`, `city`, `area`, `latitude`, `longitude`, `budget_amount`). Status starts at `open`.
-- `PATCH /api/service-requests/<id>/` — Edit an `open` or `pending` request (owner only).
-- `POST /api/service-requests/<id>/images/` & `DELETE /api/service-requests/<id>/images/<image_id>/` — Attach/remove optional problem photos (`multipart/form-data`, owner only).
-- `GET /api/service-requests/<id>/applications/` — List all applicants (owner only; returns `403` for non-owners).
-- `POST /api/service-requests/<id>/apply/` — Karigor submits an application (`proposed_amount`, `message`, `estimated_duration`). Prevents duplicate active applications and transitions `open` -> `pending`.
-- `POST /api/service-requests/<id>/{start,complete,cancel,archive,unarchive}/` & `DELETE /api/service-requests/<id>/` — Workflow progress transitions (`booked` -> `in_progress` -> `completed` / `cancelled`) and retention management.
-
-### 3. Applications & Concurrency-Safe Bookings
-- `GET /api/service-applications/` — Lists a Karigor's own applications or applicants on a Seeker's own requests.
-- `POST /api/service-applications/<id>/accept/` — Owner selects 1 Karigor atomically (`transaction.atomic`, `select_for_update`, conditional update, and DB constraint `uniq_sr_single_accepted_app`): transitions request to `booked`, accepts chosen application, rejects all other `pending` applications, creates a confirmed `Booking`, initializes a `Conversation`, and dispatches notifications.
-- `POST /api/service-applications/<id>/reject/` — Owner rejects a pending applicant.
-- `POST /api/service-applications/<id>/cancel/` — Karigor withdraws their own pending application.
-- `GET /api/bookings/`, `GET /api/bookings/<id>/`, `POST /api/bookings/<id>/{start,complete,cancel,review}/` — Participant booking tracking and verified review submission.
-
----
-
-## Phase 5: Persistent Chat System & Google Gemini AI Integration
-
-### 1. Seeker–Karigor Messaging (REST + WebSockets + Polling Fallback)
-- `GET /api/conversations/` — List authenticated user's conversations with `last_message_text`, `last_message_at`, linked `service_request` / `booking`, and `unread_count`.
-- `GET /api/conversations/unread-count/` — Total unread message count across all conversations.
-- `POST /api/conversations/start/` — Create or reuse conversation (`karigor_id` / `seeker_id` / `participant_id`, plus optional `service_request`, `booking`, `booking_request`).
-- `GET /api/conversations/<id>/messages/?ordering=-created_at&page=1&page_size=25` or `?after_id=<id>` — Paginated history (older message loading) and incremental polling sync.
-- `POST /api/conversations/<id>/messages/` — Send persistent message (supports idempotent `client_message_id`) and trigger Channels broadcast + notification.
-- `POST /api/conversations/<id>/mark-read/` — Mark incoming messages read and broadcast read receipt.
-- WebSockets (via ASGI Daphne): `ws/conversations/<conversation_id>/?token=<jwt>` and `ws/inbox/?token=<jwt>`. Run ASGI locally with:
-  `.\venv\Scripts\daphne.exe -b 0.0.0.0 -p 8000 config.asgi:application`
-
-### 2. Google Gemini AI Assistant (`google-genai`)
-- Backend-only integration via `GEMINI_API_KEY` and configurable `GEMINI_MODEL` (default `gemini-2.5-flash`) in `karigor_backend/.env`.
-- `GET /api/ai/status/` — Check whether Gemini is configured (`configured`, `model`).
-- `GET/POST /api/ai/conversations/` & `GET/PATCH/DELETE /api/ai/conversations/<id>/` — Create, list, continue, or delete persistent AI conversations (user-isolated).
-- `POST /api/ai/conversations/<id>/{archive,unarchive}/` — Archive/unarchive AI conversations.
-- `GET/POST /api/ai/conversations/<id>/messages/` & `POST /api/ai/assist` — Send English/Bangla prompts to Gemini with stored conversation context, rate limiting, live provider recommendations, safety tips, and service-request drafting hints.
-
----
-
-## Phase 6: Location Management & Bangla/English Localization
-
-### 1. Bangladesh Administrative Locations & Auto Detect
-- Offline + backend Bangladesh hierarchy covering all **8 Divisions**, **64 Districts**, and **Upazilas / Metropolitan Thanas** (`GET /api/locations/administrative/`).
-- Dependent **Division → District → Upazila → Area → Optional Detailed Address** selection with strict backend validation.
-- Privacy-first **Auto Detect** (`POST /api/locations/reverse-geocode/` via OpenStreetMap Nominatim + device `geocoding` with offline BD district centroid fallback): reads foreground GPS once on user tap and displays a confirmation dialog before saving.
-- **Privacy Controls**: `UserLocation` allows manual locations without coordinates, `POST /api/locations/clear-gps/` removes coordinates while keeping administrative area, and public endpoints (`ProviderPublicSerializer` and non-participant `ServiceRequestSerializer`) omit private street addresses and raw coordinates.
-- Location filtering (`division`, `district`, `upazila`, `area`, plus optional `lat`/`lng`/`radius`) supported on both `GET /api/providers` and `GET /api/service-requests/`.
-
-### 2. Full Bangla / English Localization & Cross-Device Sync
-- Separate translation resources (`lib/l10n/translations_en.dart`, `lib/l10n/translations_bn.dart`) paired with `flutter_localizations` + `intl` delegates (`en` and `bn`).
-- Instant UI language switching preserving user names, bios, service requests, chat logs, and AI conversation history.
-- Cross-device persistence via `User.preferred_language` (`PATCH /api/auth/me` & `LanguageProvider.onUserChanged`), restoring the user's saved language after logout/login or new-device login.
-
----
-
-## Phase 7: Complete UI/UX Redesign & Responsive Visual System
-
-- **Design Tokens (`lib/theme/app_theme.dart`)**: Unified `AppColors`, `AppSpacing`, `AppRadius`, `AppTextStyles`, and `AppTheme.lightTheme` covering Material 3 buttons, inputs, cards, chips, dialogs, bottom sheets, and navigation bars.
-- **Reusable UI Components (`lib/widgets/app_components.dart`, `service_cards.dart`, `provider_card.dart`)**: `ResponsiveContentFrame`, `AppSectionHeader`, `AppSurfaceCard`, `AppStatusBadge`, `AppLoadingState`, `AppEmptyState`, `AppErrorState`, `showAppConfirmDialog`, `ServiceRequestSummaryCard`, and `BookingSummaryCard`.
-- **Responsive Role-Based Navigation Shells**:
-  - **Seeker**: `Home`, `Explore Karigors`, `Service Requests`, `Bookings`, `Messages`, `Profile`.
-  - **Karigor**: `Dashboard`, `Find Service Requests`, `My Services`, `Bookings`, `Messages`, `Profile`.
-  - Uses bottom `NavigationBar` + `NavigationDrawer` on phones (`< 720dp`) and 6-destination `NavigationRail` on tablets/desktop (`>= 720dp`).
-- **Consistency & Accessibility**: Clean vector Material icons across dashboards and AI chat, reduced-motion support (`MediaQuery.disableAnimationsOf`), non-overflowing flex/wrap layouts on `320dp+` phones and tablets, and complete EN/BN parity across all redesigned screens.
+- **OTP in Local Dev:** When `EMAIL_HOST_USER`/`EMAIL_HOST_PASSWORD` are unset and `DJANGO_DEBUG=True`, 6-digit OTP codes print to the Django server console and appear in dev OTP hints during registration, new-device login, and password reset.
+- **Location Privacy:** Exact street addresses and GPS coordinates on `ServiceRequest` and pending `ServiceApplication` entries are hidden from non-participants until booking acceptance, and `KarigorPublicSerializer` never exposes private phone/email/street addresses.
+- **Gemini Live vs Local Mode:** Without a configured `GEMINI_API_KEY` in `karigor_backend/.env`, `GET /api/ai/status/` reports `{"configured": false}` and prompts return a clear HTTP `503` notice rather than fabricated AI answers.

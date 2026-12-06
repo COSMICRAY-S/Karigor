@@ -51,7 +51,7 @@ class ServiceApplicationSerializer(serializers.ModelSerializer):
     karigor_is_verified = serializers.SerializerMethodField()
     service_request_title = serializers.CharField(source='service_request.title', read_only=True)
     service_request_status = serializers.CharField(source='service_request.status', read_only=True)
-    service_request_location = serializers.CharField(source='service_request.address', read_only=True)
+    service_request_location = serializers.SerializerMethodField()
     seeker_id = serializers.IntegerField(source='service_request.seeker_id', read_only=True)
     seeker_name = serializers.CharField(source='service_request.seeker.name', read_only=True)
     booking_id = serializers.SerializerMethodField()
@@ -85,6 +85,23 @@ class ServiceApplicationSerializer(serializers.ModelSerializer):
             'updated_at',
         ]
         read_only_fields = ['id', 'karigor', 'status', 'responded_at', 'created_at', 'updated_at']
+
+    def get_service_request_location(self, obj):
+        sr = obj.service_request
+        request = self.context.get('request')
+        user = getattr(request, 'user', None)
+        can_view_exact = bool(
+            obj.status == 'accepted'
+            or (
+                user
+                and user.is_authenticated
+                and (user.is_staff or user.id == sr.seeker_id or user.id == sr.selected_karigor_id)
+            )
+        )
+        if can_view_exact and sr.address:
+            return sr.address
+        parts = [p for p in [sr.area, sr.upazila, sr.district or sr.city] if p]
+        return ', '.join(dict.fromkeys(parts))
 
     def get_karigor_avatar_url(self, obj):
         return _get_user_avatar_url(obj.karigor, self.context.get('request'))
@@ -429,6 +446,23 @@ class BookingSerializer(serializers.ModelSerializer):
 
     def get_seeker_avatar_url(self, obj):
         return _get_user_avatar_url(obj.seeker, self.context.get('request'))
+
+    def get_service_request_location(self, obj):
+        sr = obj.service_request
+        request = self.context.get('request')
+        user = getattr(request, 'user', None)
+        can_view_exact = bool(
+            obj.status == 'accepted'
+            or (
+                user
+                and user.is_authenticated
+                and (user.is_staff or user.id == sr.seeker_id or user.id == sr.selected_karigor_id)
+            )
+        )
+        if can_view_exact and sr.address:
+            return sr.address
+        parts = [p for p in [sr.area, sr.upazila, sr.district or sr.city] if p]
+        return ', '.join(dict.fromkeys(parts))
 
     def get_karigor_avatar_url(self, obj):
         return _get_user_avatar_url(obj.karigor, self.context.get('request'))

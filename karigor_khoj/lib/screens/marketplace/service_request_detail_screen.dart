@@ -138,88 +138,95 @@ class _ServiceRequestDetailScreenState
     final durationCtrl = TextEditingController();
     final msgCtrl = TextEditingController();
 
-    final submitted = await showModalBottomSheet<bool>(
-      context: context,
-      isScrollControlled: true,
-      builder: (ctx) => Padding(
-        padding: EdgeInsets.fromLTRB(
-          AppSpacing.xl,
-          AppSpacing.xl,
-          AppSpacing.xl,
-          MediaQuery.of(ctx).viewInsets.bottom + AppSpacing.xxl,
-        ),
-        child: ResponsiveContentFrame(
-          maxWidth: 520,
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Text(lang.t('apply_now_btn'), style: AppTextStyles.h2),
-              const SizedBox(height: AppSpacing.md),
-              TextField(
-                controller: amountCtrl,
-                keyboardType: TextInputType.number,
-                decoration: InputDecoration(
-                  labelText: lang.t('proposed_budget_label'),
-                  prefixText: '৳ ',
+    bool? submitted;
+    try {
+      submitted = await showModalBottomSheet<bool>(
+        context: context,
+        isScrollControlled: true,
+        builder: (ctx) => Padding(
+          padding: EdgeInsets.fromLTRB(
+            AppSpacing.xl,
+            AppSpacing.xl,
+            AppSpacing.xl,
+            MediaQuery.of(ctx).viewInsets.bottom + AppSpacing.xxl,
+          ),
+          child: ResponsiveContentFrame(
+            maxWidth: 520,
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Text(lang.t('apply_now_btn'), style: AppTextStyles.h2),
+                const SizedBox(height: AppSpacing.md),
+                TextField(
+                  controller: amountCtrl,
+                  keyboardType: TextInputType.number,
+                  decoration: InputDecoration(
+                    labelText: lang.t('proposed_budget_label'),
+                    prefixText: '৳ ',
+                  ),
                 ),
-              ),
-              const SizedBox(height: AppSpacing.md),
-              TextField(
-                controller: durationCtrl,
-                decoration: InputDecoration(
-                  labelText: lang.t('estimated_duration_label'),
+                const SizedBox(height: AppSpacing.md),
+                TextField(
+                  controller: durationCtrl,
+                  decoration: InputDecoration(
+                    labelText: lang.t('estimated_duration_label'),
+                  ),
                 ),
-              ),
-              const SizedBox(height: AppSpacing.md),
-              TextField(
-                controller: msgCtrl,
-                maxLines: 3,
-                decoration: InputDecoration(
-                  labelText: lang.t('proposal_message_label'),
+                const SizedBox(height: AppSpacing.md),
+                TextField(
+                  controller: msgCtrl,
+                  maxLines: 3,
+                  decoration: InputDecoration(
+                    labelText: lang.t('proposal_message_label'),
+                  ),
                 ),
-              ),
-              const SizedBox(height: AppSpacing.lg),
-              ElevatedButton(
-                onPressed: () async {
-                  final amount = double.tryParse(amountCtrl.text.trim());
-                  if (amountCtrl.text.trim().isNotEmpty &&
-                      (amount == null || amount < 0)) {
-                    ScaffoldMessenger.of(ctx).showSnackBar(
-                      SnackBar(
-                        content: Text(lang.t('invalid_budget_msg')),
-                        backgroundColor: AppColors.danger,
-                      ),
-                    );
-                    return;
-                  }
-                  try {
-                    await ApiService.applyToServiceRequest(
-                      req.id,
-                      proposedAmount: amount,
-                      message: msgCtrl.text,
-                      estimatedDuration: durationCtrl.text,
-                    );
-                    if (ctx.mounted) Navigator.pop(ctx, true);
-                  } catch (e) {
-                    if (ctx.mounted) {
+                const SizedBox(height: AppSpacing.lg),
+                ElevatedButton(
+                  onPressed: () async {
+                    final amount = double.tryParse(amountCtrl.text.trim());
+                    if (amountCtrl.text.trim().isNotEmpty &&
+                        (amount == null || amount < 0)) {
                       ScaffoldMessenger.of(ctx).showSnackBar(
                         SnackBar(
-                          content:
-                              Text(e.toString().replaceAll('Exception: ', '')),
+                          content: Text(lang.t('invalid_budget_msg')),
                           backgroundColor: AppColors.danger,
                         ),
                       );
+                      return;
                     }
-                  }
-                },
-                child: Text(lang.t('submit_application_btn')),
-              ),
-            ],
+                    try {
+                      await ApiService.applyToServiceRequest(
+                        req.id,
+                        proposedAmount: amount,
+                        message: msgCtrl.text,
+                        estimatedDuration: durationCtrl.text,
+                      );
+                      if (ctx.mounted) Navigator.pop(ctx, true);
+                    } catch (e) {
+                      if (ctx.mounted) {
+                        ScaffoldMessenger.of(ctx).showSnackBar(
+                          SnackBar(
+                            content:
+                                Text(e.toString().replaceAll('Exception: ', '')),
+                            backgroundColor: AppColors.danger,
+                          ),
+                        );
+                      }
+                    }
+                  },
+                  child: Text(lang.t('submit_application_btn')),
+                ),
+              ],
+            ),
           ),
         ),
-      ),
-    );
+      );
+    } finally {
+      amountCtrl.dispose();
+      durationCtrl.dispose();
+      msgCtrl.dispose();
+    }
     if (submitted == true) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(

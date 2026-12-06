@@ -217,3 +217,42 @@ No additional manual setup required for Phase 4.
   cd karigor_backend
   .\venv\Scripts\python.exe manage.py test -v 2
   ```
+
+---
+
+## Phase 8: Final Testing, Bug Fixing, Security Audit & Verification
+
+**Status:** Completed
+
+**No additional manual setup required for Phase 8.** All Phase 8 security fixes (persistent OTP attempt lockout across failed verifications, read-only role protection & phone validation on `/api/auth/me`, Bangladesh administrative field preservation on service request edits, address privacy masking on unaccepted applications, production env security guards in `config/settings.py`), Flutter resilience fixes (20s/35s HTTP timeouts, single-flight concurrent JWT refresh deduplication, safe non-JSON error handling, dialog/sheet `TextEditingController` disposal, inbox socket reconnect & auth guard), and regression/integration test suites run automatically with zero schema migrations or manual steps.
+
+### Summary of Task Separation (Phase 8)
+- **Automatically Completed Tasks:**
+  - Verified Django system check (`manage.py check`), zero unapplied migrations (`makemigrations --check --dry-run`), and SQLite foreign-key/database integrity (`PRAGMA integrity_check = ok`, `PRAGMA foreign_key_check = []`) while preserving all existing DB data.
+  - Added automated backend regression tests (`accounts.tests`, `bookings.tests` — 27 tests total passing) and Flutter widget, responsive, and loopback HTTP integration tests (`flutter analyze` = 0 issues, `flutter test -r expanded` = 29 tests passing, `flutter build apk --debug` built cleanly).
+  - Added environment-controlled production HTTPS/HSTS/cookie hardening inside `karigor_backend/config/settings.py` when `DJANGO_DEBUG=False`.
+- **Required Manual Tasks (Local External Features Only, Unchanged from Phases 3–5):**
+  - **Live Gemini AI replies:** Add a valid Google AI Studio key to `GEMINI_API_KEY` in `karigor_backend/.env` (see Phase 5 section above; without this key, `AIStatusView` reports `configured: false` and live Gemini API requests cannot execute).
+  - **Live OTP email delivery:** Add real `EMAIL_HOST_USER` and `EMAIL_HOST_PASSWORD` in `karigor_backend/.env` if switching away from local Django console OTP output (see Phase 3 section above).
+  - **Physical phone permissions:** Grant runtime Location and Photos/Camera permissions on device prompts when testing physical hardware.
+
+### Optional Production Configuration Checklist (Before Real-World Deployment)
+*(Audit findings from `manage.py check --deploy` and production readiness review; not needed for local development.)*
+
+1. **Why it is required:** Local defaults (`DJANGO_DEBUG=True`, SQLite, `InMemoryChannelLayer`, wildcard hosts, HTTP transport) are designed for offline local development, whereas public production servers require HTTPS enforcement, secret isolation, multi-worker WebSocket state, and managed storage/backups.
+2. **Exact location:** Server environment / `karigor_backend/.env`, reverse proxy (Nginx / Caddy / Cloud Load Balancer), and ASGI process manager (`systemd` / Docker / supervisor).
+3. **Exact production steps:**
+   - Set `DJANGO_DEBUG=False` and generate a unique 50+ character `DJANGO_SECRET_KEY` (never reuse a dev key or leave `django-insecure-*`).
+   - Restrict `DJANGO_ALLOWED_HOSTS=api.yourdomain.com` and `CORS_ALLOWED_ORIGINS=https://app.yourdomain.com` (never `*`).
+   - Run behind an HTTPS/WSS reverse proxy forwarding `X-Forwarded-Proto: https` and WebSocket `Upgrade` / `Connection` headers; keep `DJANGO_SECURE_SSL_REDIRECT=True`, `DJANGO_SESSION_COOKIE_SECURE=True`, `DJANGO_CSRF_COOKIE_SECURE=True`, and configure `DJANGO_SECURE_HSTS_SECONDS=31536000` once HTTPS is verified.
+   - Use PostgreSQL (`DB_ENGINE=postgresql`, `DATABASE_URL=...`) with automated daily `pg_dump` backups and tested restore procedures.
+   - Install `channels-redis` and set `REDIS_URL=redis://127.0.0.1:6379/0` when running multiple Daphne/Uvicorn ASGI workers.
+   - Run `python manage.py collectstatic --noinput` and configure persistent media volume or S3-compatible object storage for `MEDIA_ROOT` uploads, plus structured file/centralized error logging.
+   - Store `GEMINI_API_KEY` and SMTP credentials in your host secret manager (never in Flutter code or Git).
+4. **Expected result & verification procedure:**
+   - After setting production `.env` values, run:
+     ```powershell
+     cd karigor_backend
+     .\venv\Scripts\python.exe manage.py check --deploy
+     ```
+   - Confirm zero `security.W004/W008/W009/W012/W016/W018` warnings, `https://api.yourdomain.com/` returns HTTP 200 health JSON, and `wss://api.yourdomain.com/ws/inbox/?token=<jwt>` connects cleanly.

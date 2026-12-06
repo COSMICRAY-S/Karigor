@@ -295,3 +295,64 @@ class AccountsAPITests(APITestCase):
         dev_id = DeviceRegistration.objects.get(user_id=u1['user']['id']).id
         self.client.credentials(HTTP_AUTHORIZATION=f'Bearer {u2["access"]}')
         self.assertEqual(self.client.get(f'/api/devices/{dev_id}/').status_code, status.HTTP_404_NOT_FOUND)
+
+    @override_settings(DEBUG=True, EMAIL_BACKEND='django.core.mail.backends.locmem.EmailBackend')
+    def test_otp_lockout_persists_after_five_failures_and_me_blocks_role_bypass(self):
+        reg = self.client.post(
+            '/api/auth/register',
+            {
+                'name': 'Lockout User',
+                'email': 'lock@example.com',
+                'phone': '01711112222',
+                'password': 'pass1234',
+                'confirm_password': 'pass1234',
+                'role': 'seeker',
+                'device_id': 'lock-dev',
+            },
+            format='json',
+        )
+        self.assertEqual(reg.status_code, status.HTTP_201_CREATED)
+        real_otp = reg.data['debug_otp']
+
+        for _ in range(5):
+            bad = self.client.post(
+                '/api/auth/verify-email',
+                {'email': 'lock@example.com', 'otp': '000000', 'device_id': 'lock-dev'},
+                format='json',
+            )
+            self.assertEqual(bad.status_code, status.HTTP_400_BAD_REQUEST)
+
+        # Even the valid OTP is now locked out because attempts == 5 persisted
+        locked = self.client.post(
+            '/api/auth/verify-email',
+            {'email': 'lock@example.com', 'otp': real_otp, 'device_id': 'lock-dev'},
+            format='json',
+        )
+        self.assertEqual(locked.status_code, status.HTTP_400_BAD_REQUEST)
+
+        # Register second user & verify role cannot be escalated via /api/auth/me
+        reg2 = self.client.post(
+            '/api/auth/register',
+            {
+                'name': 'Role Guard User',
+                'email': 'rg@example.com',
+                'password': 'pass1234',
+                'confirm_password': 'pass1234',
+                'role': 'seeker',
+                'device_id': 'rg-dev',
+            },
+            format='json',
+        )
+        v2 = self.client.post(
+            '/api/auth/verify-email',
+            {'email': 'rg@example.com', 'otp': reg2.data['debug_otp'], 'device_id': 'rg-dev'},
+            format='json',
+        ).data
+        self.client.credentials(HTTP_AUTHORIZATION=f'Bearer {v2["access"]}')
+
+        patch_role = self.client.patch('/api/auth/me', {'role': 'karigor'}, format='json')
+        self.assertEqual(patch_role.status_code, status.HTTP_200_OK)
+        self.assertEqual(patch_role.data['role'], 'seeker')
+
+        dup_phone = self.client.patch('/api/auth/me', {'phone': '01711112222'}, format='json')
+        self.assertEqual(dup_phone.status_code, status.HTTP_400_BAD_REQUEST)

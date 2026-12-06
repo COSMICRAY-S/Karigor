@@ -118,24 +118,32 @@ class AuthService:
         return raw_otp
 
     @staticmethod
-    @transaction.atomic
-    def verify_email_otp(user: User, purpose: str, otp: str) -> None:
-        record = (
-            EmailOTP.objects.select_for_update()
-            .filter(user=user, purpose=purpose, used_at__isnull=True)
-            .order_by('-created_at')
-            .first()
-        )
-        if record is None or not record.is_valid():
-            raise ValidationError({'otp': 'OTP মেয়াদ উত্তীর্ণ বা অকার্যকর'})
+    def _record_failed_attempt(model_cls, record_pk: int) -> None:
+        from django.db.models import F
 
-        if not check_password(otp.strip(), record.otp_hash):
-            record.attempts += 1
-            record.save(update_fields=['attempts', 'updated_at'])
-            raise ValidationError({'otp': 'সঠিক OTP কোড দিন'})
+        with transaction.atomic():
+            model_cls.objects.filter(pk=record_pk).update(attempts=F('attempts') + 1)
 
-        record.used_at = timezone.now()
-        record.save(update_fields=['used_at', 'updated_at'])
+    @classmethod
+    def verify_email_otp(cls, user: User, purpose: str, otp: str) -> None:
+        with transaction.atomic():
+            record = (
+                EmailOTP.objects.select_for_update()
+                .filter(user=user, purpose=purpose, used_at__isnull=True)
+                .order_by('-created_at')
+                .first()
+            )
+            if record is None or not record.is_valid():
+                raise ValidationError({'otp': 'OTP মেয়াদ উত্তীর্ণ বা অকার্যকর'})
+
+            if check_password(otp.strip(), record.otp_hash):
+                record.used_at = timezone.now()
+                record.save(update_fields=['used_at', 'updated_at'])
+                return
+
+        # Persist failed attempt outside the failing transaction so lockout survives ValidationError
+        cls._record_failed_attempt(EmailOTP, record.pk)
+        raise ValidationError({'otp': 'সঠিক OTP কোড দিন'})
 
     @classmethod
     @transaction.atomic
@@ -188,7 +196,6 @@ class AuthService:
         return user, raw_otp
 
     @classmethod
-    @transaction.atomic
     def verify_registration_email(
         cls,
         *,
@@ -199,30 +206,32 @@ class AuthService:
         platform: str = 'android',
     ) -> tuple[User, dict]:
         normalized_email = email.strip().lower()
-        user = User.objects.select_for_update().filter(email__iexact=normalized_email).first()
+        user = User.objects.filter(email__iexact=normalized_email).first()
         if user is None:
             raise ValidationError({'email': 'এই ইমেইলটি নিবন্ধিত নয়'})
 
         cls.verify_email_otp(user, EmailOTP.PURPOSE_EMAIL_VERIFICATION, otp)
 
-        now = timezone.now()
-        user.is_active = True
-        user.is_email_verified = True
-        user.email_verified_at = now
-        user.save(update_fields=['is_active', 'is_email_verified', 'email_verified_at', 'updated_at'])
+        with transaction.atomic():
+            user = User.objects.select_for_update().get(pk=user.pk)
+            now = timezone.now()
+            user.is_active = True
+            user.is_email_verified = True
+            user.email_verified_at = now
+            user.save(update_fields=['is_active', 'is_email_verified', 'email_verified_at', 'updated_at'])
 
-        ProfileService.ensure_profile_for_role(user, user.role)
+            ProfileService.ensure_profile_for_role(user, user.role)
 
-        if device_id and device_id.strip():
-            cls.trust_device(
-                user=user,
-                device_id=device_id.strip(),
-                device_name=device_name,
-                platform=platform,
-            )
+            if device_id and device_id.strip():
+                cls.trust_device(
+                    user=user,
+                    device_id=device_id.strip(),
+                    device_name=device_name,
+                    platform=platform,
+                )
 
-        tokens = cls.issue_tokens_for_user(user)
-        return user, tokens
+            tokens = cls.issue_tokens_for_user(user)
+            return user, tokens
 
     @classmethod
     @transaction.atomic
@@ -346,7 +355,6 @@ class AuthService:
         }
 
     @classmethod
-    @transaction.atomic
     def verify_new_device_login(
         cls,
         *,
@@ -357,7 +365,7 @@ class AuthService:
         platform: str = 'android',
     ) -> tuple[User, dict]:
         normalized_email = email.strip().lower()
-        user = User.objects.select_for_update().filter(email__iexact=normalized_email).first()
+        user = User.objects.filter(email__iexact=normalized_email).first()
         if user is None:
             raise ValidationError({'email': 'এই ইমেইলটি নিবন্ধিত নয়'})
 
@@ -366,14 +374,16 @@ class AuthService:
 
         cls.verify_email_otp(user, EmailOTP.PURPOSE_NEW_DEVICE, otp)
 
-        cls.trust_device(
-            user=user,
-            device_id=device_id,
-            device_name=device_name,
-            platform=platform,
-        )
-        tokens = cls.issue_tokens_for_user(user)
-        return user, tokens
+        with transaction.atomic():
+            user = User.objects.select_for_update().get(pk=user.pk)
+            cls.trust_device(
+                user=user,
+                device_id=device_id,
+                device_name=device_name,
+                platform=platform,
+            )
+            tokens = cls.issue_tokens_for_user(user)
+            return user, tokens
 
     @classmethod
     @transaction.atomic
@@ -409,10 +419,9 @@ class AuthService:
         return user, raw_otp
 
     @classmethod
-    @transaction.atomic
     def confirm_password_reset(cls, email: str, otp: str, new_password: str) -> None:
         normalized_email = email.strip().lower()
-        user = User.objects.select_for_update().filter(email__iexact=normalized_email).first()
+        user = User.objects.filter(email__iexact=normalized_email).first()
         if user is None:
             raise ValidationError({'email': 'এই ইমেইলটি নিবন্ধিত নয়'})
 
@@ -422,23 +431,29 @@ class AuthService:
         ).exists():
             cls.verify_email_otp(user, EmailOTP.PURPOSE_PASSWORD_RESET, otp)
         else:
-            otp_record = (
-                PasswordResetOTP.objects.select_for_update()
-                .filter(user=user, used_at__isnull=True)
-                .order_by('-created_at')
-                .first()
-            )
-            if otp_record is None or not otp_record.is_valid():
-                raise ValidationError({'otp': 'OTP মেয়াদ উত্তীর্ণ বা অকার্যকর'})
-            if not check_password(otp.strip(), otp_record.otp_hash):
-                otp_record.attempts += 1
-                otp_record.save(update_fields=['attempts', 'updated_at'])
+            wrong_pk = None
+            with transaction.atomic():
+                otp_record = (
+                    PasswordResetOTP.objects.select_for_update()
+                    .filter(user=user, used_at__isnull=True)
+                    .order_by('-created_at')
+                    .first()
+                )
+                if otp_record is None or not otp_record.is_valid():
+                    raise ValidationError({'otp': 'OTP মেয়াদ উত্তীর্ণ বা অকার্যকর'})
+                if not check_password(otp.strip(), otp_record.otp_hash):
+                    wrong_pk = otp_record.pk
+                else:
+                    otp_record.used_at = timezone.now()
+                    otp_record.save(update_fields=['used_at', 'updated_at'])
+            if wrong_pk is not None:
+                cls._record_failed_attempt(PasswordResetOTP, wrong_pk)
                 raise ValidationError({'otp': 'সঠিক OTP কোড দিন'})
-            otp_record.used_at = timezone.now()
-            otp_record.save(update_fields=['used_at', 'updated_at'])
 
-        user.set_password(new_password)
-        user.save(update_fields=['password', 'updated_at'])
+        with transaction.atomic():
+            user = User.objects.select_for_update().get(pk=user.pk)
+            user.set_password(new_password)
+            user.save(update_fields=['password', 'updated_at'])
 
     @staticmethod
     @transaction.atomic

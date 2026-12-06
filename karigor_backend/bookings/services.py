@@ -114,6 +114,9 @@ class BookingService:
             'required_skill',
             'required_skill_name',
             'address',
+            'division',
+            'district',
+            'upazila',
             'city',
             'area',
             'latitude',
@@ -127,6 +130,8 @@ class BookingService:
                 if isinstance(val, str):
                     val = val.strip()
                 setattr(sr, field, val)
+        if not sr.city and sr.district:
+            sr.city = sr.district
         if 'required_skill' in data and sr.required_skill and not sr.required_skill_name:
             sr.required_skill_name = sr.required_skill.name_en
         sr.save()

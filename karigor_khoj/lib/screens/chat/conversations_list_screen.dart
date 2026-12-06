@@ -31,6 +31,7 @@ class _ConversationsListScreenState extends State<ConversationsListScreen> {
   WebSocketChannel? _inboxChannel;
   StreamSubscription? _wsSub;
   Timer? _pollTimer;
+  Timer? _reconnectTimer;
 
   @override
   void initState() {
@@ -38,19 +39,26 @@ class _ConversationsListScreenState extends State<ConversationsListScreen> {
     _loadConversations();
     _connectInboxSocket();
     _pollTimer = Timer.periodic(const Duration(seconds: 8), (_) {
-      if (mounted) _loadConversations(silent: true);
+      if (!mounted) return;
+      if (!context.read<AuthProvider>().isLoggedIn) return;
+      if (!_wsConnected) {
+        _loadConversations(silent: true);
+      }
     });
   }
 
   @override
   void dispose() {
     _pollTimer?.cancel();
+    _reconnectTimer?.cancel();
     _wsSub?.cancel();
     _inboxChannel?.sink.close();
     super.dispose();
   }
 
   void _connectInboxSocket() {
+    _wsSub?.cancel();
+    _inboxChannel?.sink.close();
     final uri = ApiService.buildWebSocketUri('/ws/inbox/');
     if (uri == null) return;
     try {
@@ -65,16 +73,24 @@ class _ConversationsListScreenState extends State<ConversationsListScreen> {
             }
           } catch (_) {}
         },
-        onError: (_) {
-          if (mounted) setState(() => _wsConnected = false);
-        },
-        onDone: () {
-          if (mounted) setState(() => _wsConnected = false);
-        },
+        onError: (_) => _scheduleReconnect(),
+        onDone: _scheduleReconnect,
       );
     } catch (_) {
-      if (mounted) setState(() => _wsConnected = false);
+      _scheduleReconnect();
     }
+  }
+
+  void _scheduleReconnect() {
+    if (!mounted) return;
+    if (_wsConnected) setState(() => _wsConnected = false);
+    if (!context.read<AuthProvider>().isLoggedIn) return;
+    _reconnectTimer?.cancel();
+    _reconnectTimer = Timer(const Duration(seconds: 8), () {
+      if (mounted && context.read<AuthProvider>().isLoggedIn) {
+        _connectInboxSocket();
+      }
+    });
   }
 
   Future<void> _loadConversations({bool silent = false}) async {
