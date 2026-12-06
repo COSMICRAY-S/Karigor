@@ -8,6 +8,7 @@ import '../../services/auth_provider.dart';
 import '../../services/language_provider.dart';
 import '../../services/location_helper.dart';
 import '../../theme/app_theme.dart';
+import '../../widgets/app_components.dart';
 import '../../widgets/bangladesh_location_selector.dart';
 import '../../widgets/profile_avatar.dart';
 
@@ -424,258 +425,310 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
         ],
       ),
       body: _isLoading
-          ? const Center(child: CircularProgressIndicator(color: AppColors.terracotta))
+          ? const AppLoadingState()
           : SingleChildScrollView(
-              padding: const EdgeInsets.all(20),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  Center(
-                    child: Stack(
-                      children: [
-                        ProfileAvatar(
-                          imageUrl: _avatarUrl,
-                          name: _nameCtrl.text.isNotEmpty ? _nameCtrl.text : (user?.name ?? 'K'),
-                          size: 92,
-                          borderRadius: 46,
-                        ),
-                        Positioned(
-                          right: 0,
-                          bottom: 0,
-                          child: InkWell(
-                            onTap: _isUploadingImage ? null : _pickAndUploadAvatar,
-                            child: Container(
-                              padding: const EdgeInsets.all(8),
-                              decoration: const BoxDecoration(
-                                color: AppColors.terracotta,
-                                shape: BoxShape.circle,
+              padding: const EdgeInsets.all(AppSpacing.lg),
+              child: ResponsiveContentFrame(
+                maxWidth: 720,
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Center(
+                      child: Stack(
+                        children: [
+                          ProfileAvatar(
+                            imageUrl: _avatarUrl,
+                            name: _nameCtrl.text.isNotEmpty ? _nameCtrl.text : (user?.name ?? 'K'),
+                            size: 92,
+                            borderRadius: 46,
+                          ),
+                          Positioned(
+                            right: 0,
+                            bottom: 0,
+                            child: InkWell(
+                              onTap: _isUploadingImage ? null : _pickAndUploadAvatar,
+                              borderRadius: BorderRadius.circular(20),
+                              child: Container(
+                                padding: const EdgeInsets.all(8),
+                                decoration: const BoxDecoration(
+                                  color: AppColors.terracotta,
+                                  shape: BoxShape.circle,
+                                ),
+                                child: _isUploadingImage
+                                    ? const SizedBox(
+                                        width: 16,
+                                        height: 16,
+                                        child: CircularProgressIndicator(color: Colors.white, strokeWidth: 2),
+                                      )
+                                    : const Icon(Icons.camera_alt_rounded, color: Colors.white, size: 16),
                               ),
-                              child: _isUploadingImage
-                                  ? const SizedBox(
-                                      width: 16,
-                                      height: 16,
-                                      child: CircularProgressIndicator(color: Colors.white, strokeWidth: 2),
-                                    )
-                                  : const Icon(Icons.camera_alt, color: Colors.white, size: 16),
                             ),
                           ),
-                        ),
-                      ],
-                    ),
-                  ),
-                  const SizedBox(height: 20),
-                  TextField(
-                    controller: _nameCtrl,
-                    decoration: InputDecoration(labelText: lang.t('full_name_label')),
-                  ),
-                  const SizedBox(height: 12),
-                  TextField(
-                    controller: _phoneCtrl,
-                    keyboardType: TextInputType.phone,
-                    decoration: InputDecoration(labelText: lang.t('phone_label')),
-                  ),
-                  if (isKarigor) ...[
-                    const SizedBox(height: 12),
-                    TextField(
-                      controller: _titleCtrl,
-                      decoration: InputDecoration(labelText: lang.t('professional_title_label')),
-                    ),
-                    const SizedBox(height: 12),
-                    DropdownButtonFormField<int>(
-                      initialValue: _categories.any((c) => c['id'] == _selectedCategoryId)
-                          ? _selectedCategoryId
-                          : null,
-                      decoration: InputDecoration(labelText: lang.t('select_profession')),
-                      items: _categories
-                          .map((c) => DropdownMenuItem<int>(
-                                value: c['id'] as int,
-                                child: Text(
-                                  lang.isBengali
-                                      ? '${c['name_bn']}'
-                                      : '${c['name_en']}',
-                                ),
-                              ))
-                          .toList(),
-                      onChanged: (val) => setState(() => _selectedCategoryId = val),
-                    ),
-                    const SizedBox(height: 12),
-                    Row(
-                      children: [
-                        Expanded(
-                          child: TextField(
-                            controller: _expCtrl,
-                            keyboardType: TextInputType.number,
-                            decoration: InputDecoration(labelText: lang.t('experience_years_label')),
-                          ),
-                        ),
-                        const SizedBox(width: 12),
-                        Expanded(
-                          child: TextField(
-                            controller: _rateCtrl,
-                            keyboardType: TextInputType.number,
-                            decoration: InputDecoration(labelText: lang.t('hourly_rate_label')),
-                          ),
-                        ),
-                      ],
-                    ),
-                    const SizedBox(height: 12),
-                    SwitchListTile(
-                      contentPadding: EdgeInsets.zero,
-                      title: Text(lang.t('toggle_online')),
-                      value: _isOnline,
-                      activeThumbColor: AppColors.success,
-                      onChanged: (v) => setState(() => _isOnline = v),
-                    ),
-                    const SizedBox(height: 8),
-                    Text(
-                      lang.t('skills_label'),
-                      style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 13.5),
-                    ),
-                    const SizedBox(height: 8),
-                    Wrap(
-                      spacing: 8,
-                      runSpacing: 6,
-                      children: _skills.map((s) {
-                        final id = s['id'] as int;
-                        final selected = _selectedSkillIds.contains(id);
-                        return FilterChip(
-                          label: Text(lang.isBengali ? '${s['name_bn']}' : '${s['name_en']}'),
-                          selected: selected,
-                          selectedColor: AppColors.terracotta.withValues(alpha: 0.2),
-                          onSelected: (val) {
-                            setState(() {
-                              if (val) {
-                                _selectedSkillIds.add(id);
-                              } else {
-                                _selectedSkillIds.remove(id);
-                              }
-                            });
-                          },
-                        );
-                      }).toList(),
-                    ),
-                  ],
-                  const SizedBox(height: 16),
-                  BangladeshLocationSelector(
-                    division: _division,
-                    district: _district,
-                    upazila: _upazila,
-                    areaController: _areaCtrl,
-                    addressController: _addressCtrl,
-                    onDivisionChanged: (v) => setState(() => _division = v),
-                    onDistrictChanged: (v) => setState(() {
-                      _district = v;
-                      if (v != null && v.isNotEmpty) _cityCtrl.text = v;
-                    }),
-                    onUpazilaChanged: (v) => setState(() => _upazila = v),
-                  ),
-                  const SizedBox(height: 12),
-                  TextField(
-                    controller: _bioCtrl,
-                    maxLines: 3,
-                    decoration: InputDecoration(labelText: lang.t('bio_label')),
-                  ),
-                  const SizedBox(height: 14),
-                  Row(
-                    children: [
-                      Expanded(
-                        child: OutlinedButton.icon(
-                          onPressed: _isDetectingGps ? null : _updateGpsLocation,
-                          icon: _isDetectingGps
-                              ? const SizedBox(
-                                  width: 16,
-                                  height: 16,
-                                  child: CircularProgressIndicator(strokeWidth: 2),
-                                )
-                              : const Icon(Icons.my_location),
-                          label: Text(lang.t('auto_detect_btn')),
-                        ),
+                        ],
                       ),
-                      const SizedBox(width: 10),
-                      OutlinedButton.icon(
-                        onPressed: () async {
-                          await Navigator.pushNamed(context, '/location-settings');
-                          await _loadProfile();
-                        },
-                        icon: const Icon(Icons.tune),
-                        label: Text(lang.t('location_settings_title')),
-                      ),
-                    ],
-                  ),
-                  if (isKarigor) ...[
-                    const SizedBox(height: 20),
-                    Row(
-                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                      children: [
-                        Text(
-                          lang.t('portfolio_images_label'),
-                          style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 14),
-                        ),
-                        TextButton.icon(
-                          onPressed: _isUploadingImage ? null : _addPortfolioImage,
-                          icon: const Icon(Icons.add_a_photo_outlined, size: 18),
-                          label: Text(lang.t('add_portfolio_btn')),
-                        ),
-                      ],
                     ),
-                    if (_portfolioImages.isNotEmpty)
-                      SizedBox(
-                        height: 96,
-                        child: ListView.separated(
-                          scrollDirection: Axis.horizontal,
-                          itemCount: _portfolioImages.length,
-                          separatorBuilder: (_, __) => const SizedBox(width: 10),
-                          itemBuilder: (_, i) {
-                            final item = _portfolioImages[i];
-                            final imgUrl = item['image_url']?.toString() ?? '';
-                            final imgId = item['id'] as int;
-                            return Stack(
+                    const SizedBox(height: AppSpacing.lg),
+                    AppSurfaceCard(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          AppSectionHeader(
+                            icon: Icons.person_outline_rounded,
+                            title: lang.t('basic_info_section'),
+                          ),
+                          const SizedBox(height: AppSpacing.md),
+                          TextField(
+                            controller: _nameCtrl,
+                            decoration: InputDecoration(labelText: lang.t('full_name_label')),
+                          ),
+                          const SizedBox(height: AppSpacing.md),
+                          TextField(
+                            controller: _phoneCtrl,
+                            keyboardType: TextInputType.phone,
+                            decoration: InputDecoration(labelText: lang.t('phone_label')),
+                          ),
+                          const SizedBox(height: AppSpacing.md),
+                          TextField(
+                            controller: _bioCtrl,
+                            maxLines: 3,
+                            decoration: InputDecoration(labelText: lang.t('bio_label')),
+                          ),
+                        ],
+                      ),
+                    ),
+                    if (isKarigor) ...[
+                      const SizedBox(height: AppSpacing.md),
+                      AppSurfaceCard(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                            AppSectionHeader(
+                              icon: Icons.work_outline_rounded,
+                              title: lang.t('professional_details_section'),
+                            ),
+                            const SizedBox(height: AppSpacing.md),
+                            TextField(
+                              controller: _titleCtrl,
+                              decoration: InputDecoration(labelText: lang.t('professional_title_label')),
+                            ),
+                            const SizedBox(height: AppSpacing.md),
+                            DropdownButtonFormField<int>(
+                              initialValue: _categories.any((c) => c['id'] == _selectedCategoryId)
+                                  ? _selectedCategoryId
+                                  : null,
+                              isExpanded: true,
+                              decoration: InputDecoration(labelText: lang.t('select_profession')),
+                              items: _categories
+                                  .map((c) => DropdownMenuItem<int>(
+                                        value: c['id'] as int,
+                                        child: Text(
+                                          lang.isBengali
+                                              ? '${c['name_bn']}'
+                                              : '${c['name_en']}',
+                                        ),
+                                      ))
+                                  .toList(),
+                              onChanged: (val) => setState(() => _selectedCategoryId = val),
+                            ),
+                            const SizedBox(height: AppSpacing.md),
+                            Row(
                               children: [
-                                ClipRRect(
-                                  borderRadius: BorderRadius.circular(12),
-                                  child: CachedNetworkImage(
-                                    imageUrl: imgUrl,
-                                    width: 96,
-                                    height: 96,
-                                    fit: BoxFit.cover,
+                                Expanded(
+                                  child: TextField(
+                                    controller: _expCtrl,
+                                    keyboardType: TextInputType.number,
+                                    decoration: InputDecoration(labelText: lang.t('experience_years_label')),
                                   ),
                                 ),
-                                Positioned(
-                                  top: 4,
-                                  right: 4,
-                                  child: InkWell(
-                                    onTap: () async {
-                                      await ApiService.deleteProfileImage(imgId);
-                                      await _loadProfile();
-                                    },
-                                    child: Container(
-                                      padding: const EdgeInsets.all(4),
-                                      decoration: const BoxDecoration(
-                                        color: Colors.black54,
-                                        shape: BoxShape.circle,
-                                      ),
-                                      child: const Icon(Icons.close, color: Colors.white, size: 14),
-                                    ),
+                                const SizedBox(width: AppSpacing.md),
+                                Expanded(
+                                  child: TextField(
+                                    controller: _rateCtrl,
+                                    keyboardType: TextInputType.number,
+                                    decoration: InputDecoration(labelText: lang.t('hourly_rate_label')),
                                   ),
                                 ),
                               ],
-                            );
-                          },
+                            ),
+                            const SizedBox(height: AppSpacing.sm),
+                            SwitchListTile(
+                              contentPadding: EdgeInsets.zero,
+                              title: Text(lang.t('toggle_online')),
+                              value: _isOnline,
+                              activeThumbColor: AppColors.success,
+                              onChanged: (v) => setState(() => _isOnline = v),
+                            ),
+                            const SizedBox(height: AppSpacing.sm),
+                            Text(
+                              lang.t('skills_label'),
+                              style: AppTextStyles.label,
+                            ),
+                            const SizedBox(height: AppSpacing.sm),
+                            Wrap(
+                              spacing: AppSpacing.sm,
+                              runSpacing: AppSpacing.xs,
+                              children: _skills.map((s) {
+                                final id = s['id'] as int;
+                                final selected = _selectedSkillIds.contains(id);
+                                return FilterChip(
+                                  label: Text(lang.isBengali ? '${s['name_bn']}' : '${s['name_en']}'),
+                                  selected: selected,
+                                  selectedColor: AppColors.terracottaSoft,
+                                  onSelected: (val) {
+                                    setState(() {
+                                      if (val) {
+                                        _selectedSkillIds.add(id);
+                                      } else {
+                                        _selectedSkillIds.remove(id);
+                                      }
+                                    });
+                                  },
+                                );
+                              }).toList(),
+                            ),
+                          ],
                         ),
                       ),
+                    ],
+                    const SizedBox(height: AppSpacing.md),
+                    AppSurfaceCard(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          AppSectionHeader(
+                            icon: Icons.location_on_outlined,
+                            title: lang.t('location_section_label'),
+                          ),
+                          const SizedBox(height: AppSpacing.md),
+                          BangladeshLocationSelector(
+                            division: _division,
+                            district: _district,
+                            upazila: _upazila,
+                            areaController: _areaCtrl,
+                            addressController: _addressCtrl,
+                            onDivisionChanged: (v) => setState(() => _division = v),
+                            onDistrictChanged: (v) => setState(() {
+                              _district = v;
+                              if (v != null && v.isNotEmpty) _cityCtrl.text = v;
+                            }),
+                            onUpazilaChanged: (v) => setState(() => _upazila = v),
+                          ),
+                          const SizedBox(height: AppSpacing.md),
+                          Row(
+                            children: [
+                              Expanded(
+                                child: OutlinedButton.icon(
+                                  onPressed: _isDetectingGps ? null : _updateGpsLocation,
+                                  icon: _isDetectingGps
+                                      ? const SizedBox(
+                                          width: 16,
+                                          height: 16,
+                                          child: CircularProgressIndicator(strokeWidth: 2),
+                                        )
+                                      : const Icon(Icons.my_location_rounded, size: 18),
+                                  label: Text(
+                                    lang.t('auto_detect_btn'),
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                  ),
+                                ),
+                              ),
+                              const SizedBox(width: AppSpacing.sm),
+                              Expanded(
+                                child: OutlinedButton.icon(
+                                  onPressed: () async {
+                                    await Navigator.pushNamed(context, '/location-settings');
+                                    await _loadProfile();
+                                  },
+                                  icon: const Icon(Icons.tune_rounded, size: 18),
+                                  label: Text(
+                                    lang.t('location_settings_title'),
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ),
+                        ],
+                      ),
+                    ),
+                    if (isKarigor) ...[
+                      const SizedBox(height: AppSpacing.md),
+                      AppSurfaceCard(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                            AppSectionHeader(
+                              icon: Icons.photo_library_outlined,
+                              title: lang.t('portfolio_images_label'),
+                              actionLabel: lang.t('add_portfolio_btn'),
+                              onAction: _isUploadingImage ? null : _addPortfolioImage,
+                            ),
+                            if (_portfolioImages.isNotEmpty) ...[
+                              const SizedBox(height: AppSpacing.md),
+                              SizedBox(
+                                height: 96,
+                                child: ListView.separated(
+                                  scrollDirection: Axis.horizontal,
+                                  itemCount: _portfolioImages.length,
+                                  separatorBuilder: (_, __) => const SizedBox(width: AppSpacing.sm),
+                                  itemBuilder: (_, i) {
+                                    final item = _portfolioImages[i];
+                                    final imgUrl = item['image_url']?.toString() ?? '';
+                                    final imgId = item['id'] as int;
+                                    return Stack(
+                                      children: [
+                                        ClipRRect(
+                                          borderRadius: BorderRadius.circular(AppRadius.md),
+                                          child: CachedNetworkImage(
+                                            imageUrl: imgUrl,
+                                            width: 96,
+                                            height: 96,
+                                            fit: BoxFit.cover,
+                                          ),
+                                        ),
+                                        Positioned(
+                                          top: 4,
+                                          right: 4,
+                                          child: InkWell(
+                                            onTap: () async {
+                                              await ApiService.deleteProfileImage(imgId);
+                                              await _loadProfile();
+                                            },
+                                            child: Container(
+                                              padding: const EdgeInsets.all(4),
+                                              decoration: const BoxDecoration(
+                                                color: Colors.black54,
+                                                shape: BoxShape.circle,
+                                              ),
+                                              child: const Icon(Icons.close, color: Colors.white, size: 14),
+                                            ),
+                                          ),
+                                        ),
+                                      ],
+                                    );
+                                  },
+                                ),
+                              ),
+                            ],
+                          ],
+                        ),
+                      ),
+                    ],
+                    const SizedBox(height: AppSpacing.xl),
+                    ElevatedButton(
+                      onPressed: _isSaving ? null : _save,
+                      child: _isSaving
+                          ? const SizedBox(
+                              width: 20,
+                              height: 20,
+                              child: CircularProgressIndicator(color: Colors.white, strokeWidth: 2),
+                            )
+                          : Text(lang.t('save')),
+                    ),
                   ],
-                  const SizedBox(height: 24),
-                  ElevatedButton(
-                    onPressed: _isSaving ? null : _save,
-                    child: _isSaving
-                        ? const SizedBox(
-                            width: 20,
-                            height: 20,
-                            child: CircularProgressIndicator(color: Colors.white, strokeWidth: 2),
-                          )
-                        : Text(lang.t('save')),
-                  ),
-                ],
+                ),
               ),
             ),
     );

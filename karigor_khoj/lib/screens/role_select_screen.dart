@@ -4,6 +4,7 @@ import '../services/api_service.dart';
 import '../services/auth_provider.dart';
 import '../services/language_provider.dart';
 import '../theme/app_theme.dart';
+import '../widgets/app_components.dart';
 import '../widgets/language_switch_button.dart';
 import 'auth/otp_verification_screen.dart';
 
@@ -15,9 +16,10 @@ class RoleSelectScreen extends StatefulWidget {
 }
 
 class _RoleSelectScreenState extends State<RoleSelectScreen> {
-  String _selectedRole = 'seeker'; // 'seeker' or 'karigor'
+  String _selectedRole = 'seeker';
   final _emailController = TextEditingController();
   final _passwordController = TextEditingController();
+  bool _obscurePassword = true;
   String? _errorMessage;
 
   @override
@@ -49,7 +51,8 @@ class _RoleSelectScreenState extends State<RoleSelectScreen> {
     }
 
     if (outcome.status == LoginStatus.authenticated && auth.currentUser != null) {
-      final route = auth.currentUser!.role == 'karigor' ? '/karigor-home' : '/seeker-home';
+      final route =
+          auth.currentUser!.role == 'karigor' ? '/karigor-home' : '/seeker-home';
       Navigator.pushNamedAndRemoveUntil(context, route, (r) => false);
     } else if (outcome.status == LoginStatus.requiresEmailVerification) {
       Navigator.push(
@@ -78,6 +81,7 @@ class _RoleSelectScreenState extends State<RoleSelectScreen> {
   Widget build(BuildContext context) {
     final lang = context.watch<LanguageProvider>();
     final auth = context.watch<AuthProvider>();
+    final disableAnimations = MediaQuery.disableAnimationsOf(context);
 
     return Scaffold(
       body: Container(
@@ -88,182 +92,198 @@ class _RoleSelectScreenState extends State<RoleSelectScreen> {
         ),
         child: SafeArea(
           child: SingleChildScrollView(
-            padding: const EdgeInsets.symmetric(horizontal: 26, vertical: 16),
-            child: Column(
-              children: [
-                Row(
-                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                  children: [
-                    const LanguageSwitchButton(isDark: true),
-                    IconButton(
-                      icon: Icon(Icons.settings_outlined,
-                          color: Colors.white.withValues(alpha: 0.8), size: 22),
-                      tooltip: lang.t('settings'),
-                      onPressed: () => Navigator.pushNamed(context, '/settings'),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 10),
-                Container(
-                  width: 74,
-                  height: 74,
-                  decoration: BoxDecoration(
-                    gradient: AppColors.brassGradient,
-                    borderRadius: BorderRadius.circular(22),
-                    boxShadow: AppTheme.liftShadow,
-                  ),
-                  alignment: Alignment.center,
-                  child: const Text('🛠️', style: TextStyle(fontSize: 34)),
-                ),
-                const SizedBox(height: 14),
-                Text(
-                  lang.t('app_name'),
-                  style: const TextStyle(
-                    fontFamily: 'Baloo Da 2',
-                    fontSize: 30,
-                    fontWeight: FontWeight.bold,
-                    color: Colors.white,
-                    letterSpacing: 0.5,
-                  ),
-                ),
-                const SizedBox(height: 4),
-                Text(
-                  lang.t('tagline'),
-                  textAlign: TextAlign.center,
-                  style: TextStyle(
-                    fontSize: 13.5,
-                    color: Colors.white.withValues(alpha: 0.7),
-                  ),
-                ),
-                const SizedBox(height: 28),
-                _buildRoleCard(
-                  roleKey: 'seeker',
-                  iconText: '🔍',
-                  iconGradient: AppColors.brassGradient,
-                  title: lang.t('seeker_card_title'),
-                  subtitle: lang.t('seeker_card_subtitle'),
-                  selectedColor: AppColors.brass,
-                ),
-                const SizedBox(height: 14),
-                _buildRoleCard(
-                  roleKey: 'karigor',
-                  iconText: '🔧',
-                  iconGradient: AppColors.terracottaGradient,
-                  title: lang.t('karigor_card_title'),
-                  subtitle: lang.t('karigor_card_subtitle'),
-                  selectedColor: AppColors.terracotta,
-                ),
-                const SizedBox(height: 28),
-                Container(
-                  decoration: BoxDecoration(
-                    color: Colors.white.withValues(alpha: 0.08),
-                    borderRadius: BorderRadius.circular(14),
-                    border: Border.all(color: Colors.white.withValues(alpha: 0.16)),
-                  ),
-                  padding: const EdgeInsets.symmetric(horizontal: 14),
-                  child: TextField(
-                    controller: _emailController,
-                    keyboardType: TextInputType.emailAddress,
-                    style: const TextStyle(color: Colors.white, fontSize: 14),
-                    decoration: InputDecoration(
-                      icon: Icon(Icons.mail_outline,
-                          color: Colors.white.withValues(alpha: 0.6), size: 18),
-                      hintText: lang.t('email_label'),
-                      hintStyle: TextStyle(
-                          color: Colors.white.withValues(alpha: 0.45), fontSize: 13.5),
-                      border: InputBorder.none,
-                      enabledBorder: InputBorder.none,
-                      focusedBorder: InputBorder.none,
-                      fillColor: Colors.transparent,
-                    ),
-                  ),
-                ),
-                const SizedBox(height: 12),
-                Container(
-                  decoration: BoxDecoration(
-                    color: Colors.white.withValues(alpha: 0.08),
-                    borderRadius: BorderRadius.circular(14),
-                    border: Border.all(color: Colors.white.withValues(alpha: 0.16)),
-                  ),
-                  padding: const EdgeInsets.symmetric(horizontal: 14),
-                  child: TextField(
-                    controller: _passwordController,
-                    obscureText: true,
-                    style: const TextStyle(color: Colors.white, fontSize: 14),
-                    decoration: InputDecoration(
-                      icon: Icon(Icons.lock_outline,
-                          color: Colors.white.withValues(alpha: 0.6), size: 18),
-                      hintText: lang.t('password_hint'),
-                      hintStyle: TextStyle(
-                          color: Colors.white.withValues(alpha: 0.45), fontSize: 13.5),
-                      border: InputBorder.none,
-                      enabledBorder: InputBorder.none,
-                      focusedBorder: InputBorder.none,
-                      fillColor: Colors.transparent,
-                    ),
-                  ),
-                ),
-                if (_errorMessage != null) ...[
-                  const SizedBox(height: 10),
-                  Text(_errorMessage!,
-                      textAlign: TextAlign.center,
-                      style: const TextStyle(color: Colors.orangeAccent, fontSize: 12.5)),
-                ],
-                const SizedBox(height: 16),
-                ElevatedButton(
-                  onPressed: auth.isLoading ? null : _handleLogin,
-                  style: ElevatedButton.styleFrom(
-                    backgroundColor: AppColors.terracotta,
-                    foregroundColor: Colors.white,
-                    minimumSize: const Size.fromHeight(50),
-                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
-                    elevation: 4,
-                  ),
-                  child: auth.isLoading
-                      ? const SizedBox(
-                          width: 22,
-                          height: 22,
-                          child: CircularProgressIndicator(color: Colors.white, strokeWidth: 2),
-                        )
-                      : Text(
-                          lang.t('sign_in_btn'),
-                          style: const TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
-                        ),
-                ),
-                const SizedBox(height: 18),
-                Row(
-                  mainAxisAlignment: MainAxisAlignment.center,
-                  children: [
-                    TextButton(
-                      onPressed: () {
-                        Navigator.pushNamed(context, '/register', arguments: _selectedRole);
-                      },
-                      child: Text(
-                        lang.t('create_account_btn'),
-                        style: TextStyle(
+            padding: const EdgeInsets.symmetric(
+              horizontal: AppSpacing.xl,
+              vertical: AppSpacing.lg,
+            ),
+            child: ResponsiveContentFrame(
+              maxWidth: 480,
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    children: [
+                      const LanguageSwitchButton(isDark: true),
+                      IconButton(
+                        icon: Icon(
+                          Icons.settings_outlined,
                           color: Colors.white.withValues(alpha: 0.85),
-                          fontSize: 13,
-                          decoration: TextDecoration.underline,
+                          size: 22,
                         ),
+                        tooltip: lang.t('settings'),
+                        onPressed: () => Navigator.pushNamed(context, '/settings'),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: AppSpacing.lg),
+                  Center(
+                    child: Container(
+                      width: 68,
+                      height: 68,
+                      decoration: BoxDecoration(
+                        gradient: AppColors.brassGradient,
+                        borderRadius: BorderRadius.circular(AppRadius.lg + 2),
+                        boxShadow: AppTheme.liftShadow,
+                      ),
+                      alignment: Alignment.center,
+                      child: const Icon(
+                        Icons.handyman_rounded,
+                        size: 34,
+                        color: Colors.white,
                       ),
                     ),
-                    Text(' • ', style: TextStyle(color: Colors.white.withValues(alpha: 0.4))),
-                    TextButton(
-                      onPressed: () {
-                        Navigator.pushNamed(context, '/forgot-password');
-                      },
-                      child: Text(
-                        lang.t('forgot_password_btn'),
-                        style: TextStyle(
-                          color: Colors.white.withValues(alpha: 0.7),
-                          fontSize: 12.5,
-                        ),
-                      ),
+                  ),
+                  const SizedBox(height: AppSpacing.md),
+                  Text(
+                    lang.t('app_name'),
+                    textAlign: TextAlign.center,
+                    style: AppTextStyles.display.copyWith(
+                      fontSize: 28,
+                      color: Colors.white,
                     ),
-                  ],
-                ),
-                const SizedBox(height: 10),
-              ],
+                  ),
+                  const SizedBox(height: AppSpacing.xxs),
+                  Text(
+                    lang.t('tagline'),
+                    textAlign: TextAlign.center,
+                    style: TextStyle(
+                      fontSize: 13.5,
+                      color: Colors.white.withValues(alpha: 0.75),
+                    ),
+                  ),
+                  const SizedBox(height: AppSpacing.xxl),
+                  _buildRoleCard(
+                    roleKey: 'seeker',
+                    icon: Icons.person_search_rounded,
+                    iconGradient: AppColors.brassGradient,
+                    title: lang.t('seeker_card_title'),
+                    subtitle: lang.t('seeker_card_subtitle'),
+                    selectedColor: AppColors.brass,
+                    disableAnimations: disableAnimations,
+                  ),
+                  const SizedBox(height: AppSpacing.md),
+                  _buildRoleCard(
+                    roleKey: 'karigor',
+                    icon: Icons.engineering_rounded,
+                    iconGradient: AppColors.terracottaGradient,
+                    title: lang.t('karigor_card_title'),
+                    subtitle: lang.t('karigor_card_subtitle'),
+                    selectedColor: AppColors.terracotta,
+                    disableAnimations: disableAnimations,
+                  ),
+                  const SizedBox(height: AppSpacing.xxl),
+                  Container(
+                    padding: const EdgeInsets.all(AppSpacing.xl),
+                    decoration: BoxDecoration(
+                      color: AppColors.panel,
+                      borderRadius: BorderRadius.circular(AppRadius.xl),
+                      boxShadow: AppTheme.liftShadow,
+                    ),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        TextField(
+                          controller: _emailController,
+                          keyboardType: TextInputType.emailAddress,
+                          textInputAction: TextInputAction.next,
+                          decoration: InputDecoration(
+                            labelText: lang.t('email_label'),
+                            hintText: lang.t('email_hint'),
+                            prefixIcon: const Icon(Icons.mail_outline_rounded),
+                          ),
+                        ),
+                        const SizedBox(height: AppSpacing.md),
+                        TextField(
+                          controller: _passwordController,
+                          obscureText: _obscurePassword,
+                          textInputAction: TextInputAction.done,
+                          onSubmitted: (_) => _handleLogin(),
+                          decoration: InputDecoration(
+                            labelText: lang.t('password_label'),
+                            hintText: lang.t('password_hint'),
+                            prefixIcon: const Icon(Icons.lock_outline_rounded),
+                            suffixIcon: IconButton(
+                              icon: Icon(
+                                _obscurePassword
+                                    ? Icons.visibility_outlined
+                                    : Icons.visibility_off_outlined,
+                              ),
+                              onPressed: () =>
+                                  setState(() => _obscurePassword = !_obscurePassword),
+                            ),
+                          ),
+                        ),
+                        if (_errorMessage != null) ...[
+                          const SizedBox(height: AppSpacing.md),
+                          Container(
+                            padding: const EdgeInsets.all(AppSpacing.sm + 2),
+                            decoration: BoxDecoration(
+                              color: AppColors.dangerSoft,
+                              borderRadius: BorderRadius.circular(AppRadius.sm),
+                              border: Border.all(
+                                color: AppColors.danger.withValues(alpha: 0.35),
+                              ),
+                            ),
+                            child: Text(
+                              _errorMessage!,
+                              textAlign: TextAlign.center,
+                              style: const TextStyle(
+                                color: AppColors.danger,
+                                fontSize: 12.5,
+                                fontWeight: FontWeight.w500,
+                              ),
+                            ),
+                          ),
+                        ],
+                        const SizedBox(height: AppSpacing.lg),
+                        ElevatedButton(
+                          onPressed: auth.isLoading ? null : _handleLogin,
+                          style: ElevatedButton.styleFrom(
+                            backgroundColor: _selectedRole == 'karigor'
+                                ? AppColors.terracotta
+                                : AppColors.slate,
+                          ),
+                          child: auth.isLoading
+                              ? const SizedBox(
+                                  width: 22,
+                                  height: 22,
+                                  child: CircularProgressIndicator(
+                                    color: Colors.white,
+                                    strokeWidth: 2,
+                                  ),
+                                )
+                              : Text(lang.t('sign_in_btn')),
+                        ),
+                        const SizedBox(height: AppSpacing.sm),
+                        Wrap(
+                          alignment: WrapAlignment.center,
+                          crossAxisAlignment: WrapCrossAlignment.center,
+                          spacing: AppSpacing.xs,
+                          children: [
+                            TextButton(
+                              onPressed: () => Navigator.pushNamed(
+                                context,
+                                '/register',
+                                arguments: _selectedRole,
+                              ),
+                              child: Text(lang.t('create_account_btn')),
+                            ),
+                            TextButton(
+                              onPressed: () =>
+                                  Navigator.pushNamed(context, '/forgot-password'),
+                              child: Text(
+                                lang.t('forgot_password_btn'),
+                                style: const TextStyle(color: AppColors.inkSoft),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
             ),
           ),
         ),
@@ -273,72 +293,76 @@ class _RoleSelectScreenState extends State<RoleSelectScreen> {
 
   Widget _buildRoleCard({
     required String roleKey,
-    required String iconText,
+    required IconData icon,
     required LinearGradient iconGradient,
     required String title,
     required String subtitle,
     required Color selectedColor,
+    required bool disableAnimations,
   }) {
     final isSelected = _selectedRole == roleKey;
 
     return InkWell(
       onTap: () => setState(() => _selectedRole = roleKey),
-      borderRadius: BorderRadius.circular(20),
+      borderRadius: BorderRadius.circular(AppRadius.lg + 2),
       child: AnimatedContainer(
-        duration: const Duration(milliseconds: 200),
-        padding: const EdgeInsets.all(18),
+        duration: disableAnimations
+            ? Duration.zero
+            : const Duration(milliseconds: 180),
+        padding: const EdgeInsets.all(AppSpacing.lg),
         decoration: BoxDecoration(
           color: isSelected
-              ? selectedColor.withValues(alpha: 0.18)
-              : Colors.white.withValues(alpha: 0.06),
-          borderRadius: BorderRadius.circular(20),
+              ? selectedColor.withValues(alpha: 0.2)
+              : Colors.white.withValues(alpha: 0.07),
+          borderRadius: BorderRadius.circular(AppRadius.lg + 2),
           border: Border.all(
-            color: isSelected ? selectedColor : Colors.white.withValues(alpha: 0.14),
-            width: isSelected ? 1.5 : 1,
+            color: isSelected
+                ? selectedColor
+                : Colors.white.withValues(alpha: 0.16),
+            width: isSelected ? 1.6 : 1,
           ),
         ),
         child: Row(
           children: [
             Container(
-              width: 52,
-              height: 52,
+              width: 48,
+              height: 48,
               decoration: BoxDecoration(
                 gradient: iconGradient,
-                borderRadius: BorderRadius.circular(16),
+                borderRadius: BorderRadius.circular(AppRadius.md),
               ),
               alignment: Alignment.center,
-              child: Text(iconText, style: const TextStyle(fontSize: 24)),
+              child: Icon(icon, size: 24, color: Colors.white),
             ),
-            const SizedBox(width: 14),
+            const SizedBox(width: AppSpacing.md + 2),
             Expanded(
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Text(
                     title,
-                    style: const TextStyle(
-                      fontFamily: 'Baloo Da 2',
-                      fontSize: 16.5,
-                      fontWeight: FontWeight.bold,
-                      color: Colors.white,
-                    ),
+                    style: AppTextStyles.h3.copyWith(color: Colors.white),
                   ),
-                  const SizedBox(height: 3),
+                  const SizedBox(height: 2),
                   Text(
                     subtitle,
                     style: TextStyle(
                       fontSize: 12.5,
-                      color: Colors.white.withValues(alpha: 0.65),
-                      height: 1.3,
+                      color: Colors.white.withValues(alpha: 0.72),
+                      height: 1.35,
                     ),
                   ),
                 ],
               ),
             ),
             Icon(
-              Icons.arrow_forward_ios,
-              color: isSelected ? Colors.white : Colors.white.withValues(alpha: 0.4),
-              size: 16,
+              isSelected
+                  ? Icons.check_circle_rounded
+                  : Icons.radio_button_unchecked_rounded,
+              color: isSelected
+                  ? selectedColor
+                  : Colors.white.withValues(alpha: 0.45),
+              size: 22,
             ),
           ],
         ),

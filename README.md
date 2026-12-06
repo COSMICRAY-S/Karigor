@@ -226,3 +226,15 @@ flutter run
 - Separate translation resources (`lib/l10n/translations_en.dart`, `lib/l10n/translations_bn.dart`) paired with `flutter_localizations` + `intl` delegates (`en` and `bn`).
 - Instant UI language switching preserving user names, bios, service requests, chat logs, and AI conversation history.
 - Cross-device persistence via `User.preferred_language` (`PATCH /api/auth/me` & `LanguageProvider.onUserChanged`), restoring the user's saved language after logout/login or new-device login.
+
+---
+
+## Phase 7: Complete UI/UX Redesign & Responsive Visual System
+
+- **Design Tokens (`lib/theme/app_theme.dart`)**: Unified `AppColors`, `AppSpacing`, `AppRadius`, `AppTextStyles`, and `AppTheme.lightTheme` covering Material 3 buttons, inputs, cards, chips, dialogs, bottom sheets, and navigation bars.
+- **Reusable UI Components (`lib/widgets/app_components.dart`, `service_cards.dart`, `provider_card.dart`)**: `ResponsiveContentFrame`, `AppSectionHeader`, `AppSurfaceCard`, `AppStatusBadge`, `AppLoadingState`, `AppEmptyState`, `AppErrorState`, `showAppConfirmDialog`, `ServiceRequestSummaryCard`, and `BookingSummaryCard`.
+- **Responsive Role-Based Navigation Shells**:
+  - **Seeker**: `Home`, `Explore Karigors`, `Service Requests`, `Bookings`, `Messages`, `Profile`.
+  - **Karigor**: `Dashboard`, `Find Service Requests`, `My Services`, `Bookings`, `Messages`, `Profile`.
+  - Uses bottom `NavigationBar` + `NavigationDrawer` on phones (`< 720dp`) and 6-destination `NavigationRail` on tablets/desktop (`>= 720dp`).
+- **Consistency & Accessibility**: Clean vector Material icons across dashboards and AI chat, reduced-motion support (`MediaQuery.disableAnimationsOf`), non-overflowing flex/wrap layouts on `320dp+` phones and tablets, and complete EN/BN parity across all redesigned screens.

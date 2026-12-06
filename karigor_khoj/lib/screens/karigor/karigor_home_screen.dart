@@ -1,3 +1,4 @@
+import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import '../../models/booking_model.dart';
@@ -9,9 +10,12 @@ import '../../services/auth_provider.dart';
 import '../../services/language_provider.dart';
 import '../../services/location_helper.dart';
 import '../../theme/app_theme.dart';
+import '../../widgets/app_components.dart';
 import '../../widgets/bangladesh_location_selector.dart';
 import '../../widgets/language_switch_button.dart';
 import '../../widgets/profile_avatar.dart';
+import '../../widgets/service_cards.dart';
+import '../chat/conversations_list_screen.dart';
 
 class KarigorHomeScreen extends StatefulWidget {
   const KarigorHomeScreen({super.key});
@@ -21,6 +25,7 @@ class KarigorHomeScreen extends StatefulWidget {
 }
 
 class _KarigorHomeScreenState extends State<KarigorHomeScreen> {
+  // 0: Dashboard, 1: Find Service Requests, 2: My Services, 3: Bookings, 4: Messages, 5: Profile
   int _currentIndex = 0;
   bool _isOnline = true;
   bool _isLoading = true;
@@ -62,7 +67,10 @@ class _KarigorHomeScreenState extends State<KarigorHomeScreen> {
   Future<void> _loadAllData() async {
     final auth = context.read<AuthProvider>();
     final user = auth.currentUser;
-    if (user == null) return;
+    if (user == null) {
+      if (mounted) setState(() => _isLoading = false);
+      return;
+    }
 
     setState(() {
       _isLoading = true;
@@ -105,7 +113,8 @@ class _KarigorHomeScreenState extends State<KarigorHomeScreen> {
         _categories = cats;
         _myProfile = prof;
         _isOnline = prof?.isOnline ?? true;
-        _openRequests = srRes.results.where((r) => r.seekerId != user.id).toList();
+        _openRequests =
+            srRes.results.where((r) => r.seekerId != user.id).toList();
         _myApplications = apps.where((a) => a.karigorId == user.id).toList();
         _directRequests = brs.where((b) => b.karigorId == user.id).toList();
         _bookings = bks;
@@ -124,6 +133,7 @@ class _KarigorHomeScreenState extends State<KarigorHomeScreen> {
 
   Future<void> _toggleOnlineStatus(bool val) async {
     final user = context.read<AuthProvider>().currentUser;
+    final lang = context.read<LanguageProvider>();
     setState(() => _isOnline = val);
     if (user != null) {
       await ApiService.updateOnlineStatus(user.id, val);
@@ -131,9 +141,8 @@ class _KarigorHomeScreenState extends State<KarigorHomeScreen> {
     if (mounted) {
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
-          content: Text(val ? 'Online 🟢' : 'Offline ⚪'),
-          backgroundColor: val ? AppColors.success : AppColors.ink,
-          behavior: SnackBarBehavior.floating,
+          content: Text(val ? lang.t('online') : lang.t('offline')),
+          backgroundColor: val ? AppColors.success : AppColors.slateDark,
         ),
       );
     }
@@ -150,7 +159,8 @@ class _KarigorHomeScreenState extends State<KarigorHomeScreen> {
       if (!mounted) return;
       setState(() => _isUpdatingLocation = false);
 
-      final decision = await LocationHelper.showConfirmLocationDialog(context, lang, candidate);
+      final decision =
+          await LocationHelper.showConfirmLocationDialog(context, lang, candidate);
       if (!mounted) return;
 
       if (decision == DetectedLocationDecision.confirm) {
@@ -169,7 +179,10 @@ class _KarigorHomeScreenState extends State<KarigorHomeScreen> {
         await auth.refreshUser();
         if (!mounted) return;
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text(lang.t('location_saved_msg')), backgroundColor: AppColors.success),
+          SnackBar(
+            content: Text(lang.t('location_saved_msg')),
+            backgroundColor: AppColors.success,
+          ),
         );
         await _loadAllData();
       } else if (decision == DetectedLocationDecision.editManually) {
@@ -180,7 +193,10 @@ class _KarigorHomeScreenState extends State<KarigorHomeScreen> {
       if (mounted) {
         setState(() => _isUpdatingLocation = false);
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text(e.toString().replaceAll('Exception: ', '')), backgroundColor: AppColors.danger),
+          SnackBar(
+            content: Text(e.toString().replaceAll('Exception: ', '')),
+            backgroundColor: AppColors.danger,
+          ),
         );
       }
     }
@@ -189,7 +205,8 @@ class _KarigorHomeScreenState extends State<KarigorHomeScreen> {
   Future<void> _openLocationFilterSheet() async {
     final lang = context.read<LanguageProvider>();
     final userLocMap = context.read<AuthProvider>().currentUser?.currentLocation;
-    final savedLoc = userLocMap != null ? UserLocationModel.fromJson(userLocMap) : null;
+    final savedLoc =
+        userLocMap != null ? UserLocationModel.fromJson(userLocMap) : null;
 
     String? tempDiv = _filterDivision;
     String? tempDist = _filterDistrict;
@@ -201,98 +218,113 @@ class _KarigorHomeScreenState extends State<KarigorHomeScreen> {
       isScrollControlled: true,
       builder: (ctx) => StatefulBuilder(
         builder: (ctx, setModalState) => Padding(
-          padding: EdgeInsets.fromLTRB(20, 20, 20, MediaQuery.of(ctx).viewInsets.bottom + 24),
+          padding: EdgeInsets.fromLTRB(
+            AppSpacing.xl,
+            AppSpacing.xl,
+            AppSpacing.xl,
+            MediaQuery.of(ctx).viewInsets.bottom + AppSpacing.xxl,
+          ),
           child: SingleChildScrollView(
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                Text(
-                  lang.t('filter_by_location_title'),
-                  style: const TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
-                ),
-                const SizedBox(height: 12),
-                if (savedLoc != null && !savedLoc.isEmpty)
-                  OutlinedButton.icon(
-                    onPressed: () {
-                      setModalState(() {
-                        if (savedLoc.division.isNotEmpty) tempDiv = savedLoc.division;
-                        if (savedLoc.district.isNotEmpty) tempDist = savedLoc.district;
-                        if (savedLoc.upazila.isNotEmpty) tempUp = savedLoc.upazila;
-                        if (savedLoc.hasCoordinates) {
-                          _lat = savedLoc.latitude;
-                          _lng = savedLoc.longitude;
-                          tempNearby = true;
-                        }
-                      });
-                    },
-                    icon: const Icon(Icons.bookmark_added_outlined),
-                    label: Text(lang.t('use_my_location_btn')),
+            child: ResponsiveContentFrame(
+              maxWidth: 520,
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Text(
+                    lang.t('filter_by_location_title'),
+                    style: AppTextStyles.h2,
                   ),
-                const SizedBox(height: 12),
-                BangladeshLocationSelector(
-                  division: tempDiv,
-                  district: tempDist,
-                  upazila: tempUp,
-                  showAddressField: false,
-                  allowClearAll: true,
-                  onDivisionChanged: (v) => setModalState(() => tempDiv = v),
-                  onDistrictChanged: (v) => setModalState(() => tempDist = v),
-                  onUpazilaChanged: (v) => setModalState(() => tempUp = v),
-                ),
-                if (savedLoc?.hasCoordinates == true) ...[
-                  const SizedBox(height: 8),
-                  SwitchListTile(
-                    contentPadding: EdgeInsets.zero,
-                    title: Text(lang.t('nearby_gps_toggle')),
-                    value: tempNearby,
-                    onChanged: (v) {
-                      setModalState(() {
-                        tempNearby = v;
-                        _lat = savedLoc!.latitude;
-                        _lng = savedLoc.longitude;
-                      });
-                    },
-                  ),
-                ],
-                const SizedBox(height: 14),
-                Row(
-                  children: [
-                    Expanded(
-                      child: OutlinedButton(
-                        onPressed: () {
-                          Navigator.pop(ctx);
-                          setState(() {
-                            _filterDivision = null;
-                            _filterDistrict = null;
-                            _filterUpazila = null;
-                            _useNearbyGps = false;
-                          });
-                          _loadAllData();
-                        },
-                        child: Text(lang.t('clear_filters_btn')),
-                      ),
+                  const SizedBox(height: AppSpacing.md),
+                  if (savedLoc != null && !savedLoc.isEmpty)
+                    OutlinedButton.icon(
+                      onPressed: () {
+                        setModalState(() {
+                          if (savedLoc.division.isNotEmpty) {
+                            tempDiv = savedLoc.division;
+                          }
+                          if (savedLoc.district.isNotEmpty) {
+                            tempDist = savedLoc.district;
+                          }
+                          if (savedLoc.upazila.isNotEmpty) {
+                            tempUp = savedLoc.upazila;
+                          }
+                          if (savedLoc.hasCoordinates) {
+                            _lat = savedLoc.latitude;
+                            _lng = savedLoc.longitude;
+                            tempNearby = true;
+                          }
+                        });
+                      },
+                      icon: const Icon(Icons.bookmark_added_outlined),
+                      label: Text(lang.t('use_my_location_btn')),
                     ),
-                    const SizedBox(width: 12),
-                    Expanded(
-                      flex: 2,
-                      child: ElevatedButton(
-                        onPressed: () {
-                          Navigator.pop(ctx);
-                          setState(() {
-                            _filterDivision = tempDiv;
-                            _filterDistrict = tempDist;
-                            _filterUpazila = tempUp;
-                            _useNearbyGps = tempNearby && _lat != null && _lng != null;
-                          });
-                          _loadAllData();
-                        },
-                        child: Text(lang.t('apply_filter_btn')),
-                      ),
+                  const SizedBox(height: AppSpacing.md),
+                  BangladeshLocationSelector(
+                    division: tempDiv,
+                    district: tempDist,
+                    upazila: tempUp,
+                    showAddressField: false,
+                    allowClearAll: true,
+                    onDivisionChanged: (v) => setModalState(() => tempDiv = v),
+                    onDistrictChanged: (v) => setModalState(() => tempDist = v),
+                    onUpazilaChanged: (v) => setModalState(() => tempUp = v),
+                  ),
+                  if (savedLoc?.hasCoordinates == true) ...[
+                    const SizedBox(height: AppSpacing.sm),
+                    SwitchListTile(
+                      contentPadding: EdgeInsets.zero,
+                      title: Text(lang.t('nearby_gps_toggle')),
+                      value: tempNearby,
+                      onChanged: (v) {
+                        setModalState(() {
+                          tempNearby = v;
+                          _lat = savedLoc!.latitude;
+                          _lng = savedLoc.longitude;
+                        });
+                      },
                     ),
                   ],
-                ),
-              ],
+                  const SizedBox(height: AppSpacing.lg),
+                  Row(
+                    children: [
+                      Expanded(
+                        child: OutlinedButton(
+                          onPressed: () {
+                            Navigator.pop(ctx);
+                            setState(() {
+                              _filterDivision = null;
+                              _filterDistrict = null;
+                              _filterUpazila = null;
+                              _useNearbyGps = false;
+                            });
+                            _loadAllData();
+                          },
+                          child: Text(lang.t('clear_filters_btn')),
+                        ),
+                      ),
+                      const SizedBox(width: AppSpacing.md),
+                      Expanded(
+                        flex: 2,
+                        child: ElevatedButton(
+                          onPressed: () {
+                            Navigator.pop(ctx);
+                            setState(() {
+                              _filterDivision = tempDiv;
+                              _filterDistrict = tempDist;
+                              _filterUpazila = tempUp;
+                              _useNearbyGps =
+                                  tempNearby && _lat != null && _lng != null;
+                            });
+                            _loadAllData();
+                          },
+                          child: Text(lang.t('apply_filter_btn')),
+                        ),
+                      ),
+                    ],
+                  ),
+                ],
+              ),
             ),
           ),
         ),
@@ -300,344 +332,268 @@ class _KarigorHomeScreenState extends State<KarigorHomeScreen> {
     );
   }
 
-  Widget _buildHomeTab(AuthProvider auth) {
-    final lang = context.watch<LanguageProvider>();
+  /// Real profile completeness derived directly from loaded user/profile fields.
+  double _computeProfileCompletion(AuthProvider auth) {
     final user = auth.currentUser;
-    final name = user?.name.isNotEmpty == true ? user!.name : 'Karigor';
+    final checks = <bool>[
+      user?.name.trim().isNotEmpty == true,
+      _myProfile?.category.trim().isNotEmpty == true,
+      _myProfile?.professionalTitle.trim().isNotEmpty == true,
+      _myProfile?.skills.isNotEmpty == true,
+      (_myProfile?.hourlyRate ?? 0) > 0,
+      _myProfile?.bio.trim().isNotEmpty == true,
+      user?.currentLocation != null &&
+          !UserLocationModel.fromJson(user!.currentLocation!).isEmpty,
+    ];
+    final filled = checks.where((c) => c).length;
+    return filled / checks.length;
+  }
+
+  Future<void> _confirmLogout(AuthProvider auth, LanguageProvider lang) async {
+    final confirmed = await showAppConfirmDialog(
+      context,
+      title: lang.t('logout'),
+      message: lang.t('logout_confirm_msg'),
+      cancelLabel: lang.t('cancel'),
+      confirmLabel: lang.t('logout'),
+      isDestructive: true,
+    );
+    if (confirmed) {
+      await auth.logout();
+      if (mounted) {
+        Navigator.pushNamedAndRemoveUntil(context, '/role-select', (r) => false);
+      }
+    }
+  }
+
+  Widget _buildDashboardTab(AuthProvider auth) {
+    final lang = context.watch<LanguageProvider>();
+    final completion = _computeProfileCompletion(auth);
+    final completionPct = (completion * 100).round();
+    final activeBookings = _bookings
+        .where((b) =>
+            b.status == 'confirmed' ||
+            b.status == 'in_progress' ||
+            b.status == 'pending')
+        .length;
+    final completedBookings =
+        _bookings.where((b) => b.status == 'completed').length;
 
     return RefreshIndicator(
       color: AppColors.terracotta,
       onRefresh: _loadAllData,
       child: SingleChildScrollView(
         physics: const AlwaysScrollableScrollPhysics(),
-        padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 16),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Row(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-              children: [
-                Expanded(
-                  child: Text(
-                    '${lang.t('welcome_greeting')}, $name',
-                    overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(fontSize: 20, fontWeight: FontWeight.bold, color: AppColors.ink),
-                  ),
-                ),
-                Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    IconButton(
-                      icon: Badge(
-                        isLabelVisible: _unreadMessages > 0,
-                        label: Text('$_unreadMessages'),
-                        child: const Icon(Icons.chat_bubble_outline, color: AppColors.slate),
-                      ),
-                      onPressed: () async {
-                        await Navigator.pushNamed(context, '/conversations');
-                        _loadAllData();
-                      },
-                    ),
-                    IconButton(
-                      icon: const Icon(Icons.auto_awesome_outlined, color: AppColors.terracotta),
-                      onPressed: () => Navigator.pushNamed(context, '/ai-chat'),
-                    ),
-                    const LanguageSwitchButton(isDark: false),
-                    const SizedBox(width: 6),
-                    InkWell(
-                      onTap: () => Navigator.pushNamed(context, '/edit-profile').then((_) => _loadAllData()),
-                      child: ProfileAvatar(
-                        imageUrl: user?.primaryAvatarUrl,
-                        name: name,
-                        size: 38,
-                        borderRadius: 19,
-                        fallbackGradient: AppColors.terracottaGradient,
-                      ),
-                    ),
-                  ],
-                ),
-              ],
-            ),
-            const SizedBox(height: 14),
-
-            // Online / Offline Toggle
-            Container(
-              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-              decoration: BoxDecoration(
-                color: AppColors.panel,
-                borderRadius: BorderRadius.circular(18),
-                border: Border.all(color: AppColors.line),
-                boxShadow: AppTheme.softShadow,
-              ),
-              child: Row(
-                children: [
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          _isOnline ? '🟢 ${lang.t('online')}' : '⚪ ${lang.t('offline')}',
-                          style: const TextStyle(fontSize: 14.5, fontWeight: FontWeight.bold),
-                        ),
-                        Text(
-                          _isOnline ? lang.t('status_available') : lang.t('status_unavailable'),
-                          style: const TextStyle(fontSize: 11.5, color: AppColors.inkSoft),
-                        ),
-                      ],
-                    ),
-                  ),
-                  Switch(
-                    value: _isOnline,
-                    activeThumbColor: AppColors.success,
-                    onChanged: _toggleOnlineStatus,
-                  ),
-                ],
-              ),
-            ),
-            const SizedBox(height: 12),
-
-            // Marketplace Banner for Karigor
-            OutlinedButton.icon(
-              style: OutlinedButton.styleFrom(
-                minimumSize: const Size.fromHeight(44),
-                side: const BorderSide(color: AppColors.slate),
-                foregroundColor: AppColors.slate,
-              ),
-              icon: const Icon(Icons.storefront_outlined),
-              label: Text(lang.t('browse_marketplace')),
-              onPressed: () => Navigator.pushNamed(context, '/marketplace'),
-            ),
-            const SizedBox(height: 18),
-
-            // Open Feed Search, Location Filter & Category Filter
-            Row(
-              children: [
-                Expanded(
-                  child: TextField(
-                    controller: _searchCtrl,
-                    textInputAction: TextInputAction.search,
-                    decoration: InputDecoration(
-                      hintText: lang.t('search_requests_hint'),
-                      prefixIcon: const Icon(Icons.search, color: AppColors.terracotta),
-                      suffixIcon: _searchCtrl.text.isNotEmpty
-                          ? IconButton(
-                              icon: const Icon(Icons.clear),
-                              onPressed: () {
-                                _searchCtrl.clear();
-                                _loadAllData();
-                              },
-                            )
-                          : null,
-                      filled: true,
-                      fillColor: AppColors.panel,
-                    ),
-                    onSubmitted: (_) => _loadAllData(),
-                  ),
-                ),
-                const SizedBox(width: 8),
-                Material(
-                  color: AppColors.panel,
-                  borderRadius: BorderRadius.circular(14),
-                  child: IconButton(
-                    tooltip: lang.t('filter_by_location_title'),
-                    icon: Icon(
-                      Icons.location_on_outlined,
-                      color: (_filterDivision != null ||
-                              _filterDistrict != null ||
-                              _filterUpazila != null ||
-                              _useNearbyGps)
-                          ? AppColors.terracotta
-                          : AppColors.slate,
-                    ),
-                    onPressed: _openLocationFilterSheet,
-                  ),
-                ),
-              ],
-            ),
-            if (_filterDivision != null || _filterDistrict != null || _filterUpazila != null || _useNearbyGps)
-              Padding(
-                padding: const EdgeInsets.only(top: 6),
-                child: Wrap(
-                  spacing: 6,
-                  runSpacing: 4,
-                  children: [
-                    if (_filterDistrict != null || _filterUpazila != null || _filterDivision != null)
-                      Chip(
-                        label: Text(
-                          [_filterUpazila, _filterDistrict, _filterDivision]
-                              .where((e) => e != null && e.isNotEmpty)
-                              .join(', '),
-                          style: const TextStyle(fontSize: 11),
-                        ),
-                        onDeleted: () {
-                          setState(() {
-                            _filterDivision = null;
-                            _filterDistrict = null;
-                            _filterUpazila = null;
-                          });
-                          _loadAllData();
-                        },
-                      ),
-                    if (_useNearbyGps)
-                      Chip(
-                        label: Text(lang.t('nearby_gps_toggle'), style: const TextStyle(fontSize: 11)),
-                        onDeleted: () {
-                          setState(() => _useNearbyGps = false);
-                          _loadAllData();
-                        },
-                      ),
-                  ],
-                ),
-              ),
-            const SizedBox(height: 10),
-            if (_categories.isNotEmpty)
-              SizedBox(
-                height: 36,
-                child: ListView(
-                  scrollDirection: Axis.horizontal,
-                  children: [
-                    Padding(
-                      padding: const EdgeInsets.only(right: 6),
-                      child: FilterChip(
-                        label: Text(lang.t('cat_all')),
-                        selected: _selectedCategorySlug == null,
-                        onSelected: (_) {
-                          setState(() => _selectedCategorySlug = null);
-                          _loadAllData();
-                        },
-                      ),
-                    ),
-                    ..._categories.map((c) {
-                      final slug = '${c['slug']}';
-                      final active = _selectedCategorySlug == slug;
-                      return Padding(
-                        padding: const EdgeInsets.only(right: 6),
-                        child: FilterChip(
-                          label: Text(lang.isBengali ? '${c['name_bn']}' : '${c['name_en']}'),
-                          selected: active,
-                          onSelected: (_) {
-                            setState(() => _selectedCategorySlug = active ? null : slug);
-                            _loadAllData();
-                          },
-                        ),
-                      );
-                    }),
-                  ],
-                ),
-              ),
-            const SizedBox(height: 16),
-
-            Row(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-              children: [
-                Text(
-                  '${lang.t('open_feed_title')} (${_openRequests.length})',
-                  style: const TextStyle(fontSize: 15.5, fontWeight: FontWeight.bold, color: AppColors.ink),
-                ),
-              ],
-            ),
-            const SizedBox(height: 12),
-
-            if (_openRequests.isEmpty)
-              Container(
-                width: double.infinity,
-                padding: const EdgeInsets.all(20),
-                decoration: BoxDecoration(
-                  color: AppColors.panel,
-                  borderRadius: BorderRadius.circular(16),
-                  border: Border.all(color: AppColors.line),
-                ),
-                child: Text(
-                  lang.t('no_new_requests'),
-                  textAlign: TextAlign.center,
-                  style: const TextStyle(color: AppColors.inkSoft),
-                ),
-              )
-            else
-              ..._openRequests.map((sr) => _buildOpenServiceRequestCard(sr, lang)),
-          ],
-        ),
-      ),
-    );
-  }
-
-  Widget _buildOpenServiceRequestCard(ServiceRequestModel sr, LanguageProvider lang) {
-    final alreadyApplied = sr.myApplication != null && sr.myApplication!['status'] == 'pending';
-
-    return Card(
-      margin: const EdgeInsets.only(bottom: 12),
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
-      child: InkWell(
-        borderRadius: BorderRadius.circular(18),
-        onTap: () async {
-          await Navigator.pushNamed(context, '/service-request-detail', arguments: sr.id);
-          _loadAllData();
-        },
-        child: Padding(
-          padding: const EdgeInsets.all(16),
+        padding: const EdgeInsets.all(AppSpacing.lg),
+        child: ResponsiveContentFrame(
+          maxWidth: 920,
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Row(
-                children: [
-                  ProfileAvatar(imageUrl: sr.seekerAvatarUrl, name: sr.seekerName, size: 38, borderRadius: 10),
-                  const SizedBox(width: 10),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
+              // Online/Offline Status Switch Card
+              AppSurfaceCard(
+                child: Row(
+                  children: [
+                    Container(
+                      width: 44,
+                      height: 44,
+                      decoration: BoxDecoration(
+                        color: _isOnline
+                            ? AppColors.successSoft
+                            : AppColors.surfaceSubtle,
+                        borderRadius: BorderRadius.circular(AppRadius.md),
+                      ),
+                      child: Icon(
+                        _isOnline
+                            ? Icons.check_circle_outline_rounded
+                            : Icons.pause_circle_outline_rounded,
+                        color:
+                            _isOnline ? AppColors.success : AppColors.inkMuted,
+                      ),
+                    ),
+                    const SizedBox(width: AppSpacing.md),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            _isOnline ? lang.t('online') : lang.t('offline'),
+                            style: AppTextStyles.h3,
+                          ),
+                          const SizedBox(height: 2),
+                          Text(
+                            _isOnline
+                                ? lang.t('status_available')
+                                : lang.t('status_unavailable'),
+                            style: AppTextStyles.caption,
+                          ),
+                        ],
+                      ),
+                    ),
+                    Switch(
+                      value: _isOnline,
+                      activeThumbColor: AppColors.success,
+                      onChanged: _toggleOnlineStatus,
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(height: AppSpacing.md),
+
+              // Real Profile Completion Card
+              AppSurfaceCard(
+                backgroundColor: completionPct < 100
+                    ? AppColors.brassSoft
+                    : AppColors.sageBg,
+                borderColor: completionPct < 100
+                    ? AppColors.brass.withValues(alpha: 0.4)
+                    : AppColors.slateLight.withValues(alpha: 0.3),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
                       children: [
-                        Text(sr.title.isNotEmpty ? sr.title : sr.description,
-                            style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 15)),
-                        Text(
-                          '${sr.seekerName}${sr.displayLocation.isNotEmpty ? ' · ${sr.displayLocation}' : ''}',
-                          style: const TextStyle(fontSize: 11.5, color: AppColors.inkSoft),
+                        Expanded(
+                          child: Text(
+                            lang.t('profile_completion_label'),
+                            style: AppTextStyles.h3,
+                          ),
+                        ),
+                        AppStatusBadge(
+                          label: '$completionPct%',
+                          color: completionPct >= 80
+                              ? AppColors.success
+                              : AppColors.brassDark,
+                          backgroundColor: AppColors.panel,
                         ),
                       ],
                     ),
-                  ),
-                  if (sr.budgetAmount > 0)
-                    Text('৳ ${sr.budgetAmount.toInt()}',
-                        style: const TextStyle(fontSize: 15, fontWeight: FontWeight.bold, color: AppColors.success)),
-                ],
-              ),
-              const SizedBox(height: 8),
-              if (sr.displayCategory(lang.isBengali).isNotEmpty)
-                Text(
-                  '${sr.displayCategory(lang.isBengali)}'
-                  '${sr.displaySkill(lang.isBengali).isNotEmpty ? ' · ${sr.displaySkill(lang.isBengali)}' : ''}',
-                  style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: AppColors.terracotta),
-                ),
-              const SizedBox(height: 6),
-              Text(sr.description, maxLines: 2, overflow: TextOverflow.ellipsis, style: const TextStyle(color: AppColors.inkSoft)),
-              const SizedBox(height: 10),
-              Row(
-                children: [
-                  Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-                    decoration: BoxDecoration(
-                      color: (alreadyApplied ? Colors.blue : AppColors.success).withValues(alpha: 0.14),
-                      borderRadius: BorderRadius.circular(10),
-                    ),
-                    child: Text(
-                      alreadyApplied
-                          ? lang.t('applied_badge')
-                          : lang.trStatus(sr.status).toUpperCase(),
-                      style: TextStyle(
-                        fontSize: 10.5,
-                        fontWeight: FontWeight.bold,
-                        color: alreadyApplied ? Colors.blue : AppColors.success,
+                    const SizedBox(height: AppSpacing.sm),
+                    ClipRRect(
+                      borderRadius: BorderRadius.circular(AppRadius.pill),
+                      child: LinearProgressIndicator(
+                        value: completion,
+                        minHeight: 7,
+                        backgroundColor: AppColors.panel,
+                        color: completionPct >= 80
+                            ? AppColors.success
+                            : AppColors.terracotta,
                       ),
                     ),
+                    const SizedBox(height: AppSpacing.sm),
+                    Row(
+                      children: [
+                        Expanded(
+                          child: Text(
+                            completionPct < 100
+                                ? lang.t('complete_your_profile_hint')
+                                : lang.t('profile_ready_hint'),
+                            style: AppTextStyles.caption,
+                          ),
+                        ),
+                        if (completionPct < 100) ...[
+                          const SizedBox(width: AppSpacing.sm),
+                          TextButton(
+                            onPressed: () => Navigator.pushNamed(
+                              context,
+                              '/edit-profile',
+                            ).then((_) => _loadAllData()),
+                            child: Text(lang.t('complete_now_btn')),
+                          ),
+                        ],
+                      ],
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(height: AppSpacing.lg),
+
+              // Stats Overview (Real backend counts)
+              Row(
+                children: [
+                  Expanded(
+                    child: _buildDashMetric(
+                      icon: Icons.work_outline_rounded,
+                      value: '${_openRequests.length}',
+                      label: lang.t('pending_requests_count'),
+                      color: AppColors.terracotta,
+                      onTap: () => setState(() => _currentIndex = 1),
+                    ),
                   ),
-                  const Spacer(),
-                  Text(
-                    '${sr.applicationsCount} ${lang.t('applicants_section')}',
-                    style: const TextStyle(fontSize: 11.5, color: AppColors.inkSoft),
+                  const SizedBox(width: AppSpacing.sm),
+                  Expanded(
+                    child: _buildDashMetric(
+                      icon: Icons.event_available_rounded,
+                      value: '$activeBookings',
+                      label: lang.t('active_bookings_count'),
+                      color: AppColors.slate,
+                      onTap: () => setState(() => _currentIndex = 3),
+                    ),
                   ),
-                  const SizedBox(width: 4),
-                  const Icon(Icons.chevron_right, size: 18, color: AppColors.inkSoft),
+                  const SizedBox(width: AppSpacing.sm),
+                  Expanded(
+                    child: _buildDashMetric(
+                      icon: Icons.star_rounded,
+                      value: (_myProfile?.rating ?? 0).toStringAsFixed(1),
+                      label: '$completedBookings ${lang.t('status_completed')}',
+                      color: AppColors.brassDark,
+                      onTap: () => setState(() => _currentIndex = 2),
+                    ),
+                  ),
                 ],
               ),
+              const SizedBox(height: AppSpacing.xl),
+
+              // Incoming Requests Preview
+              AppSectionHeader(
+                title: '${lang.t('open_feed_title')} (${_openRequests.length})',
+                actionLabel: lang.t('view_all'),
+                onAction: () => setState(() => _currentIndex = 1),
+              ),
+              const SizedBox(height: AppSpacing.sm),
+              if (_openRequests.isEmpty)
+                AppEmptyState(
+                  icon: Icons.work_outline_rounded,
+                  title: lang.t('no_open_jobs_found'),
+                  subtitle: lang.t('no_open_jobs_sub'),
+                )
+              else
+                ..._openRequests
+                    .take(3)
+                    .map((sr) => _buildOpenServiceRequestCard(sr, lang)),
+
+              const SizedBox(height: AppSpacing.lg),
+              AppSectionHeader(
+                title: lang.t('recent_bookings_title'),
+                actionLabel: lang.t('view_all'),
+                onAction: () => setState(() => _currentIndex = 3),
+              ),
+              const SizedBox(height: AppSpacing.sm),
+              if (_bookings.isEmpty)
+                AppEmptyState(
+                  icon: Icons.event_available_outlined,
+                  title: lang.t('no_bookings_yet'),
+                  subtitle: lang.t('no_bookings_sub'),
+                )
+              else
+                ..._bookings.take(2).map(
+                      (bk) => Padding(
+                        padding: const EdgeInsets.only(bottom: AppSpacing.sm),
+                        child: BookingSummaryCard(
+                          booking: bk,
+                          isSeeker: false,
+                          lang: lang,
+                          onTap: () async {
+                            await Navigator.pushNamed(
+                              context,
+                              '/booking-detail',
+                              arguments: bk.id,
+                            );
+                            _loadAllData();
+                          },
+                        ),
+                      ),
+                    ),
             ],
           ),
         ),
@@ -645,96 +601,663 @@ class _KarigorHomeScreenState extends State<KarigorHomeScreen> {
     );
   }
 
-  Widget _buildJobsAndHistoryTab() {
+  Widget _buildDashMetric({
+    required IconData icon,
+    required String value,
+    required String label,
+    required Color color,
+    required VoidCallback onTap,
+  }) {
+    return AppSurfaceCard(
+      onTap: onTap,
+      padding: const EdgeInsets.all(AppSpacing.md),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Icon(icon, size: 18, color: color),
+          const SizedBox(height: AppSpacing.xs),
+          Text(value, style: AppTextStyles.h1.copyWith(color: color)),
+          const SizedBox(height: 2),
+          Text(
+            label,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: AppTextStyles.caption,
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildFindRequestsTab() {
     final lang = context.watch<LanguageProvider>();
 
     return RefreshIndicator(
+      color: AppColors.terracotta,
       onRefresh: _loadAllData,
       child: SingleChildScrollView(
         physics: const AlwaysScrollableScrollPhysics(),
-        padding: const EdgeInsets.all(20),
+        padding: const EdgeInsets.all(AppSpacing.lg),
+        child: ResponsiveContentFrame(
+          maxWidth: 900,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
+                children: [
+                  Expanded(
+                    child: TextField(
+                      controller: _searchCtrl,
+                      textInputAction: TextInputAction.search,
+                      decoration: InputDecoration(
+                        hintText: lang.t('search_requests_hint'),
+                        prefixIcon: const Icon(
+                          Icons.search_rounded,
+                          color: AppColors.terracotta,
+                        ),
+                        suffixIcon: _searchCtrl.text.isNotEmpty
+                            ? IconButton(
+                                icon: const Icon(Icons.clear_rounded),
+                                onPressed: () {
+                                  _searchCtrl.clear();
+                                  _loadAllData();
+                                },
+                              )
+                            : null,
+                        filled: true,
+                        fillColor: AppColors.panel,
+                      ),
+                      onSubmitted: (_) => _loadAllData(),
+                    ),
+                  ),
+                  const SizedBox(width: AppSpacing.sm),
+                  AppSurfaceCard(
+                    padding: EdgeInsets.zero,
+                    child: IconButton(
+                      tooltip: lang.t('filter_by_location_title'),
+                      icon: Icon(
+                        Icons.location_on_outlined,
+                        color: (_filterDivision != null ||
+                                _filterDistrict != null ||
+                                _filterUpazila != null ||
+                                _useNearbyGps)
+                            ? AppColors.terracotta
+                            : AppColors.slate,
+                      ),
+                      onPressed: _openLocationFilterSheet,
+                    ),
+                  ),
+                ],
+              ),
+              if (_filterDivision != null ||
+                  _filterDistrict != null ||
+                  _filterUpazila != null ||
+                  _useNearbyGps)
+                Padding(
+                  padding: const EdgeInsets.only(top: AppSpacing.sm),
+                  child: Wrap(
+                    spacing: AppSpacing.xs,
+                    runSpacing: AppSpacing.xxs,
+                    children: [
+                      if (_filterDistrict != null ||
+                          _filterUpazila != null ||
+                          _filterDivision != null)
+                        Chip(
+                          label: Text(
+                            [_filterUpazila, _filterDistrict, _filterDivision]
+                                .where((e) => e != null && e.isNotEmpty)
+                                .join(', '),
+                            style: const TextStyle(fontSize: 11.5),
+                          ),
+                          onDeleted: () {
+                            setState(() {
+                              _filterDivision = null;
+                              _filterDistrict = null;
+                              _filterUpazila = null;
+                            });
+                            _loadAllData();
+                          },
+                        ),
+                      if (_useNearbyGps)
+                        Chip(
+                          label: Text(
+                            lang.t('nearby_gps_toggle'),
+                            style: const TextStyle(fontSize: 11.5),
+                          ),
+                          onDeleted: () {
+                            setState(() => _useNearbyGps = false);
+                            _loadAllData();
+                          },
+                        ),
+                    ],
+                  ),
+                ),
+              const SizedBox(height: AppSpacing.md),
+              if (_categories.isNotEmpty)
+                SizedBox(
+                  height: 38,
+                  child: ListView(
+                    scrollDirection: Axis.horizontal,
+                    children: [
+                      Padding(
+                        padding: const EdgeInsets.only(right: AppSpacing.xs),
+                        child: FilterChip(
+                          label: Text(lang.t('cat_all')),
+                          selected: _selectedCategorySlug == null,
+                          onSelected: (_) {
+                            setState(() => _selectedCategorySlug = null);
+                            _loadAllData();
+                          },
+                        ),
+                      ),
+                      ..._categories.map((c) {
+                        final slug = '${c['slug']}';
+                        final active = _selectedCategorySlug == slug;
+                        return Padding(
+                          padding: const EdgeInsets.only(right: AppSpacing.xs),
+                          child: FilterChip(
+                            label: Text(
+                              lang.isBengali
+                                  ? '${c['name_bn']}'
+                                  : '${c['name_en']}',
+                            ),
+                            selected: active,
+                            onSelected: (_) {
+                              setState(
+                                () => _selectedCategorySlug = active ? null : slug,
+                              );
+                              _loadAllData();
+                            },
+                          ),
+                        );
+                      }),
+                    ],
+                  ),
+                ),
+              const SizedBox(height: AppSpacing.lg),
+              AppSectionHeader(
+                title: '${lang.t('open_feed_title')} (${_openRequests.length})',
+                icon: Icons.work_outline_rounded,
+              ),
+              const SizedBox(height: AppSpacing.sm),
+              if (_openRequests.isEmpty)
+                AppEmptyState(
+                  icon: Icons.work_off_outlined,
+                  title: lang.t('no_open_jobs_found'),
+                  subtitle: lang.t('no_open_jobs_sub'),
+                )
+              else
+                ..._openRequests
+                    .map((sr) => _buildOpenServiceRequestCard(sr, lang)),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildOpenServiceRequestCard(
+    ServiceRequestModel sr,
+    LanguageProvider lang,
+  ) {
+    final alreadyApplied =
+        sr.myApplication != null && sr.myApplication!['status'] == 'pending';
+
+    return Padding(
+      padding: const EdgeInsets.only(bottom: AppSpacing.md),
+      child: AppSurfaceCard(
+        onTap: () async {
+          await Navigator.pushNamed(
+            context,
+            '/service-request-detail',
+            arguments: sr.id,
+          );
+          _loadAllData();
+        },
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Text('${lang.t('my_applications_title')} (${_myApplications.length})',
-                style: const TextStyle(fontSize: 16, fontWeight: FontWeight.bold)),
-            const SizedBox(height: 10),
-            if (_myApplications.isEmpty)
-              Padding(
-                padding: const EdgeInsets.only(bottom: 16),
-                child: Text(lang.t('no_requests_found'), style: const TextStyle(color: AppColors.inkSoft)),
-              )
-            else
-              ..._myApplications.map((app) => Card(
-                    margin: const EdgeInsets.only(bottom: 10),
-                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
-                    child: ListTile(
-                      title: Text(app.serviceRequestTitle, style: const TextStyle(fontWeight: FontWeight.bold)),
-                      subtitle: Text(
-                        '${app.seekerName} · ${lang.trStatus(app.status).toUpperCase()} · ৳${app.proposedAmount.toInt()}',
+            Row(
+              children: [
+                ProfileAvatar(
+                  imageUrl: sr.seekerAvatarUrl,
+                  name: sr.seekerName,
+                  size: 40,
+                  borderRadius: AppRadius.sm + 2,
+                  fallbackGradient: AppColors.slateGradient,
+                ),
+                const SizedBox(width: AppSpacing.md),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        sr.title.isNotEmpty ? sr.title : sr.description,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: AppTextStyles.h3,
                       ),
-                      trailing: app.status == 'pending'
-                          ? TextButton(
-                              onPressed: () async {
-                                await ApiService.cancelServiceApplication(app.id);
-                                _loadAllData();
-                              },
-                              child: Text(lang.t('cancel'), style: const TextStyle(color: AppColors.danger)),
-                            )
-                          : const Icon(Icons.chevron_right),
+                      Text(
+                        '${sr.seekerName}${sr.displayLocation.isNotEmpty ? ' · ${sr.displayLocation}' : ''}',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: AppTextStyles.caption,
+                      ),
+                    ],
+                  ),
+                ),
+                if (sr.budgetAmount > 0) ...[
+                  const SizedBox(width: AppSpacing.sm),
+                  Text(
+                    '৳${sr.budgetAmount.toInt()}',
+                    style: const TextStyle(
+                      fontSize: 15,
+                      fontWeight: FontWeight.w700,
+                      color: AppColors.success,
+                    ),
+                  ),
+                ],
+              ],
+            ),
+            if (sr.displayCategory(lang.isBengali).isNotEmpty) ...[
+              const SizedBox(height: AppSpacing.sm),
+              Text(
+                '${sr.displayCategory(lang.isBengali)}'
+                '${sr.displaySkill(lang.isBengali).isNotEmpty ? ' · ${sr.displaySkill(lang.isBengali)}' : ''}',
+                style: const TextStyle(
+                  fontSize: 12,
+                  fontWeight: FontWeight.w600,
+                  color: AppColors.terracotta,
+                ),
+              ),
+            ],
+            const SizedBox(height: AppSpacing.xs),
+            Text(
+              sr.description,
+              maxLines: 2,
+              overflow: TextOverflow.ellipsis,
+              style: AppTextStyles.bodyMuted,
+            ),
+            const SizedBox(height: AppSpacing.md),
+            Row(
+              children: [
+                AppStatusBadge.fromStatus(
+                  alreadyApplied ? 'applied' : sr.status,
+                  lang,
+                  overrideLabel: alreadyApplied ? lang.t('applied_badge') : null,
+                ),
+                const Spacer(),
+                Text(
+                  '${sr.applicationsCount} ${lang.t('applicants_section')}',
+                  style: AppTextStyles.caption,
+                ),
+                const SizedBox(width: AppSpacing.xxs),
+                const Icon(
+                  Icons.chevron_right_rounded,
+                  size: 18,
+                  color: AppColors.inkMuted,
+                ),
+              ],
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildMyServicesTab() {
+    final lang = context.watch<LanguageProvider>();
+    final profile = _myProfile;
+    final rating = profile?.rating ?? 0.0;
+    final count = profile?.reviewCount ?? _reviews.length;
+
+    return RefreshIndicator(
+      color: AppColors.terracotta,
+      onRefresh: _loadAllData,
+      child: SingleChildScrollView(
+        physics: const AlwaysScrollableScrollPhysics(),
+        padding: const EdgeInsets.all(AppSpacing.lg),
+        child: ResponsiveContentFrame(
+          maxWidth: 820,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              AppSurfaceCard(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                      children: [
+                        Expanded(
+                          child: Text(
+                            lang.t('my_services_title'),
+                            style: AppTextStyles.h2,
+                          ),
+                        ),
+                        OutlinedButton.icon(
+                          icon: const Icon(Icons.edit_outlined, size: 16),
+                          label: Text(lang.t('edit_profile')),
+                          onPressed: () => Navigator.pushNamed(
+                            context,
+                            '/edit-profile',
+                          ).then((_) => _loadAllData()),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: AppSpacing.md),
+                    if (profile == null ||
+                        (profile.category.isEmpty &&
+                            profile.professionalTitle.isEmpty &&
+                            profile.skills.isEmpty))
+                      Text(
+                        lang.t('no_service_set_hint'),
+                        style: AppTextStyles.bodyMuted,
+                      )
+                    else ...[
+                      Wrap(
+                        spacing: AppSpacing.sm,
+                        runSpacing: AppSpacing.sm,
+                        children: [
+                          if (profile.category.isNotEmpty)
+                            AppStatusBadge(
+                              label: lang.trCategory(profile.category),
+                              color: AppColors.terracotta,
+                              backgroundColor: AppColors.terracottaSoft,
+                            ),
+                          if (profile.hourlyRate > 0)
+                            AppStatusBadge(
+                              label:
+                                  '৳${profile.hourlyRate.toInt()}/${lang.t('per_hour')}',
+                              color: AppColors.slate,
+                              backgroundColor: AppColors.sageBg,
+                            ),
+                          AppStatusBadge(
+                            label:
+                                '${profile.experienceYears} ${lang.t('years')}',
+                            color: AppColors.info,
+                            backgroundColor: AppColors.infoSoft,
+                          ),
+                        ],
+                      ),
+                      if (profile.professionalTitle.isNotEmpty) ...[
+                        const SizedBox(height: AppSpacing.md),
+                        Text(
+                          profile.professionalTitle,
+                          style: AppTextStyles.h3,
+                        ),
+                      ],
+                      if (profile.bio.isNotEmpty) ...[
+                        const SizedBox(height: AppSpacing.xs),
+                        Text(profile.bio, style: AppTextStyles.bodyMuted),
+                      ],
+                      if (profile.skills.isNotEmpty) ...[
+                        const SizedBox(height: AppSpacing.md),
+                        Wrap(
+                          spacing: AppSpacing.xs,
+                          runSpacing: AppSpacing.xs,
+                          children: profile.skills
+                              .map(
+                                (s) {
+                                  final label = lang.isBengali
+                                      ? (s['skill_name_bn'] ?? s['skill_name_en'] ?? '')
+                                      : (s['skill_name_en'] ?? s['skill_name_bn'] ?? '');
+                                  return Chip(
+                                    label: Text(
+                                      '$label',
+                                      style: const TextStyle(fontSize: 12),
+                                    ),
+                                  );
+                                },
+                              )
+                              .toList(),
+                        ),
+                      ],
+                    ],
+                  ],
+                ),
+              ),
+              if (profile != null && profile.portfolioImages.isNotEmpty) ...[
+                const SizedBox(height: AppSpacing.lg),
+                AppSectionHeader(
+                  title: lang.t('portfolio_images_label'),
+                  icon: Icons.collections_outlined,
+                ),
+                const SizedBox(height: AppSpacing.sm),
+                SizedBox(
+                  height: 112,
+                  child: ListView.separated(
+                    scrollDirection: Axis.horizontal,
+                    itemCount: profile.portfolioImages.length,
+                    separatorBuilder: (_, __) =>
+                        const SizedBox(width: AppSpacing.sm),
+                    itemBuilder: (_, idx) => ClipRRect(
+                      borderRadius: BorderRadius.circular(AppRadius.md),
+                      child: CachedNetworkImage(
+                        imageUrl: profile.portfolioImages[idx]['image_url']?.toString() ?? '',
+                        width: 140,
+                        height: 112,
+                        fit: BoxFit.cover,
+                      ),
+                    ),
+                  ),
+                ),
+              ],
+              const SizedBox(height: AppSpacing.xl),
+              AppSectionHeader(
+                title: lang.t('ratings_reviews_title'),
+                icon: Icons.star_outline_rounded,
+              ),
+              const SizedBox(height: AppSpacing.sm),
+              AppSurfaceCard(
+                child: Row(
+                  children: [
+                    Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: AppSpacing.lg,
+                        vertical: AppSpacing.md,
+                      ),
+                      decoration: BoxDecoration(
+                        color: AppColors.brassSoft,
+                        borderRadius: BorderRadius.circular(AppRadius.md),
+                      ),
+                      child: Row(
+                        children: [
+                          const Icon(
+                            Icons.star_rounded,
+                            color: AppColors.brassDark,
+                            size: 28,
+                          ),
+                          const SizedBox(width: AppSpacing.xs),
+                          Text(
+                            rating.toStringAsFixed(1),
+                            style: AppTextStyles.display.copyWith(
+                              color: AppColors.brassDark,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                    const SizedBox(width: AppSpacing.lg),
+                    Expanded(
+                      child: Text(
+                        '$count ${lang.t('reviews')}',
+                        style: AppTextStyles.h3,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(height: AppSpacing.md),
+              if (_reviews.isEmpty)
+                AppEmptyState(
+                  icon: Icons.rate_review_outlined,
+                  title: lang.t('no_reviews_yet'),
+                )
+              else
+                ..._reviews.map(
+                  (r) => Padding(
+                    padding: const EdgeInsets.only(bottom: AppSpacing.sm),
+                    child: AppSurfaceCard(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Row(
+                            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                            children: [
+                              Text(
+                                r['seeker_name']?.toString() ?? 'Customer',
+                                style: AppTextStyles.h3.copyWith(fontSize: 14),
+                              ),
+                              Row(
+                                children: [
+                                  const Icon(
+                                    Icons.star_rounded,
+                                    size: 16,
+                                    color: AppColors.brassDark,
+                                  ),
+                                  const SizedBox(width: 2),
+                                  Text(
+                                    '${r['rating']}',
+                                    style: const TextStyle(
+                                      fontWeight: FontWeight.w700,
+                                      color: AppColors.brassDark,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ],
+                          ),
+                          if ((r['comment']?.toString() ?? '').isNotEmpty) ...[
+                            const SizedBox(height: AppSpacing.xs),
+                            Text(
+                              r['comment'].toString(),
+                              style: AppTextStyles.bodyMuted,
+                            ),
+                          ],
+                        ],
+                      ),
+                    ),
+                  ),
+                ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildBookingsTab() {
+    final lang = context.watch<LanguageProvider>();
+
+    return RefreshIndicator(
+      color: AppColors.terracotta,
+      onRefresh: _loadAllData,
+      child: SingleChildScrollView(
+        physics: const AlwaysScrollableScrollPhysics(),
+        padding: const EdgeInsets.all(AppSpacing.lg),
+        child: ResponsiveContentFrame(
+          maxWidth: 820,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              AppSectionHeader(
+                title: '${lang.t('my_bookings_title')} (${_bookings.length})',
+                icon: Icons.event_available_rounded,
+              ),
+              const SizedBox(height: AppSpacing.sm),
+              if (_bookings.isEmpty)
+                AppEmptyState(
+                  icon: Icons.event_available_outlined,
+                  title: lang.t('no_bookings_yet'),
+                  subtitle: lang.t('no_bookings_sub'),
+                )
+              else
+                ..._bookings.map(
+                  (bk) => Padding(
+                    padding: const EdgeInsets.only(bottom: AppSpacing.md),
+                    child: BookingSummaryCard(
+                      booking: bk,
+                      isSeeker: false,
+                      lang: lang,
                       onTap: () async {
-                        await Navigator.pushNamed(context, '/service-request-detail', arguments: app.serviceRequestId);
+                        await Navigator.pushNamed(
+                          context,
+                          '/booking-detail',
+                          arguments: bk.id,
+                        );
                         _loadAllData();
                       },
                     ),
-                  )),
-
-            const SizedBox(height: 18),
-            Text('${lang.t('direct_requests_title')} (${_directRequests.length})',
-                style: const TextStyle(fontSize: 16, fontWeight: FontWeight.bold)),
-            const SizedBox(height: 10),
-            if (_directRequests.isEmpty)
-              Padding(
-                padding: const EdgeInsets.only(bottom: 16),
-                child: Text(lang.t('no_new_requests'), style: const TextStyle(color: AppColors.inkSoft)),
-              )
-            else
-              ..._directRequests.map((dr) => Card(
-                    margin: const EdgeInsets.only(bottom: 10),
-                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
-                    child: Padding(
-                      padding: const EdgeInsets.all(14),
+                  ),
+                ),
+              const SizedBox(height: AppSpacing.xl),
+              AppSectionHeader(
+                title:
+                    '${lang.t('direct_requests_title')} (${_directRequests.length})',
+                icon: Icons.inbox_outlined,
+              ),
+              const SizedBox(height: AppSpacing.sm),
+              if (_directRequests.isEmpty)
+                AppEmptyState(
+                  icon: Icons.inbox_outlined,
+                  title: lang.t('no_new_requests'),
+                )
+              else
+                ..._directRequests.map(
+                  (dr) => Padding(
+                    padding: const EdgeInsets.only(bottom: AppSpacing.md),
+                    child: AppSurfaceCard(
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
                           Row(
                             children: [
-                              Expanded(child: Text(dr.seekerName, style: const TextStyle(fontWeight: FontWeight.bold))),
-                              Text('৳ ${dr.amount.toInt()}',
-                                  style: const TextStyle(color: AppColors.success, fontWeight: FontWeight.bold)),
+                              Expanded(
+                                child: Text(
+                                  dr.seekerName,
+                                  style: AppTextStyles.h3,
+                                ),
+                              ),
+                              Text(
+                                '৳${dr.amount.toInt()}',
+                                style: const TextStyle(
+                                  color: AppColors.success,
+                                  fontWeight: FontWeight.w700,
+                                ),
+                              ),
                             ],
                           ),
-                          const SizedBox(height: 4),
-                          Text(dr.description, style: const TextStyle(fontSize: 12.5)),
-                          const SizedBox(height: 6),
+                          const SizedBox(height: AppSpacing.xs),
+                          Text(dr.description, style: AppTextStyles.bodyMuted),
+                          const SizedBox(height: AppSpacing.md),
                           if (dr.status == 'pending')
                             Row(
                               children: [
                                 Expanded(
                                   child: OutlinedButton(
                                     onPressed: () async {
-                                      await ApiService.transitionDirectBookingRequest(dr.id, 'reject');
+                                      await ApiService
+                                          .transitionDirectBookingRequest(
+                                        dr.id,
+                                        'reject',
+                                      );
                                       _loadAllData();
                                     },
                                     child: Text(lang.t('decline_btn')),
                                   ),
                                 ),
-                                const SizedBox(width: 8),
+                                const SizedBox(width: AppSpacing.sm),
                                 Expanded(
                                   child: ElevatedButton(
-                                    style: ElevatedButton.styleFrom(backgroundColor: AppColors.slate),
+                                    style: ElevatedButton.styleFrom(
+                                      backgroundColor: AppColors.slate,
+                                    ),
                                     onPressed: () async {
-                                      await ApiService.transitionDirectBookingRequest(dr.id, 'accept');
+                                      await ApiService
+                                          .transitionDirectBookingRequest(
+                                        dr.id,
+                                        'accept',
+                                      );
                                       _loadAllData();
                                     },
                                     child: Text(lang.t('accept_btn')),
@@ -743,108 +1266,76 @@ class _KarigorHomeScreenState extends State<KarigorHomeScreen> {
                               ],
                             )
                           else
-                            Text(lang.trStatus(dr.status).toUpperCase(),
-                                style: const TextStyle(fontSize: 11.5, color: AppColors.inkSoft)),
+                            AppStatusBadge.fromStatus(dr.status, lang),
                         ],
                       ),
                     ),
-                  )),
-
-            const SizedBox(height: 18),
-            Text('${lang.t('my_bookings_title')} (${_bookings.length})',
-                style: const TextStyle(fontSize: 16, fontWeight: FontWeight.bold)),
-            const SizedBox(height: 10),
-            if (_bookings.isEmpty)
-              Text(lang.t('no_requests_found'), style: const TextStyle(color: AppColors.inkSoft))
-            else
-              ..._bookings.map((bk) => Card(
-                    margin: const EdgeInsets.only(bottom: 10),
-                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
-                    child: ListTile(
-                      leading: ProfileAvatar(imageUrl: bk.seekerAvatarUrl, name: bk.seekerName, size: 42, borderRadius: 12),
-                      title: Text(
-                        bk.serviceRequestTitle.isNotEmpty ? bk.serviceRequestTitle : bk.seekerName,
-                        style: const TextStyle(fontWeight: FontWeight.bold),
-                      ),
-                      subtitle: Text('${bk.seekerName} · ${lang.trStatus(bk.status).toUpperCase()} · ৳${bk.agreedAmount.toInt()}'),
-                      trailing: const Icon(Icons.chevron_right),
+                  ),
+                ),
+              const SizedBox(height: AppSpacing.xl),
+              AppSectionHeader(
+                title:
+                    '${lang.t('my_applications_title')} (${_myApplications.length})',
+                icon: Icons.send_outlined,
+              ),
+              const SizedBox(height: AppSpacing.sm),
+              if (_myApplications.isEmpty)
+                AppEmptyState(
+                  icon: Icons.send_outlined,
+                  title: lang.t('no_requests_found'),
+                )
+              else
+                ..._myApplications.map(
+                  (app) => Padding(
+                    padding: const EdgeInsets.only(bottom: AppSpacing.md),
+                    child: AppSurfaceCard(
                       onTap: () async {
-                        await Navigator.pushNamed(context, '/booking-detail', arguments: bk.id);
+                        await Navigator.pushNamed(
+                          context,
+                          '/service-request-detail',
+                          arguments: app.serviceRequestId,
+                        );
                         _loadAllData();
                       },
-                    ),
-                  )),
-          ],
-        ),
-      ),
-    );
-  }
-
-  Widget _buildRatingTab() {
-    final lang = context.watch<LanguageProvider>();
-    final rating = _myProfile?.rating ?? 0.0;
-    final count = _myProfile?.reviewCount ?? _reviews.length;
-
-    return RefreshIndicator(
-      onRefresh: _loadAllData,
-      child: SingleChildScrollView(
-        physics: const AlwaysScrollableScrollPhysics(),
-        padding: const EdgeInsets.all(20),
-        child: Column(
-          children: [
-            Container(
-              width: double.infinity,
-              padding: const EdgeInsets.all(20),
-              decoration: BoxDecoration(
-                color: AppColors.panel,
-                borderRadius: BorderRadius.circular(18),
-                border: Border.all(color: AppColors.line),
-              ),
-              child: Column(
-                children: [
-                  Text(
-                    rating.toStringAsFixed(1),
-                    style: const TextStyle(fontSize: 38, fontWeight: FontWeight.bold, color: AppColors.brassDark),
-                  ),
-                  const SizedBox(height: 4),
-                  Text(
-                    '$count ${lang.t('reviews')}',
-                    style: const TextStyle(fontSize: 13, color: AppColors.inkSoft),
-                  ),
-                ],
-              ),
-            ),
-            const SizedBox(height: 18),
-            if (_reviews.isEmpty)
-              Text(lang.t('no_reviews_yet'),
-                  style: const TextStyle(color: AppColors.inkSoft))
-            else
-              ..._reviews.map((r) => Container(
-                    margin: const EdgeInsets.only(bottom: 12),
-                    padding: const EdgeInsets.all(14),
-                    decoration: BoxDecoration(
-                      color: AppColors.panel,
-                      borderRadius: BorderRadius.circular(16),
-                      border: Border.all(color: AppColors.line),
-                    ),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Row(
-                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                          children: [
-                            Text(r['seeker_name']?.toString() ?? 'Customer',
-                                style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 13.5)),
-                            Text('⭐ ${r['rating']}',
-                                style: const TextStyle(fontWeight: FontWeight.bold, color: AppColors.brassDark)),
+                      child: Row(
+                        children: [
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(
+                                  app.serviceRequestTitle,
+                                  style: AppTextStyles.h3,
+                                ),
+                                const SizedBox(height: 4),
+                                Text(
+                                  '${app.seekerName} · ৳${app.proposedAmount.toInt()}',
+                                  style: AppTextStyles.caption,
+                                ),
+                              ],
+                            ),
+                          ),
+                          AppStatusBadge.fromStatus(app.status, lang),
+                          if (app.status == 'pending') ...[
+                            const SizedBox(width: AppSpacing.xs),
+                            TextButton(
+                              onPressed: () async {
+                                await ApiService.cancelServiceApplication(app.id);
+                                _loadAllData();
+                              },
+                              child: Text(
+                                lang.t('cancel'),
+                                style: const TextStyle(color: AppColors.danger),
+                              ),
+                            ),
                           ],
-                        ),
-                        const SizedBox(height: 6),
-                        Text(r['comment']?.toString() ?? '', style: const TextStyle(fontSize: 12.5, color: AppColors.inkSoft)),
-                      ],
+                        ],
+                      ),
                     ),
-                  )),
-          ],
+                  ),
+                ),
+            ],
+          ),
         ),
       ),
     );
@@ -854,142 +1345,312 @@ class _KarigorHomeScreenState extends State<KarigorHomeScreen> {
     final lang = context.watch<LanguageProvider>();
     final user = auth.currentUser;
     final name = user?.name.isNotEmpty == true ? user!.name : 'Karigor';
+    final savedLoc = user?.currentLocation != null
+        ? UserLocationModel.fromJson(user!.currentLocation!)
+        : null;
 
     return SingleChildScrollView(
-      padding: const EdgeInsets.all(20),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Container(
-            padding: const EdgeInsets.all(16),
-            decoration: BoxDecoration(
-              color: AppColors.panel,
-              borderRadius: BorderRadius.circular(18),
-              border: Border.all(color: AppColors.line),
+      padding: const EdgeInsets.all(AppSpacing.lg),
+      child: ResponsiveContentFrame(
+        maxWidth: 720,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            AppSurfaceCard(
+              child: Row(
+                children: [
+                  ProfileAvatar(
+                    imageUrl: user?.primaryAvatarUrl,
+                    name: name,
+                    size: 60,
+                    borderRadius: 30,
+                    fallbackGradient: AppColors.terracottaGradient,
+                  ),
+                  const SizedBox(width: AppSpacing.md + 2),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(name, style: AppTextStyles.h2),
+                        Text(user?.email ?? '', style: AppTextStyles.bodyMuted),
+                        if (_myProfile?.professionalTitle.isNotEmpty == true) ...[
+                          const SizedBox(height: 2),
+                          Text(
+                            _myProfile!.professionalTitle,
+                            style: const TextStyle(
+                              fontSize: 12.5,
+                              color: AppColors.terracotta,
+                              fontWeight: FontWeight.w600,
+                            ),
+                          ),
+                        ],
+                      ],
+                    ),
+                  ),
+                  IconButton(
+                    icon: const Icon(
+                      Icons.edit_outlined,
+                      color: AppColors.terracotta,
+                    ),
+                    onPressed: () => Navigator.pushNamed(context, '/edit-profile')
+                        .then((_) => _loadAllData()),
+                  ),
+                ],
+              ),
             ),
-            child: Row(
-              children: [
-                ProfileAvatar(
-                  imageUrl: user?.primaryAvatarUrl,
-                  name: name,
-                  size: 56,
-                  borderRadius: 28,
-                  fallbackGradient: AppColors.terracottaGradient,
-                ),
-                const SizedBox(width: 14),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
+            const SizedBox(height: AppSpacing.md),
+            ElevatedButton.icon(
+              icon: const Icon(Icons.edit_outlined, size: 18),
+              label: Text(lang.t('edit_profile_title')),
+              onPressed: () => Navigator.pushNamed(context, '/edit-profile')
+                  .then((_) => _loadAllData()),
+            ),
+            const SizedBox(height: AppSpacing.lg),
+            AppSurfaceCard(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  AppSectionHeader(
+                    title: lang.t('your_location'),
+                    icon: Icons.location_on_outlined,
+                  ),
+                  const SizedBox(height: AppSpacing.sm),
+                  Text(
+                    savedLoc != null && !savedLoc.isEmpty
+                        ? savedLoc.fullDisplay
+                        : lang.t('no_saved_location'),
+                    style: AppTextStyles.body.copyWith(fontWeight: FontWeight.w600),
+                  ),
+                  const SizedBox(height: AppSpacing.md),
+                  Wrap(
+                    spacing: AppSpacing.sm,
+                    runSpacing: AppSpacing.sm,
                     children: [
-                      Text(name, style: const TextStyle(fontSize: 17, fontWeight: FontWeight.bold)),
-                      Text(user?.email ?? '', style: const TextStyle(fontSize: 12.5, color: AppColors.inkSoft)),
-                      if (_myProfile?.professionalTitle.isNotEmpty == true)
-                        Text(_myProfile!.professionalTitle, style: const TextStyle(fontSize: 12, color: AppColors.terracotta)),
+                      ElevatedButton.icon(
+                        style: ElevatedButton.styleFrom(
+                          backgroundColor: AppColors.slate,
+                        ),
+                        icon: _isUpdatingLocation
+                            ? const SizedBox(
+                                width: 16,
+                                height: 16,
+                                child: CircularProgressIndicator(
+                                  color: Colors.white,
+                                  strokeWidth: 2,
+                                ),
+                              )
+                            : const Icon(Icons.my_location_rounded, size: 18),
+                        label: Text(lang.t('auto_detect_btn')),
+                        onPressed:
+                            _isUpdatingLocation ? null : _updateGPSLocation,
+                      ),
+                      OutlinedButton.icon(
+                        onPressed: () => Navigator.pushNamed(
+                          context,
+                          '/location-settings',
+                        ).then((_) => _loadAllData()),
+                        icon: const Icon(Icons.edit_location_alt_outlined, size: 18),
+                        label: Text(lang.t('location_settings_title')),
+                      ),
                     ],
                   ),
-                ),
-                IconButton(
-                  icon: const Icon(Icons.edit_outlined, color: AppColors.terracotta),
-                  onPressed: () => Navigator.pushNamed(context, '/edit-profile').then((_) => _loadAllData()),
-                ),
-              ],
-            ),
-          ),
-          const SizedBox(height: 12),
-          ElevatedButton.icon(
-            style: ElevatedButton.styleFrom(backgroundColor: AppColors.terracotta, minimumSize: const Size.fromHeight(46)),
-            icon: const Icon(Icons.edit_outlined, size: 18),
-            label: Text(lang.t('edit_profile_title')),
-            onPressed: () => Navigator.pushNamed(context, '/edit-profile').then((_) => _loadAllData()),
-          ),
-          const SizedBox(height: 12),
-          Row(
-            children: [
-              Expanded(
-                child: ElevatedButton.icon(
-                  style: ElevatedButton.styleFrom(backgroundColor: AppColors.slate, minimumSize: const Size.fromHeight(46)),
-                  icon: _isUpdatingLocation
-                      ? const SizedBox(width: 16, height: 16, child: CircularProgressIndicator(color: Colors.white, strokeWidth: 2))
-                      : const Icon(Icons.my_location, size: 18),
-                  label: Text(lang.t('auto_detect_btn')),
-                  onPressed: _isUpdatingLocation ? null : _updateGPSLocation,
-                ),
+                ],
               ),
-              const SizedBox(width: 8),
-              OutlinedButton.icon(
-                style: OutlinedButton.styleFrom(minimumSize: const Size(0, 46)),
-                onPressed: () => Navigator.pushNamed(context, '/location-settings').then((_) => _loadAllData()),
-                icon: const Icon(Icons.edit_location_alt_outlined, size: 18),
-                label: Text(lang.t('location_settings_title')),
+            ),
+            const SizedBox(height: AppSpacing.lg),
+            AppSurfaceCard(
+              padding: EdgeInsets.zero,
+              child: Column(
+                children: [
+                  ListTile(
+                    leading: const Icon(
+                      Icons.home_repair_service_outlined,
+                      color: AppColors.terracotta,
+                    ),
+                    title: Text(lang.t('nav_my_services')),
+                    trailing: const Icon(Icons.chevron_right_rounded),
+                    onTap: () => setState(() => _currentIndex = 2),
+                  ),
+                  const Divider(height: 1),
+                  ListTile(
+                    leading: const Icon(
+                      Icons.auto_awesome_outlined,
+                      color: AppColors.terracotta,
+                    ),
+                    title: Text(lang.t('nav_ai_chat')),
+                    trailing: const Icon(Icons.chevron_right_rounded),
+                    onTap: () => Navigator.pushNamed(context, '/ai-chat'),
+                  ),
+                  const Divider(height: 1),
+                  ListTile(
+                    leading: const Icon(
+                      Icons.storefront_outlined,
+                      color: AppColors.slate,
+                    ),
+                    title: Text(lang.t('browse_marketplace')),
+                    trailing: const Icon(Icons.chevron_right_rounded),
+                    onTap: () => Navigator.pushNamed(context, '/marketplace'),
+                  ),
+                  const Divider(height: 1),
+                  ListTile(
+                    leading: const Icon(Icons.language_rounded),
+                    title: Text(lang.t('language')),
+                    trailing: const LanguageSwitchButton(isDark: false),
+                  ),
+                  const Divider(height: 1),
+                  ListTile(
+                    leading: const Icon(Icons.settings_outlined),
+                    title: Text(lang.t('settings')),
+                    trailing: const Icon(Icons.chevron_right_rounded),
+                    onTap: () => Navigator.pushNamed(context, '/settings'),
+                  ),
+                  const Divider(height: 1),
+                  ListTile(
+                    leading: const Icon(Icons.logout_rounded, color: AppColors.danger),
+                    title: Text(
+                      lang.t('logout'),
+                      style: const TextStyle(
+                        color: AppColors.danger,
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                    onTap: () => _confirmLogout(auth, lang),
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  String _titleForIndex(LanguageProvider lang, String name) {
+    switch (_currentIndex) {
+      case 0:
+        return '${lang.t('welcome_greeting')}, $name';
+      case 1:
+        return lang.t('nav_find_requests');
+      case 2:
+        return lang.t('nav_my_services');
+      case 3:
+        return lang.t('nav_bookings');
+      case 4:
+        return lang.t('conversations_title');
+      default:
+        return lang.t('profile_title');
+    }
+  }
+
+  int _phoneNavIndex() {
+    switch (_currentIndex) {
+      case 0:
+        return 0;
+      case 1:
+        return 1;
+      case 2:
+      case 3:
+        return 2;
+      case 4:
+        return 3;
+      default:
+        return 4;
+    }
+  }
+
+  void _onPhoneNavSelect(int idx) {
+    const map = [0, 1, 3, 4, 5];
+    setState(() => _currentIndex = map[idx]);
+  }
+
+  Widget _buildDrawer(LanguageProvider lang, AuthProvider auth) {
+    final user = auth.currentUser;
+    final name = user?.name.isNotEmpty == true ? user!.name : 'Karigor';
+
+    return NavigationDrawer(
+      selectedIndex: _currentIndex,
+      onDestinationSelected: (idx) {
+        Navigator.pop(context);
+        setState(() => _currentIndex = idx);
+      },
+      children: [
+        Padding(
+          padding: const EdgeInsets.fromLTRB(
+            AppSpacing.xl,
+            AppSpacing.xl,
+            AppSpacing.lg,
+            AppSpacing.md,
+          ),
+          child: Row(
+            children: [
+              ProfileAvatar(
+                imageUrl: user?.primaryAvatarUrl,
+                name: name,
+                size: 44,
+                borderRadius: 22,
+                fallbackGradient: AppColors.terracottaGradient,
+              ),
+              const SizedBox(width: AppSpacing.md),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      name,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: AppTextStyles.h3,
+                    ),
+                    Text(
+                      lang.t('karigor_dashboard'),
+                      style: AppTextStyles.caption,
+                    ),
+                  ],
+                ),
               ),
             ],
           ),
-          const SizedBox(height: 20),
-          Container(
-            decoration: BoxDecoration(
-              color: AppColors.panel,
-              borderRadius: BorderRadius.circular(18),
-              border: Border.all(color: AppColors.line),
-            ),
-            child: Column(
-              children: [
-                ListTile(
-                  leading: const Icon(Icons.chat_bubble_outline, color: AppColors.slate),
-                  title: Text(lang.t('conversations_title')),
-                  trailing: _unreadMessages > 0
-                      ? CircleAvatar(
-                          radius: 11,
-                          backgroundColor: AppColors.terracotta,
-                          child: Text('$_unreadMessages',
-                              style: const TextStyle(color: Colors.white, fontSize: 11)),
-                        )
-                      : const Icon(Icons.arrow_forward_ios, size: 14),
-                  onTap: () async {
-                    await Navigator.pushNamed(context, '/conversations');
-                    _loadAllData();
-                  },
-                ),
-                const Divider(height: 1),
-                ListTile(
-                  leading: const Icon(Icons.auto_awesome_outlined, color: AppColors.terracotta),
-                  title: Text(lang.t('ai_banner_title')),
-                  trailing: const Icon(Icons.arrow_forward_ios, size: 14),
-                  onTap: () => Navigator.pushNamed(context, '/ai-chat'),
-                ),
-                const Divider(height: 1),
-                ListTile(
-                  leading: const Icon(Icons.storefront_outlined, color: AppColors.terracotta),
-                  title: Text(lang.t('browse_marketplace')),
-                  trailing: const Icon(Icons.arrow_forward_ios, size: 14),
-                  onTap: () => Navigator.pushNamed(context, '/marketplace'),
-                ),
-                const Divider(height: 1),
-                ListTile(
-                  leading: const Icon(Icons.language),
-                  title: Text(lang.t('language')),
-                  trailing: const LanguageSwitchButton(isDark: false),
-                ),
-                const Divider(height: 1),
-                ListTile(
-                  leading: const Icon(Icons.settings_outlined),
-                  title: Text(lang.t('settings')),
-                  trailing: const Icon(Icons.arrow_forward_ios, size: 14),
-                  onTap: () => Navigator.pushNamed(context, '/settings'),
-                ),
-                const Divider(height: 1),
-                ListTile(
-                  leading: const Icon(Icons.logout, color: AppColors.danger),
-                  title: Text(lang.t('logout'), style: const TextStyle(color: AppColors.danger, fontWeight: FontWeight.bold)),
-                  onTap: () async {
-                    await auth.logout();
-                    if (mounted) Navigator.pushNamedAndRemoveUntil(context, '/role-select', (r) => false);
-                  },
-                ),
-              ],
-            ),
+        ),
+        const Divider(),
+        NavigationDrawerDestination(
+          icon: const Icon(Icons.dashboard_outlined),
+          selectedIcon: const Icon(Icons.dashboard_rounded),
+          label: Text(lang.t('nav_dashboard')),
+        ),
+        NavigationDrawerDestination(
+          icon: const Icon(Icons.search_rounded),
+          selectedIcon: const Icon(Icons.manage_search_rounded),
+          label: Text(lang.t('nav_find_requests')),
+        ),
+        NavigationDrawerDestination(
+          icon: const Icon(Icons.home_repair_service_outlined),
+          selectedIcon: const Icon(Icons.home_repair_service_rounded),
+          label: Text(lang.t('nav_my_services')),
+        ),
+        NavigationDrawerDestination(
+          icon: const Icon(Icons.event_available_outlined),
+          selectedIcon: const Icon(Icons.event_available_rounded),
+          label: Text(lang.t('nav_bookings')),
+        ),
+        NavigationDrawerDestination(
+          icon: Badge(
+            isLabelVisible: _unreadMessages > 0,
+            label: Text('$_unreadMessages'),
+            child: const Icon(Icons.chat_bubble_outline_rounded),
           ),
-        ],
-      ),
+          selectedIcon: Badge(
+            isLabelVisible: _unreadMessages > 0,
+            label: Text('$_unreadMessages'),
+            child: const Icon(Icons.chat_bubble_rounded),
+          ),
+          label: Text(lang.t('nav_chat')),
+        ),
+        NavigationDrawerDestination(
+          icon: const Icon(Icons.person_outline_rounded),
+          selectedIcon: const Icon(Icons.person_rounded),
+          label: Text(lang.t('nav_profile')),
+        ),
+      ],
     );
   }
 
@@ -997,78 +1658,181 @@ class _KarigorHomeScreenState extends State<KarigorHomeScreen> {
   Widget build(BuildContext context) {
     final auth = context.watch<AuthProvider>();
     final lang = context.watch<LanguageProvider>();
+    final user = auth.currentUser;
+    final name = user?.name.isNotEmpty == true ? user!.name : 'Karigor';
+    final isWide = MediaQuery.sizeOf(context).width >= 720;
+
+    final body = _isLoading
+        ? const AppLoadingState()
+        : _error != null
+            ? AppErrorState(
+                message: _error!,
+                retryLabel: lang.t('retry'),
+                onRetry: _loadAllData,
+              )
+            : IndexedStack(
+                index: _currentIndex,
+                children: [
+                  _buildDashboardTab(auth),
+                  _buildFindRequestsTab(),
+                  _buildMyServicesTab(),
+                  _buildBookingsTab(),
+                  const ConversationsListScreen(embedded: true),
+                  _buildProfileTab(auth),
+                ],
+              );
 
     return Scaffold(
       backgroundColor: AppColors.clayBg,
-      appBar: _currentIndex == 0
-          ? null
-          : AppBar(
-              backgroundColor: AppColors.panel,
-              automaticallyImplyLeading: false,
-              title: Text(
-                _currentIndex == 1
-                    ? lang.t('nav_jobs')
-                    : _currentIndex == 2
-                        ? lang.t('nav_rating')
-                        : lang.t('profile_title'),
-                style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 18),
-              ),
-              actions: [
-                IconButton(
-                  icon: const Icon(Icons.settings_outlined),
-                  onPressed: () => Navigator.pushNamed(context, '/settings'),
+      drawer: isWide ? null : _buildDrawer(lang, auth),
+      appBar: AppBar(
+        backgroundColor: AppColors.panel,
+        foregroundColor: AppColors.ink,
+        elevation: 0,
+        leading: isWide
+            ? null
+            : Builder(
+                builder: (ctx) => IconButton(
+                  icon: const Icon(Icons.menu_rounded),
+                  tooltip: lang.t('menu_tooltip'),
+                  onPressed: () => Scaffold.of(ctx).openDrawer(),
                 ),
-              ],
-              elevation: 0,
+              ),
+        title: Text(
+          _titleForIndex(lang, name),
+          overflow: TextOverflow.ellipsis,
+        ),
+        actions: [
+          IconButton(
+            icon: const Icon(
+              Icons.auto_awesome_outlined,
+              color: AppColors.terracotta,
             ),
-      body: _isLoading
-          ? const Center(child: CircularProgressIndicator(color: AppColors.terracotta))
-          : _error != null
-              ? Center(
-                  child: Padding(
-                    padding: const EdgeInsets.all(24),
-                    child: Column(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        Text(_error!, textAlign: TextAlign.center),
-                        const SizedBox(height: 12),
-                        ElevatedButton(onPressed: _loadAllData, child: Text(lang.t('retry'))),
-                      ],
+            tooltip: lang.t('nav_ai_chat'),
+            onPressed: () => Navigator.pushNamed(context, '/ai-chat'),
+          ),
+          const Center(child: LanguageSwitchButton(isDark: false)),
+          const SizedBox(width: AppSpacing.xs),
+          Padding(
+            padding: const EdgeInsets.only(right: AppSpacing.md),
+            child: InkWell(
+              borderRadius: BorderRadius.circular(18),
+              onTap: () => setState(() => _currentIndex = 5),
+              child: ProfileAvatar(
+                imageUrl: user?.primaryAvatarUrl,
+                name: name,
+                size: 34,
+                borderRadius: 17,
+                fallbackGradient: AppColors.terracottaGradient,
+              ),
+            ),
+          ),
+        ],
+      ),
+      body: SafeArea(
+        child: isWide
+            ? Row(
+                children: [
+                  NavigationRail(
+                    selectedIndex: _currentIndex,
+                    backgroundColor: AppColors.panel,
+                    labelType: NavigationRailLabelType.all,
+                    selectedIconTheme: const IconThemeData(
+                      color: AppColors.terracotta,
                     ),
-                  ),
-                )
-              : SafeArea(
-                  child: IndexedStack(
-                    index: _currentIndex,
-                    children: [
-                      _buildHomeTab(auth),
-                      _buildJobsAndHistoryTab(),
-                      _buildRatingTab(),
-                      _buildProfileTab(auth),
+                    indicatorColor: AppColors.terracottaSoft,
+                    onDestinationSelected: (i) =>
+                        setState(() => _currentIndex = i),
+                    destinations: [
+                      NavigationRailDestination(
+                        icon: const Icon(Icons.dashboard_outlined),
+                        selectedIcon: const Icon(Icons.dashboard_rounded),
+                        label: Text(lang.t('nav_dashboard')),
+                      ),
+                      NavigationRailDestination(
+                        icon: const Icon(Icons.search_rounded),
+                        selectedIcon: const Icon(Icons.manage_search_rounded),
+                        label: Text(lang.t('nav_find_requests')),
+                      ),
+                      NavigationRailDestination(
+                        icon: const Icon(Icons.home_repair_service_outlined),
+                        selectedIcon:
+                            const Icon(Icons.home_repair_service_rounded),
+                        label: Text(lang.t('nav_my_services')),
+                      ),
+                      NavigationRailDestination(
+                        icon: const Icon(Icons.event_available_outlined),
+                        selectedIcon:
+                            const Icon(Icons.event_available_rounded),
+                        label: Text(lang.t('nav_bookings')),
+                      ),
+                      NavigationRailDestination(
+                        icon: Badge(
+                          isLabelVisible: _unreadMessages > 0,
+                          label: Text('$_unreadMessages'),
+                          child: const Icon(Icons.chat_bubble_outline_rounded),
+                        ),
+                        selectedIcon: Badge(
+                          isLabelVisible: _unreadMessages > 0,
+                          label: Text('$_unreadMessages'),
+                          child: const Icon(Icons.chat_bubble_rounded),
+                        ),
+                        label: Text(lang.t('nav_chat')),
+                      ),
+                      NavigationRailDestination(
+                        icon: const Icon(Icons.person_outline_rounded),
+                        selectedIcon: const Icon(Icons.person_rounded),
+                        label: Text(lang.t('nav_profile')),
+                      ),
                     ],
                   ),
-                ),
-      bottomNavigationBar: Container(
-        decoration: const BoxDecoration(
-          color: AppColors.panel,
-          border: Border(top: BorderSide(color: AppColors.line)),
-        ),
-        child: BottomNavigationBar(
-          currentIndex: _currentIndex,
-          backgroundColor: AppColors.panel,
-          elevation: 0,
-          type: BottomNavigationBarType.fixed,
-          selectedItemColor: AppColors.terracotta,
-          unselectedItemColor: AppColors.inkSoft,
-          onTap: (i) => setState(() => _currentIndex = i),
-          items: [
-            BottomNavigationBarItem(icon: const Icon(Icons.home_outlined), activeIcon: const Icon(Icons.home), label: lang.t('nav_dashboard')),
-            BottomNavigationBarItem(icon: const Icon(Icons.work_outline), activeIcon: const Icon(Icons.work), label: lang.t('nav_jobs')),
-            BottomNavigationBarItem(icon: const Icon(Icons.star_outline), activeIcon: const Icon(Icons.star), label: lang.t('nav_rating')),
-            BottomNavigationBarItem(icon: const Icon(Icons.person_outline), activeIcon: const Icon(Icons.person), label: lang.t('nav_profile')),
-          ],
-        ),
+                  const VerticalDivider(width: 1),
+                  Expanded(child: body),
+                ],
+              )
+            : body,
       ),
+      bottomNavigationBar: isWide
+          ? null
+          : NavigationBar(
+              selectedIndex: _phoneNavIndex(),
+              onDestinationSelected: _onPhoneNavSelect,
+              destinations: [
+                NavigationDestination(
+                  icon: const Icon(Icons.dashboard_outlined),
+                  selectedIcon: const Icon(Icons.dashboard_rounded),
+                  label: lang.t('nav_dashboard'),
+                ),
+                NavigationDestination(
+                  icon: const Icon(Icons.search_rounded),
+                  selectedIcon: const Icon(Icons.manage_search_rounded),
+                  label: lang.t('nav_find_requests'),
+                ),
+                NavigationDestination(
+                  icon: const Icon(Icons.event_available_outlined),
+                  selectedIcon: const Icon(Icons.event_available_rounded),
+                  label: lang.t('nav_bookings'),
+                ),
+                NavigationDestination(
+                  icon: Badge(
+                    isLabelVisible: _unreadMessages > 0,
+                    label: Text('$_unreadMessages'),
+                    child: const Icon(Icons.chat_bubble_outline_rounded),
+                  ),
+                  selectedIcon: Badge(
+                    isLabelVisible: _unreadMessages > 0,
+                    label: Text('$_unreadMessages'),
+                    child: const Icon(Icons.chat_bubble_rounded),
+                  ),
+                  label: lang.t('nav_chat'),
+                ),
+                NavigationDestination(
+                  icon: const Icon(Icons.person_outline_rounded),
+                  selectedIcon: const Icon(Icons.person_rounded),
+                  label: lang.t('nav_profile'),
+                ),
+              ],
+            ),
     );
   }
 }

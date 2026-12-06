@@ -10,6 +10,7 @@ import '../../services/auth_provider.dart';
 import '../../services/language_provider.dart';
 import '../../services/location_helper.dart';
 import '../../theme/app_theme.dart';
+import '../../widgets/app_components.dart';
 import '../../widgets/bangladesh_location_selector.dart';
 
 class ServiceRequestFormScreen extends StatefulWidget {
@@ -18,7 +19,8 @@ class ServiceRequestFormScreen extends StatefulWidget {
   const ServiceRequestFormScreen({super.key, this.existing});
 
   @override
-  State<ServiceRequestFormScreen> createState() => _ServiceRequestFormScreenState();
+  State<ServiceRequestFormScreen> createState() =>
+      _ServiceRequestFormScreenState();
 }
 
 class _ServiceRequestFormScreenState extends State<ServiceRequestFormScreen> {
@@ -60,7 +62,10 @@ class _ServiceRequestFormScreenState extends State<ServiceRequestFormScreen> {
       _addressCtrl.text = ex.address;
       _division = BangladeshLocations.findDivision(ex.division)?.nameEn ??
           BangladeshLocations.divisionForDistrict(ex.district);
-      _district = BangladeshLocations.findDistrict(ex.district, divisionName: _division)?.nameEn ??
+      _district = BangladeshLocations.findDistrict(
+            ex.district,
+            divisionName: _division,
+          )?.nameEn ??
           BangladeshLocations.findDistrict(ex.city)?.nameEn;
       _upazila = ex.upazila.isNotEmpty ? ex.upazila : null;
       _cityCtrl.text = ex.city;
@@ -77,14 +82,20 @@ class _ServiceRequestFormScreenState extends State<ServiceRequestFormScreen> {
       final loc = context.read<AuthProvider>().currentUser?.currentLocation;
       if (loc != null) {
         _addressCtrl.text = loc['address']?.toString() ?? '';
-        _division = BangladeshLocations.findDivision(loc['division']?.toString())?.nameEn ??
-            BangladeshLocations.divisionForDistrict(loc['district']?.toString());
+        _division =
+            BangladeshLocations.findDivision(loc['division']?.toString())
+                    ?.nameEn ??
+                BangladeshLocations.divisionForDistrict(
+                  loc['district']?.toString(),
+                );
         _district = BangladeshLocations.findDistrict(
               loc['district']?.toString(),
               divisionName: _division,
             )?.nameEn ??
             BangladeshLocations.findDistrict(loc['city']?.toString())?.nameEn;
-        _upazila = loc['upazila']?.toString().isNotEmpty == true ? loc['upazila']?.toString() : null;
+        _upazila = loc['upazila']?.toString().isNotEmpty == true
+            ? loc['upazila']?.toString()
+            : null;
         _cityCtrl.text = loc['city']?.toString() ?? '';
         _areaCtrl.text = loc['area']?.toString() ?? '';
         _lat = double.tryParse('${loc['latitude']}');
@@ -138,7 +149,8 @@ class _ServiceRequestFormScreenState extends State<ServiceRequestFormScreen> {
       if (!mounted) return;
       setState(() => _isDetectingGps = false);
 
-      final decision = await LocationHelper.showConfirmLocationDialog(context, lang, candidate);
+      final decision =
+          await LocationHelper.showConfirmLocationDialog(context, lang, candidate);
       if (!mounted || decision == DetectedLocationDecision.cancel) return;
 
       setState(() {
@@ -167,7 +179,8 @@ class _ServiceRequestFormScreenState extends State<ServiceRequestFormScreen> {
 
   Future<void> _pickImages() async {
     final picker = ImagePicker();
-    final picked = await picker.pickMultiImage(imageQuality: 85, maxWidth: 1280);
+    final picked =
+        await picker.pickMultiImage(imageQuality: 85, maxWidth: 1280);
     if (picked.isNotEmpty && mounted) {
       setState(() => _pendingImages.addAll(picked));
     }
@@ -193,19 +206,21 @@ class _ServiceRequestFormScreenState extends State<ServiceRequestFormScreen> {
   }
 
   Future<void> _submit() async {
+    final lang = context.read<LanguageProvider>();
     final title = _titleCtrl.text.trim();
     final desc = _descCtrl.text.trim();
     final address = _addressCtrl.text.trim();
     final division = _division ?? '';
     final district = _district ?? '';
     final upazila = _upazila ?? '';
-    final city = _cityCtrl.text.trim().isNotEmpty ? _cityCtrl.text.trim() : district;
+    final city =
+        _cityCtrl.text.trim().isNotEmpty ? _cityCtrl.text.trim() : district;
     final area = _areaCtrl.text.trim();
 
     if (title.isEmpty ||
         desc.isEmpty ||
         (address.isEmpty && district.isEmpty && city.isEmpty && area.isEmpty)) {
-      setState(() => _error = context.read<LanguageProvider>().t('request_validation_required'));
+      setState(() => _error = lang.t('request_validation_required'));
       return;
     }
 
@@ -213,7 +228,7 @@ class _ServiceRequestFormScreenState extends State<ServiceRequestFormScreen> {
     if (_budgetCtrl.text.trim().isNotEmpty) {
       final parsed = double.tryParse(_budgetCtrl.text.trim());
       if (parsed == null || parsed < 0) {
-        setState(() => _error = 'Please enter a valid non-negative budget.');
+        setState(() => _error = lang.t('invalid_budget_msg'));
         return;
       }
       budget = parsed;
@@ -289,215 +304,261 @@ class _ServiceRequestFormScreenState extends State<ServiceRequestFormScreen> {
         foregroundColor: AppColors.ink,
         title: Text(
           _isEdit ? lang.t('edit_request_title') : lang.t('post_request_title'),
-          style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 17),
         ),
         elevation: 0,
       ),
       body: _isLoadingMeta
-          ? const Center(child: CircularProgressIndicator(color: AppColors.terracotta))
+          ? const AppLoadingState()
           : SingleChildScrollView(
-              padding: const EdgeInsets.all(20),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  TextField(
-                    controller: _titleCtrl,
-                    decoration: InputDecoration(
-                      labelText: '${lang.t('request_title_label')} *',
-                      filled: true,
-                      fillColor: AppColors.panel,
-                    ),
-                  ),
-                  const SizedBox(height: 12),
-                  DropdownButtonFormField<int>(
-                    initialValue: _categories.any((c) => c['id'] == _categoryId) ? _categoryId : null,
-                    decoration: InputDecoration(
-                      labelText: lang.t('select_profession'),
-                      filled: true,
-                      fillColor: AppColors.panel,
-                    ),
-                    items: _categories
-                        .map((c) => DropdownMenuItem<int>(
-                              value: c['id'] as int,
-                              child: Text(lang.isBengali ? '${c['name_bn']}' : '${c['name_en']}'),
-                            ))
-                        .toList(),
-                    onChanged: _onCategoryChanged,
-                  ),
-                  const SizedBox(height: 12),
-                  if (_skills.isNotEmpty) ...[
-                    DropdownButtonFormField<int>(
-                      initialValue: _skills.any((s) => s['id'] == _skillId) ? _skillId : null,
-                      decoration: InputDecoration(
-                        labelText: lang.t('required_skill_label'),
-                        filled: true,
-                        fillColor: AppColors.panel,
-                      ),
-                      items: _skills
-                          .map((s) => DropdownMenuItem<int>(
-                                value: s['id'] as int,
-                                child: Text(lang.isBengali ? '${s['name_bn']}' : '${s['name_en']}'),
-                              ))
-                          .toList(),
-                      onChanged: (v) => setState(() => _skillId = v),
-                    ),
-                    const SizedBox(height: 12),
-                  ] else ...[
-                    TextField(
-                      controller: _skillTextCtrl,
-                      decoration: InputDecoration(
-                        labelText: lang.t('required_skill_label'),
-                        filled: true,
-                        fillColor: AppColors.panel,
-                      ),
-                    ),
-                    const SizedBox(height: 12),
-                  ],
-                  TextField(
-                    controller: _descCtrl,
-                    maxLines: 4,
-                    decoration: InputDecoration(
-                      labelText: '${lang.t('request_desc_label')} *',
-                      filled: true,
-                      fillColor: AppColors.panel,
-                    ),
-                  ),
-                  const SizedBox(height: 12),
-                  BangladeshLocationSelector(
-                    division: _division,
-                    district: _district,
-                    upazila: _upazila,
-                    areaController: _areaCtrl,
-                    addressController: _addressCtrl,
-                    onDivisionChanged: (v) => setState(() => _division = v),
-                    onDistrictChanged: (v) => setState(() {
-                      _district = v;
-                      if (v != null && v.isNotEmpty) _cityCtrl.text = v;
-                    }),
-                    onUpazilaChanged: (v) => setState(() => _upazila = v),
-                  ),
-                  const SizedBox(height: 10),
-                  OutlinedButton.icon(
-                    onPressed: _isDetectingGps ? null : _detectGps,
-                    icon: _isDetectingGps
-                        ? const SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2))
-                        : const Icon(Icons.my_location),
-                    label: Text(
-                      _lat != null
-                          ? 'GPS: ${_lat!.toStringAsFixed(4)}, ${_lng!.toStringAsFixed(4)}'
-                          : lang.t('auto_detect_btn'),
-                    ),
-                  ),
-                  const SizedBox(height: 12),
-                  TextField(
-                    controller: _budgetCtrl,
-                    keyboardType: TextInputType.number,
-                    decoration: InputDecoration(
-                      labelText: lang.t('budget_label'),
-                      prefixText: '৳ ',
-                      filled: true,
-                      fillColor: AppColors.panel,
-                    ),
-                  ),
-                  const SizedBox(height: 16),
-                  Row(
-                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              padding: const EdgeInsets.all(AppSpacing.xl),
+              child: ResponsiveContentFrame(
+                maxWidth: 680,
+                child: AppSurfaceCard(
+                  padding: const EdgeInsets.all(AppSpacing.xl),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
-                      Text(
-                        lang.t('request_images_label'),
-                        style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 13.5),
+                      TextField(
+                        controller: _titleCtrl,
+                        decoration: InputDecoration(
+                          labelText: '${lang.t('request_title_label')} *',
+                        ),
                       ),
-                      TextButton.icon(
-                        onPressed: _pickImages,
-                        icon: const Icon(Icons.add_photo_alternate_outlined),
-                        label: Text(lang.t('add_portfolio_btn')),
+                      const SizedBox(height: AppSpacing.md),
+                      DropdownButtonFormField<int>(
+                        initialValue: _categories.any((c) => c['id'] == _categoryId)
+                            ? _categoryId
+                            : null,
+                        decoration: InputDecoration(
+                          labelText: lang.t('select_profession'),
+                        ),
+                        items: _categories
+                            .map(
+                              (c) => DropdownMenuItem<int>(
+                                value: c['id'] as int,
+                                child: Text(
+                                  lang.isBengali
+                                      ? '${c['name_bn']}'
+                                      : '${c['name_en']}',
+                                ),
+                              ),
+                            )
+                            .toList(),
+                        onChanged: _onCategoryChanged,
+                      ),
+                      const SizedBox(height: AppSpacing.md),
+                      if (_skills.isNotEmpty) ...[
+                        DropdownButtonFormField<int>(
+                          initialValue: _skills.any((s) => s['id'] == _skillId)
+                              ? _skillId
+                              : null,
+                          decoration: InputDecoration(
+                            labelText: lang.t('required_skill_label'),
+                          ),
+                          items: _skills
+                              .map(
+                                (s) => DropdownMenuItem<int>(
+                                  value: s['id'] as int,
+                                  child: Text(
+                                    lang.isBengali
+                                        ? '${s['name_bn']}'
+                                        : '${s['name_en']}',
+                                  ),
+                                ),
+                              )
+                              .toList(),
+                          onChanged: (v) => setState(() => _skillId = v),
+                        ),
+                        const SizedBox(height: AppSpacing.md),
+                      ] else ...[
+                        TextField(
+                          controller: _skillTextCtrl,
+                          decoration: InputDecoration(
+                            labelText: lang.t('required_skill_label'),
+                          ),
+                        ),
+                        const SizedBox(height: AppSpacing.md),
+                      ],
+                      TextField(
+                        controller: _descCtrl,
+                        maxLines: 4,
+                        decoration: InputDecoration(
+                          labelText: '${lang.t('request_desc_label')} *',
+                        ),
+                      ),
+                      const SizedBox(height: AppSpacing.md),
+                      BangladeshLocationSelector(
+                        division: _division,
+                        district: _district,
+                        upazila: _upazila,
+                        areaController: _areaCtrl,
+                        addressController: _addressCtrl,
+                        onDivisionChanged: (v) => setState(() => _division = v),
+                        onDistrictChanged: (v) => setState(() {
+                          _district = v;
+                          if (v != null && v.isNotEmpty) _cityCtrl.text = v;
+                        }),
+                        onUpazilaChanged: (v) => setState(() => _upazila = v),
+                      ),
+                      const SizedBox(height: AppSpacing.sm),
+                      OutlinedButton.icon(
+                        onPressed: _isDetectingGps ? null : _detectGps,
+                        icon: _isDetectingGps
+                            ? const SizedBox(
+                                width: 16,
+                                height: 16,
+                                child: CircularProgressIndicator(strokeWidth: 2),
+                              )
+                            : const Icon(Icons.my_location_rounded),
+                        label: Text(
+                          _lat != null
+                              ? 'GPS: ${_lat!.toStringAsFixed(4)}, ${_lng!.toStringAsFixed(4)}'
+                              : lang.t('auto_detect_btn'),
+                        ),
+                      ),
+                      const SizedBox(height: AppSpacing.md),
+                      TextField(
+                        controller: _budgetCtrl,
+                        keyboardType: TextInputType.number,
+                        decoration: InputDecoration(
+                          labelText: lang.t('budget_label'),
+                          prefixText: '৳ ',
+                        ),
+                      ),
+                      const SizedBox(height: AppSpacing.lg),
+                      Row(
+                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                        children: [
+                          Text(
+                            lang.t('request_images_label'),
+                            style: AppTextStyles.h3.copyWith(fontSize: 13.5),
+                          ),
+                          TextButton.icon(
+                            onPressed: _pickImages,
+                            icon: const Icon(Icons.add_photo_alternate_outlined),
+                            label: Text(lang.t('add_portfolio_btn')),
+                          ),
+                        ],
+                      ),
+                      if (_existingImages.isNotEmpty || _pendingImages.isNotEmpty)
+                        SizedBox(
+                          height: 92,
+                          child: ListView(
+                            scrollDirection: Axis.horizontal,
+                            children: [
+                              ..._existingImages.map(
+                                (img) => Padding(
+                                  padding: const EdgeInsets.only(right: AppSpacing.sm),
+                                  child: Stack(
+                                    children: [
+                                      ClipRRect(
+                                        borderRadius:
+                                            BorderRadius.circular(AppRadius.md),
+                                        child: CachedNetworkImage(
+                                          imageUrl: img.imageUrl,
+                                          width: 90,
+                                          height: 90,
+                                          fit: BoxFit.cover,
+                                        ),
+                                      ),
+                                      Positioned(
+                                        top: 2,
+                                        right: 2,
+                                        child: InkWell(
+                                          onTap: () => _removeExistingImage(img),
+                                          child: const CircleAvatar(
+                                            radius: 11,
+                                            backgroundColor: Colors.black54,
+                                            child: Icon(
+                                              Icons.close,
+                                              size: 14,
+                                              color: Colors.white,
+                                            ),
+                                          ),
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                              ),
+                              ..._pendingImages.asMap().entries.map(
+                                (entry) => Padding(
+                                  padding: const EdgeInsets.only(right: AppSpacing.sm),
+                                  child: Stack(
+                                    children: [
+                                      ClipRRect(
+                                        borderRadius:
+                                            BorderRadius.circular(AppRadius.md),
+                                        child: Image.file(
+                                          File(entry.value.path),
+                                          width: 90,
+                                          height: 90,
+                                          fit: BoxFit.cover,
+                                        ),
+                                      ),
+                                      Positioned(
+                                        top: 2,
+                                        right: 2,
+                                        child: InkWell(
+                                          onTap: () => setState(
+                                            () => _pendingImages.removeAt(entry.key),
+                                          ),
+                                          child: const CircleAvatar(
+                                            radius: 11,
+                                            backgroundColor: Colors.black54,
+                                            child: Icon(
+                                              Icons.close,
+                                              size: 14,
+                                              color: Colors.white,
+                                            ),
+                                          ),
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      if (_error != null) ...[
+                        const SizedBox(height: AppSpacing.md),
+                        Container(
+                          padding: const EdgeInsets.all(AppSpacing.sm + 2),
+                          decoration: BoxDecoration(
+                            color: AppColors.dangerSoft,
+                            borderRadius: BorderRadius.circular(AppRadius.sm),
+                          ),
+                          child: Text(
+                            _error!,
+                            style: const TextStyle(
+                              color: AppColors.danger,
+                              fontSize: 13,
+                            ),
+                          ),
+                        ),
+                      ],
+                      const SizedBox(height: AppSpacing.xl),
+                      ElevatedButton(
+                        onPressed: _isSaving ? null : _submit,
+                        child: _isSaving
+                            ? const SizedBox(
+                                width: 22,
+                                height: 22,
+                                child: CircularProgressIndicator(
+                                  color: Colors.white,
+                                  strokeWidth: 2,
+                                ),
+                              )
+                            : Text(
+                                _isEdit
+                                    ? lang.t('save_changes_btn')
+                                    : lang.t('publish_request_btn'),
+                              ),
                       ),
                     ],
                   ),
-                  if (_existingImages.isNotEmpty || _pendingImages.isNotEmpty)
-                    SizedBox(
-                      height: 92,
-                      child: ListView(
-                        scrollDirection: Axis.horizontal,
-                        children: [
-                          ..._existingImages.map((img) => Padding(
-                                padding: const EdgeInsets.only(right: 8),
-                                child: Stack(
-                                  children: [
-                                    ClipRRect(
-                                      borderRadius: BorderRadius.circular(12),
-                                      child: CachedNetworkImage(
-                                        imageUrl: img.imageUrl,
-                                        width: 90,
-                                        height: 90,
-                                        fit: BoxFit.cover,
-                                      ),
-                                    ),
-                                    Positioned(
-                                      top: 2,
-                                      right: 2,
-                                      child: InkWell(
-                                        onTap: () => _removeExistingImage(img),
-                                        child: const CircleAvatar(
-                                          radius: 11,
-                                          backgroundColor: Colors.black54,
-                                          child: Icon(Icons.close, size: 14, color: Colors.white),
-                                        ),
-                                      ),
-                                    ),
-                                  ],
-                                ),
-                              )),
-                          ..._pendingImages.asMap().entries.map((entry) => Padding(
-                                padding: const EdgeInsets.only(right: 8),
-                                child: Stack(
-                                  children: [
-                                    ClipRRect(
-                                      borderRadius: BorderRadius.circular(12),
-                                      child: Image.file(
-                                        File(entry.value.path),
-                                        width: 90,
-                                        height: 90,
-                                        fit: BoxFit.cover,
-                                      ),
-                                    ),
-                                    Positioned(
-                                      top: 2,
-                                      right: 2,
-                                      child: InkWell(
-                                        onTap: () => setState(() => _pendingImages.removeAt(entry.key)),
-                                        child: const CircleAvatar(
-                                          radius: 11,
-                                          backgroundColor: Colors.black54,
-                                          child: Icon(Icons.close, size: 14, color: Colors.white),
-                                        ),
-                                      ),
-                                    ),
-                                  ],
-                                ),
-                              )),
-                        ],
-                      ),
-                    ),
-                  if (_error != null) ...[
-                    const SizedBox(height: 12),
-                    Text(_error!, style: const TextStyle(color: AppColors.danger, fontSize: 13)),
-                  ],
-                  const SizedBox(height: 22),
-                  ElevatedButton(
-                    style: ElevatedButton.styleFrom(
-                      backgroundColor: AppColors.terracotta,
-                      minimumSize: const Size.fromHeight(50),
-                    ),
-                    onPressed: _isSaving ? null : _submit,
-                    child: _isSaving
-                        ? const CircularProgressIndicator(color: Colors.white)
-                        : Text(
-                            _isEdit ? lang.t('save_changes_btn') : lang.t('publish_request_btn'),
-                            style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 15),
-                          ),
-                  ),
-                ],
+                ),
               ),
             ),
     );

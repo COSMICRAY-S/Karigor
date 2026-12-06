@@ -4,6 +4,7 @@ import 'package:provider/provider.dart';
 import '../../services/auth_provider.dart';
 import '../../services/language_provider.dart';
 import '../../theme/app_theme.dart';
+import '../../widgets/app_components.dart';
 import '../../widgets/language_switch_button.dart';
 
 class OtpVerificationScreen extends StatefulWidget {
@@ -75,7 +76,8 @@ class _OtpVerificationScreenState extends State<OtpVerificationScreen> {
 
     if (!mounted) return;
     if (ok && auth.currentUser != null) {
-      final route = auth.currentUser!.role == 'karigor' ? '/karigor-home' : '/seeker-home';
+      final route =
+          auth.currentUser!.role == 'karigor' ? '/karigor-home' : '/seeker-home';
       Navigator.pushNamedAndRemoveUntil(context, route, (r) => false);
     } else if (auth.error != null) {
       ScaffoldMessenger.of(context).showSnackBar(
@@ -117,8 +119,9 @@ class _OtpVerificationScreenState extends State<OtpVerificationScreen> {
         backgroundColor: AppColors.slate,
         foregroundColor: Colors.white,
         title: Text(
-          isNewDevice ? lang.t('device_verification_title') : lang.t('email_verification_title'),
-          style: const TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
+          isNewDevice
+              ? lang.t('device_verification_title')
+              : lang.t('email_verification_title'),
         ),
         actions: const [
           Padding(
@@ -127,89 +130,119 @@ class _OtpVerificationScreenState extends State<OtpVerificationScreen> {
           ),
         ],
       ),
-      body: SingleChildScrollView(
-        padding: const EdgeInsets.all(24),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            const SizedBox(height: 20),
-            Icon(
-              isNewDevice ? Icons.phonelink_lock_rounded : Icons.mark_email_read_outlined,
-              size: 72,
-              color: AppColors.terracotta,
-            ),
-            const SizedBox(height: 16),
-            Text(
-              isNewDevice ? lang.t('device_verification_title') : lang.t('email_verification_title'),
-              textAlign: TextAlign.center,
-              style: const TextStyle(
-                fontSize: 22,
-                fontWeight: FontWeight.bold,
-                color: AppColors.ink,
-              ),
-            ),
-            const SizedBox(height: 8),
-            Text(
-              '${lang.t('otp_sent_to')}\n${widget.email}',
-              textAlign: TextAlign.center,
-              style: const TextStyle(fontSize: 13.5, color: AppColors.inkSoft, height: 1.4),
-            ),
-            if (auth.pendingDebugOtp != null) ...[
-              const SizedBox(height: 12),
-              Container(
-                padding: const EdgeInsets.all(10),
-                decoration: BoxDecoration(
-                  color: AppColors.sageBg,
-                  borderRadius: BorderRadius.circular(10),
-                  border: Border.all(color: AppColors.slateLight),
-                ),
-                child: Text(
-                  'Dev Console OTP: ${auth.pendingDebugOtp}',
-                  textAlign: TextAlign.center,
-                  style: const TextStyle(
-                    fontWeight: FontWeight.bold,
-                    color: AppColors.slateDark,
+      body: SafeArea(
+        child: SingleChildScrollView(
+          padding: const EdgeInsets.all(AppSpacing.xxl),
+          child: ResponsiveContentFrame(
+            maxWidth: 460,
+            child: AppSurfaceCard(
+              padding: const EdgeInsets.all(AppSpacing.xxl),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Center(
+                    child: Container(
+                      width: 68,
+                      height: 68,
+                      decoration: BoxDecoration(
+                        color: AppColors.terracottaSoft,
+                        borderRadius: BorderRadius.circular(AppRadius.lg),
+                      ),
+                      alignment: Alignment.center,
+                      child: Icon(
+                        isNewDevice
+                            ? Icons.phonelink_lock_rounded
+                            : Icons.mark_email_read_outlined,
+                        size: 36,
+                        color: AppColors.terracotta,
+                      ),
+                    ),
                   ),
-                ),
-              ),
-            ],
-            const SizedBox(height: 28),
-            TextField(
-              controller: _otpController,
-              keyboardType: TextInputType.number,
-              maxLength: 6,
-              textAlign: TextAlign.center,
-              style: const TextStyle(fontSize: 22, letterSpacing: 8, fontWeight: FontWeight.bold),
-              decoration: InputDecoration(
-                labelText: lang.t('otp_label'),
-                counterText: '',
+                  const SizedBox(height: AppSpacing.lg),
+                  Text(
+                    isNewDevice
+                        ? lang.t('device_verification_title')
+                        : lang.t('email_verification_title'),
+                    textAlign: TextAlign.center,
+                    style: AppTextStyles.h1,
+                  ),
+                  const SizedBox(height: AppSpacing.sm),
+                  Text(
+                    '${lang.t('otp_sent_to')}\n${widget.email}',
+                    textAlign: TextAlign.center,
+                    style: AppTextStyles.bodyMuted.copyWith(height: 1.45),
+                  ),
+                  if (auth.pendingDebugOtp != null) ...[
+                    const SizedBox(height: AppSpacing.md),
+                    Container(
+                      padding: const EdgeInsets.all(AppSpacing.sm + 2),
+                      decoration: BoxDecoration(
+                        color: AppColors.sageBg,
+                        borderRadius: BorderRadius.circular(AppRadius.sm),
+                        border: Border.all(
+                          color: AppColors.slateLight.withValues(alpha: 0.4),
+                        ),
+                      ),
+                      child: Text(
+                        'Dev Console OTP: ${auth.pendingDebugOtp}',
+                        textAlign: TextAlign.center,
+                        style: const TextStyle(
+                          fontWeight: FontWeight.bold,
+                          color: AppColors.slateDark,
+                        ),
+                      ),
+                    ),
+                  ],
+                  const SizedBox(height: AppSpacing.xxl),
+                  TextField(
+                    controller: _otpController,
+                    keyboardType: TextInputType.number,
+                    maxLength: 6,
+                    textAlign: TextAlign.center,
+                    style: const TextStyle(
+                      fontSize: 22,
+                      letterSpacing: 8,
+                      fontWeight: FontWeight.bold,
+                    ),
+                    decoration: InputDecoration(
+                      labelText: lang.t('otp_label'),
+                      counterText: '',
+                    ),
+                  ),
+                  const SizedBox(height: AppSpacing.xxl),
+                  ElevatedButton(
+                    onPressed: auth.isLoading ? null : _verify,
+                    child: auth.isLoading
+                        ? const SizedBox(
+                            width: 22,
+                            height: 22,
+                            child: CircularProgressIndicator(
+                              color: Colors.white,
+                              strokeWidth: 2,
+                            ),
+                          )
+                        : Text(lang.t('verify_otp_btn')),
+                  ),
+                  const SizedBox(height: AppSpacing.lg),
+                  TextButton(
+                    onPressed:
+                        (_cooldownSeconds > 0 || auth.isLoading) ? null : _resend,
+                    child: Text(
+                      _cooldownSeconds > 0
+                          ? '${lang.t('resend_in')} ${_cooldownSeconds}s'
+                          : lang.t('resend_otp_btn'),
+                      style: TextStyle(
+                        color: _cooldownSeconds > 0
+                            ? AppColors.inkSoft
+                            : AppColors.terracotta,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                  ),
+                ],
               ),
             ),
-            const SizedBox(height: 24),
-            ElevatedButton(
-              onPressed: auth.isLoading ? null : _verify,
-              child: auth.isLoading
-                  ? const SizedBox(
-                      width: 22,
-                      height: 22,
-                      child: CircularProgressIndicator(color: Colors.white, strokeWidth: 2),
-                    )
-                  : Text(lang.t('verify_otp_btn')),
-            ),
-            const SizedBox(height: 16),
-            TextButton(
-              onPressed: (_cooldownSeconds > 0 || auth.isLoading) ? null : _resend,
-              child: Text(
-                _cooldownSeconds > 0
-                    ? '${lang.t('resend_in')} ${_cooldownSeconds}s'
-                    : lang.t('resend_otp_btn'),
-                style: TextStyle(
-                  color: _cooldownSeconds > 0 ? AppColors.inkSoft : AppColors.terracotta,
-                  fontWeight: FontWeight.w600,
-                ),
-              ),
-            ),
-          ],
+          ),
         ),
       ),
     );

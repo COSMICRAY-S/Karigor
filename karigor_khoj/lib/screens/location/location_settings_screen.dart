@@ -8,6 +8,7 @@ import '../../services/auth_provider.dart';
 import '../../services/language_provider.dart';
 import '../../services/location_helper.dart';
 import '../../theme/app_theme.dart';
+import '../../widgets/app_components.dart';
 import '../../widgets/bangladesh_location_selector.dart';
 
 class LocationSettingsScreen extends StatefulWidget {
@@ -267,221 +268,194 @@ class _LocationSettingsScreenState extends State<LocationSettingsScreen> {
         elevation: 0,
       ),
       body: _isLoading
-          ? const Center(child: CircularProgressIndicator(color: AppColors.terracotta))
+          ? const AppLoadingState()
           : SingleChildScrollView(
-              padding: const EdgeInsets.all(20),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  // Current Saved Location Summary Card
-                  Container(
-                    padding: const EdgeInsets.all(16),
-                    decoration: BoxDecoration(
-                      color: AppColors.panel,
-                      borderRadius: BorderRadius.circular(18),
-                      border: Border.all(color: AppColors.line),
-                      boxShadow: AppTheme.softShadow,
-                    ),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Row(
-                          children: [
-                            const Icon(Icons.location_on, color: AppColors.terracotta),
-                            const SizedBox(width: 8),
-                            Text(
-                              lang.t('saved_location_label'),
-                              style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 15),
-                            ),
-                            const Spacer(),
-                            Container(
-                              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-                              decoration: BoxDecoration(
-                                color: (_savedLocation?.hasCoordinates == true
-                                        ? AppColors.success
-                                        : AppColors.slate)
-                                    .withValues(alpha: 0.14),
-                                borderRadius: BorderRadius.circular(10),
+              padding: const EdgeInsets.all(AppSpacing.lg),
+              child: ResponsiveContentFrame(
+                maxWidth: 720,
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    // Current Saved Location Summary Card
+                    AppSurfaceCard(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Row(
+                            children: [
+                              const Icon(Icons.location_on_rounded, color: AppColors.terracotta),
+                              const SizedBox(width: AppSpacing.sm),
+                              Expanded(
+                                child: Text(
+                                  lang.t('saved_location_label'),
+                                  style: AppTextStyles.h3,
+                                ),
                               ),
-                              child: Text(
-                                _savedLocation?.hasCoordinates == true
+                              AppStatusBadge(
+                                label: _savedLocation?.hasCoordinates == true
                                     ? lang.t('gps_saved_badge')
                                     : lang.t('manual_location_badge'),
-                                style: TextStyle(
-                                  fontSize: 11,
-                                  fontWeight: FontWeight.w600,
-                                  color: _savedLocation?.hasCoordinates == true
-                                      ? AppColors.success
-                                      : AppColors.slate,
-                                ),
+                                color: _savedLocation?.hasCoordinates == true ? AppColors.success : AppColors.slate,
+                                backgroundColor: _savedLocation?.hasCoordinates == true
+                                    ? AppColors.successSoft
+                                    : AppColors.infoSoft,
+                              ),
+                            ],
+                          ),
+                          const SizedBox(height: AppSpacing.sm),
+                          Text(
+                            (_savedLocation != null && _savedLocation!.fullDisplay.isNotEmpty)
+                                ? _savedLocation!.fullDisplay
+                                : lang.t('no_saved_location'),
+                            style: AppTextStyles.bodyMuted,
+                          ),
+                          if (_savedLocation?.hasCoordinates == true) ...[
+                            const SizedBox(height: AppSpacing.sm),
+                            TextButton.icon(
+                              onPressed: _isSaving ? null : _clearGps,
+                              icon: const Icon(Icons.location_off_outlined, size: 17, color: AppColors.danger),
+                              label: Text(
+                                lang.t('clear_gps_btn'),
+                                style: const TextStyle(color: AppColors.danger, fontSize: 12.5),
                               ),
                             ),
                           ],
-                        ),
-                        const SizedBox(height: 8),
-                        Text(
-                          (_savedLocation != null && _savedLocation!.fullDisplay.isNotEmpty)
-                              ? _savedLocation!.fullDisplay
-                              : lang.t('no_saved_location'),
-                          style: const TextStyle(fontSize: 13.5, color: AppColors.inkSoft),
-                        ),
-                        if (_savedLocation?.hasCoordinates == true) ...[
-                          const SizedBox(height: 8),
-                          TextButton.icon(
-                            onPressed: _isSaving ? null : _clearGps,
-                            icon: const Icon(Icons.location_off_outlined, size: 17, color: AppColors.danger),
+                        ],
+                      ),
+                    ),
+
+                    const SizedBox(height: AppSpacing.md),
+
+                    // Auto Detect Section
+                    AppSurfaceCard(
+                      backgroundColor: AppColors.sageBg,
+                      borderColor: AppColors.slateLight.withValues(alpha: 0.35),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          AppSectionHeader(
+                            icon: Icons.my_location_rounded,
+                            title: lang.t('auto_detect_section_title'),
+                          ),
+                          const SizedBox(height: AppSpacing.xs),
+                          Text(
+                            lang.t('auto_detect_privacy_note'),
+                            style: AppTextStyles.caption,
+                          ),
+                          const SizedBox(height: AppSpacing.md),
+                          ElevatedButton.icon(
+                            style: ElevatedButton.styleFrom(backgroundColor: AppColors.slate),
+                            onPressed: _isDetecting || _isSaving ? null : _handleAutoDetect,
+                            icon: _isDetecting
+                                ? const SizedBox(
+                                    width: 18,
+                                    height: 18,
+                                    child: CircularProgressIndicator(color: Colors.white, strokeWidth: 2),
+                                  )
+                                : const Icon(Icons.my_location_rounded),
                             label: Text(
-                              lang.t('clear_gps_btn'),
-                              style: const TextStyle(color: AppColors.danger, fontSize: 12.5),
+                              _isDetecting ? lang.t('detecting_location') : lang.t('auto_detect_btn'),
                             ),
                           ),
-                        ],
-                      ],
-                    ),
-                  ),
-
-                  const SizedBox(height: 16),
-
-                  // Auto Detect Section
-                  Container(
-                    padding: const EdgeInsets.all(16),
-                    decoration: BoxDecoration(
-                      color: AppColors.sageBg,
-                      borderRadius: BorderRadius.circular(18),
-                      border: Border.all(color: AppColors.slateLight.withValues(alpha: 0.3)),
-                    ),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
-                      children: [
-                        Text(
-                          lang.t('auto_detect_section_title'),
-                          style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 14.5),
-                        ),
-                        const SizedBox(height: 4),
-                        Text(
-                          lang.t('auto_detect_privacy_note'),
-                          style: const TextStyle(fontSize: 12, color: AppColors.inkSoft),
-                        ),
-                        const SizedBox(height: 12),
-                        ElevatedButton.icon(
-                          style: ElevatedButton.styleFrom(backgroundColor: AppColors.slate),
-                          onPressed: _isDetecting || _isSaving ? null : _handleAutoDetect,
-                          icon: _isDetecting
-                              ? const SizedBox(
-                                  width: 18,
-                                  height: 18,
-                                  child: CircularProgressIndicator(color: Colors.white, strokeWidth: 2),
-                                )
-                              : const Icon(Icons.my_location),
-                          label: Text(
-                            _isDetecting ? lang.t('detecting_location') : lang.t('auto_detect_btn'),
-                          ),
-                        ),
-                        if (_detectError != null) ...[
-                          const SizedBox(height: 10),
-                          Container(
-                            padding: const EdgeInsets.all(10),
-                            decoration: BoxDecoration(
-                              color: AppColors.danger.withValues(alpha: 0.1),
-                              borderRadius: BorderRadius.circular(10),
-                            ),
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                Text(
-                                  _detectError!,
-                                  style: const TextStyle(fontSize: 12.5, color: AppColors.danger),
-                                ),
-                                if (_failureType == LocationFailureType.gpsDisabled)
-                                  TextButton(
-                                    onPressed: Geolocator.openLocationSettings,
-                                    child: Text(lang.t('open_location_settings_btn')),
-                                  ),
-                                if (_failureType == LocationFailureType.permissionPermanentlyDenied)
-                                  TextButton(
-                                    onPressed: Geolocator.openAppSettings,
-                                    child: Text(lang.t('open_app_settings_btn')),
-                                  ),
-                              ],
-                            ),
-                          ),
-                        ],
-                      ],
-                    ),
-                  ),
-
-                  const SizedBox(height: 20),
-
-                  // Manual Location Selection Form
-                  Container(
-                    padding: const EdgeInsets.all(16),
-                    decoration: BoxDecoration(
-                      color: AppColors.panel,
-                      borderRadius: BorderRadius.circular(18),
-                      border: Border.all(color: AppColors.line),
-                      boxShadow: AppTheme.softShadow,
-                    ),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
-                      children: [
-                        Text(
-                          lang.t('manual_location_section_title'),
-                          style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 15),
-                        ),
-                        const SizedBox(height: 14),
-                        BangladeshLocationSelector(
-                          division: _division,
-                          district: _district,
-                          upazila: _upazila,
-                          areaController: _areaCtrl,
-                          addressController: _addressCtrl,
-                          onDivisionChanged: (v) => setState(() {
-                            _division = v;
-                            _source = 'manual';
-                          }),
-                          onDistrictChanged: (v) => setState(() {
-                            _district = v;
-                            _source = 'manual';
-                          }),
-                          onUpazilaChanged: (v) => setState(() {
-                            _upazila = v;
-                            _source = 'manual';
-                          }),
-                        ),
-                        const SizedBox(height: 18),
-                        Row(
-                          children: [
-                            Expanded(
-                              child: OutlinedButton(
-                                onPressed: _isSaving
-                                    ? null
-                                    : () {
-                                        // Cancel preserves existing saved location cleanly
-                                        Navigator.pop(context, null);
-                                      },
-                                child: Text(lang.t('cancel')),
+                          if (_detectError != null) ...[
+                            const SizedBox(height: AppSpacing.sm),
+                            Container(
+                              padding: const EdgeInsets.all(AppSpacing.sm),
+                              decoration: BoxDecoration(
+                                color: AppColors.dangerSoft,
+                                borderRadius: BorderRadius.circular(AppRadius.sm),
                               ),
-                            ),
-                            const SizedBox(width: 12),
-                            Expanded(
-                              flex: 2,
-                              child: ElevatedButton(
-                                onPressed: _isSaving ? null : _saveManualLocation,
-                                child: _isSaving
-                                    ? const SizedBox(
-                                        width: 18,
-                                        height: 18,
-                                        child: CircularProgressIndicator(color: Colors.white, strokeWidth: 2),
-                                      )
-                                    : Text(lang.t('save_location_btn')),
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Text(
+                                    _detectError!,
+                                    style: const TextStyle(fontSize: 12.5, color: AppColors.danger),
+                                  ),
+                                  if (_failureType == LocationFailureType.gpsDisabled)
+                                    TextButton(
+                                      onPressed: Geolocator.openLocationSettings,
+                                      child: Text(lang.t('open_location_settings_btn')),
+                                    ),
+                                  if (_failureType == LocationFailureType.permissionPermanentlyDenied)
+                                    TextButton(
+                                      onPressed: Geolocator.openAppSettings,
+                                      child: Text(lang.t('open_app_settings_btn')),
+                                    ),
+                                ],
                               ),
                             ),
                           ],
-                        ),
-                      ],
+                        ],
+                      ),
                     ),
-                  ),
-                ],
+
+                    const SizedBox(height: AppSpacing.md),
+
+                    // Manual Location Selection Form
+                    AppSurfaceCard(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          AppSectionHeader(
+                            icon: Icons.map_outlined,
+                            title: lang.t('manual_location_section_title'),
+                          ),
+                          const SizedBox(height: AppSpacing.md),
+                          BangladeshLocationSelector(
+                            division: _division,
+                            district: _district,
+                            upazila: _upazila,
+                            areaController: _areaCtrl,
+                            addressController: _addressCtrl,
+                            onDivisionChanged: (v) => setState(() {
+                              _division = v;
+                              _source = 'manual';
+                            }),
+                            onDistrictChanged: (v) => setState(() {
+                              _district = v;
+                              _source = 'manual';
+                            }),
+                            onUpazilaChanged: (v) => setState(() {
+                              _upazila = v;
+                              _source = 'manual';
+                            }),
+                          ),
+                          const SizedBox(height: AppSpacing.lg),
+                          Row(
+                            children: [
+                              Expanded(
+                                child: OutlinedButton(
+                                  onPressed: _isSaving
+                                      ? null
+                                      : () {
+                                          // Cancel preserves existing saved location cleanly
+                                          Navigator.pop(context, null);
+                                        },
+                                  child: Text(lang.t('cancel')),
+                                ),
+                              ),
+                              const SizedBox(width: AppSpacing.md),
+                              Expanded(
+                                flex: 2,
+                                child: ElevatedButton(
+                                  onPressed: _isSaving ? null : _saveManualLocation,
+                                  child: _isSaving
+                                      ? const SizedBox(
+                                          width: 18,
+                                          height: 18,
+                                          child: CircularProgressIndicator(color: Colors.white, strokeWidth: 2),
+                                        )
+                                      : Text(lang.t('save_location_btn')),
+                                ),
+                              ),
+                            ],
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
+                ),
               ),
             ),
     );

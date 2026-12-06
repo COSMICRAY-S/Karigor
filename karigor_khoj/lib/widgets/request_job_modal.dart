@@ -70,15 +70,15 @@ class _RequestJobModalState extends State<RequestJobModal> {
     final lang = context.read<LanguageProvider>();
 
     if (auth.currentUser == null || !auth.isLoggedIn) {
-      setState(() => _errorMessage = 'Please sign in first.');
+      setState(() => _errorMessage = lang.t('sign_in_required_msg'));
       return;
     }
     if (karigor == null) {
-      setState(() => _errorMessage = 'No provider selected.');
+      setState(() => _errorMessage = lang.t('no_provider_selected'));
       return;
     }
     if (karigor.id == auth.currentUser!.id) {
-      setState(() => _errorMessage = 'You cannot send a booking request to yourself.');
+      setState(() => _errorMessage = lang.t('self_booking_error'));
       return;
     }
 
@@ -93,7 +93,7 @@ class _RequestJobModalState extends State<RequestJobModal> {
 
     final amount = double.tryParse(budgetStr);
     if (amount == null || amount <= 0) {
-      setState(() => _errorMessage = 'Please enter a valid positive budget.');
+      setState(() => _errorMessage = lang.t('invalid_budget_msg'));
       return;
     }
 

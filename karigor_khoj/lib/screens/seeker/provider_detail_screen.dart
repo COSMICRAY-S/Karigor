@@ -6,6 +6,7 @@ import '../../services/api_service.dart';
 import '../../services/auth_provider.dart';
 import '../../services/language_provider.dart';
 import '../../theme/app_theme.dart';
+import '../../widgets/app_components.dart';
 import '../../widgets/profile_avatar.dart';
 import '../../widgets/request_job_modal.dart';
 import 'karigor_direct_chat_screen.dart';
@@ -63,7 +64,7 @@ class _ProviderDetailScreenState extends State<ProviderDetailScreen> {
     if (_isLoading) {
       return const Scaffold(
         backgroundColor: AppColors.clayBg,
-        body: Center(child: CircularProgressIndicator(color: AppColors.terracotta)),
+        body: AppLoadingState(),
       );
     }
 
@@ -71,15 +72,10 @@ class _ProviderDetailScreenState extends State<ProviderDetailScreen> {
       return Scaffold(
         backgroundColor: AppColors.clayBg,
         appBar: AppBar(title: Text(lang.t('error'))),
-        body: Center(
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Text(_error!, textAlign: TextAlign.center),
-              const SizedBox(height: 12),
-              ElevatedButton(onPressed: _loadData, child: Text(lang.t('retry'))),
-            ],
-          ),
+        body: AppErrorState(
+          message: _error!,
+          retryLabel: lang.t('retry'),
+          onRetry: _loadData,
         ),
       );
     }
@@ -89,7 +85,10 @@ class _ProviderDetailScreenState extends State<ProviderDetailScreen> {
       return Scaffold(
         backgroundColor: AppColors.clayBg,
         appBar: AppBar(title: Text(lang.t('no_karigors_found'))),
-        body: Center(child: Text(lang.t('no_karigors_found'))),
+        body: AppEmptyState(
+          icon: Icons.person_off_outlined,
+          title: lang.t('no_karigors_found'),
+        ),
       );
     }
 
@@ -100,12 +99,15 @@ class _ProviderDetailScreenState extends State<ProviderDetailScreen> {
       body: CustomScrollView(
         slivers: [
           SliverAppBar(
-            expandedHeight: 190,
+            expandedHeight: 196,
             pinned: true,
             backgroundColor: AppColors.slate,
             foregroundColor: Colors.white,
             flexibleSpace: FlexibleSpaceBar(
-              title: Text(p.name, style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 16)),
+              title: Text(
+                p.name,
+                style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 16),
+              ),
               background: Container(
                 decoration: const BoxDecoration(gradient: AppColors.slateGradient),
                 child: Center(
@@ -113,7 +115,7 @@ class _ProviderDetailScreenState extends State<ProviderDetailScreen> {
                     imageUrl: p.avatarUrl,
                     name: p.name,
                     size: 76,
-                    borderRadius: 22,
+                    borderRadius: AppRadius.lg + 4,
                     fallbackGradient: AppColors.brassGradient,
                   ),
                 ),
@@ -122,234 +124,218 @@ class _ProviderDetailScreenState extends State<ProviderDetailScreen> {
           ),
           SliverToBoxAdapter(
             child: Padding(
-              padding: const EdgeInsets.all(20),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  // Status & Rating row
-                  Row(
-                    children: [
-                      Container(
-                        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-                        decoration: BoxDecoration(
-                          color: (p.isOnline ? AppColors.success : AppColors.offline)
-                              .withValues(alpha: 0.15),
-                          borderRadius: BorderRadius.circular(20),
-                          border: Border.all(color: p.isOnline ? AppColors.success : AppColors.offline),
+              padding: const EdgeInsets.all(AppSpacing.xl),
+              child: ResponsiveContentFrame(
+                maxWidth: 780,
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                      children: [
+                        AppStatusBadge(
+                          label: p.isOnline
+                              ? lang.t('online')
+                              : lang.t('offline'),
+                          color: p.isOnline
+                              ? AppColors.success
+                              : AppColors.inkMuted,
+                          backgroundColor: p.isOnline
+                              ? AppColors.successSoft
+                              : AppColors.surfaceSubtle,
+                          icon: p.isOnline
+                              ? Icons.circle
+                              : Icons.circle_outlined,
                         ),
-                        child: Text(
-                          p.isOnline ? '🟢 ${lang.t('online')}' : '⚪ ${lang.t('offline')}',
-                          style: TextStyle(
-                            color: p.isOnline ? AppColors.success : AppColors.inkSoft,
-                            fontWeight: FontWeight.bold,
-                            fontSize: 12,
-                          ),
-                        ),
-                      ),
-                      const SizedBox(width: 8),
-                      if (p.isVerified)
-                        Container(
-                          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-                          decoration: BoxDecoration(
-                            color: Colors.blue.withValues(alpha: 0.15),
-                            borderRadius: BorderRadius.circular(20),
-                            border: Border.all(color: Colors.blue),
-                          ),
-                          child: Text(
-                            '✓ ${lang.t('verified')}',
-                            style: const TextStyle(color: Colors.blue, fontWeight: FontWeight.bold, fontSize: 12),
-                          ),
-                        ),
-                      const Spacer(),
-                      Row(
-                        children: [
-                          const Icon(Icons.star, color: AppColors.brassDark, size: 20),
-                          const SizedBox(width: 4),
-                          Text(
-                            '${p.rating.toStringAsFixed(1)} (${p.reviewCount} ${lang.t('reviews')})',
-                            style: const TextStyle(fontWeight: FontWeight.bold, color: AppColors.ink),
+                        if (p.isVerified) ...[
+                          const SizedBox(width: AppSpacing.sm),
+                          AppStatusBadge(
+                            label: lang.t('verified'),
+                            color: AppColors.info,
+                            backgroundColor: AppColors.infoSoft,
+                            icon: Icons.verified_rounded,
                           ),
                         ],
+                        const Spacer(),
+                        Row(
+                          children: [
+                            const Icon(
+                              Icons.star_rounded,
+                              color: AppColors.brassDark,
+                              size: 20,
+                            ),
+                            const SizedBox(width: 4),
+                            Text(
+                              '${p.rating.toStringAsFixed(1)} (${p.reviewCount} ${lang.t('reviews')})',
+                              style: AppTextStyles.h3.copyWith(fontSize: 13.5),
+                            ),
+                          ],
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: AppSpacing.lg),
+                    AppSurfaceCard(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          if (p.professionalTitle.isNotEmpty) ...[
+                            Text(p.professionalTitle, style: AppTextStyles.h2),
+                            const SizedBox(height: AppSpacing.md),
+                          ],
+                          _buildDetailRow(
+                            Icons.work_outline_rounded,
+                            lang.t('category_label'),
+                            lang.trCategory(p.category),
+                          ),
+                          if (p.experienceYears > 0) ...[
+                            const SizedBox(height: AppSpacing.sm),
+                            _buildDetailRow(
+                              Icons.workspace_premium_outlined,
+                              lang.t('experience'),
+                              '${p.experienceYears} ${lang.t('years')}',
+                            ),
+                          ],
+                          if (p.hourlyRate > 0) ...[
+                            const SizedBox(height: AppSpacing.sm),
+                            _buildDetailRow(
+                              Icons.payments_outlined,
+                              lang.t('hourly_rate_label'),
+                              '৳${p.hourlyRate.toStringAsFixed(0)} / ${lang.t('per_hour')}',
+                            ),
+                          ],
+                          if (p.publicLocation.isNotEmpty) ...[
+                            const SizedBox(height: AppSpacing.sm),
+                            _buildDetailRow(
+                              Icons.location_on_outlined,
+                              lang.t('area_label'),
+                              p.publicLocation,
+                            ),
+                          ],
+                          if (p.distance != null) ...[
+                            const SizedBox(height: AppSpacing.sm),
+                            _buildDetailRow(
+                              Icons.near_me_outlined,
+                              lang.t('sort_distance'),
+                              '${p.distance!.toStringAsFixed(1)} ${lang.t('km_away')}',
+                            ),
+                          ],
+                        ],
+                      ),
+                    ),
+                    if (p.skills.isNotEmpty) ...[
+                      const SizedBox(height: AppSpacing.xl),
+                      AppSectionHeader(title: lang.t('skills_label')),
+                      const SizedBox(height: AppSpacing.sm),
+                      Wrap(
+                        spacing: AppSpacing.sm,
+                        runSpacing: AppSpacing.xs,
+                        children: p.skills.map((s) {
+                          final label = lang.isBengali
+                              ? (s['skill_name_bn'] ?? s['skill_name_en'] ?? '')
+                              : (s['skill_name_en'] ?? s['skill_name_bn'] ?? '');
+                          return Chip(
+                            label: Text('$label', style: const TextStyle(fontSize: 12.5)),
+                            backgroundColor: AppColors.sageBg,
+                          );
+                        }).toList(),
                       ),
                     ],
-                  ),
-                  const SizedBox(height: 16),
-
-                  if (p.professionalTitle.isNotEmpty) ...[
-                    Text(
-                      p.professionalTitle,
-                      style: const TextStyle(fontSize: 17, fontWeight: FontWeight.bold, color: AppColors.ink),
-                    ),
-                    const SizedBox(height: 8),
-                  ],
-
-                  _buildDetailRow(
-                    Icons.work_outline,
-                    lang.t('category_label'),
-                    lang.trCategory(p.category),
-                  ),
-                  if (p.experienceYears > 0) ...[
-                    const SizedBox(height: 8),
-                    _buildDetailRow(
-                      Icons.workspace_premium_outlined,
-                      lang.t('experience'),
-                      '${p.experienceYears} ${lang.t('years')}',
-                    ),
-                  ],
-                  if (p.hourlyRate > 0) ...[
-                    const SizedBox(height: 8),
-                    _buildDetailRow(
-                      Icons.payments_outlined,
-                      lang.t('hourly_rate_label'),
-                      '৳ ${p.hourlyRate.toStringAsFixed(0)} / ${lang.t('per_hour')}',
-                    ),
-                  ],
-                  if (p.publicLocation.isNotEmpty) ...[
-                    const SizedBox(height: 8),
-                    _buildDetailRow(
-                      Icons.location_on_outlined,
-                      lang.t('area_label'),
-                      p.publicLocation,
-                    ),
-                  ],
-                  if (p.distance != null) ...[
-                    const SizedBox(height: 8),
-                    _buildDetailRow(
-                      Icons.near_me_outlined,
-                      lang.t('sort_distance'),
-                      '${p.distance!.toStringAsFixed(1)} ${lang.t('km_away')}',
-                    ),
-                  ],
-
-                  // Skills chips
-                  if (p.skills.isNotEmpty) ...[
-                    const Divider(height: 28, color: AppColors.line),
-                    Text(
-                      lang.t('skills_label'),
-                      style: const TextStyle(fontSize: 16, fontWeight: FontWeight.bold, color: AppColors.ink),
-                    ),
-                    const SizedBox(height: 8),
-                    Wrap(
-                      spacing: 8,
-                      runSpacing: 6,
-                      children: p.skills.map((s) {
-                        final label = lang.isBengali
-                            ? (s['skill_name_bn'] ?? s['skill_name_en'] ?? '')
-                            : (s['skill_name_en'] ?? s['skill_name_bn'] ?? '');
-                        return Chip(
-                          label: Text('$label', style: const TextStyle(fontSize: 12)),
-                          backgroundColor: AppColors.sageBg,
-                          side: const BorderSide(color: AppColors.line),
-                        );
-                      }).toList(),
-                    ),
-                  ],
-
-                  const Divider(height: 32, color: AppColors.line),
-
-                  Text(
-                    lang.t('about_label'),
-                    style: const TextStyle(fontSize: 17, fontWeight: FontWeight.bold, color: AppColors.ink),
-                  ),
-                  const SizedBox(height: 8),
-                  Text(
-                    p.bio.isNotEmpty
-                        ? p.bio
-                        : lang.t('default_provider_bio'),
-                    style: const TextStyle(fontSize: 14, height: 1.5, color: AppColors.inkSoft),
-                  ),
-
-                  // Portfolio Gallery
-                  if (p.portfolioImages.isNotEmpty) ...[
-                    const SizedBox(height: 24),
-                    Text(
-                      lang.t('portfolio_images_label'),
-                      style: const TextStyle(fontSize: 17, fontWeight: FontWeight.bold, color: AppColors.ink),
-                    ),
-                    const SizedBox(height: 10),
-                    SizedBox(
-                      height: 110,
-                      child: ListView.separated(
-                        scrollDirection: Axis.horizontal,
-                        itemCount: p.portfolioImages.length,
-                        separatorBuilder: (_, __) => const SizedBox(width: 10),
-                        itemBuilder: (_, i) {
-                          final img = p.portfolioImages[i];
-                          final url = img['image_url']?.toString() ?? '';
-                          return ClipRRect(
-                            borderRadius: BorderRadius.circular(14),
-                            child: CachedNetworkImage(
-                              imageUrl: url,
-                              width: 130,
-                              height: 110,
-                              fit: BoxFit.cover,
-                              errorWidget: (_, __, ___) => Container(
-                                width: 130,
-                                color: AppColors.panel,
-                                child: const Icon(Icons.broken_image),
-                              ),
-                            ),
-                          );
-                        },
-                      ),
-                    ),
-                  ],
-
-                  const SizedBox(height: 24),
-                  Text(
-                    lang.t('ratings_reviews_title'),
-                    style: const TextStyle(fontSize: 17, fontWeight: FontWeight.bold, color: AppColors.ink),
-                  ),
-                  const SizedBox(height: 12),
-                  if (_reviews.isEmpty)
-                    Container(
-                      width: double.infinity,
-                      padding: const EdgeInsets.all(16),
-                      decoration: BoxDecoration(
-                        color: AppColors.panel,
-                        borderRadius: BorderRadius.circular(14),
-                        border: Border.all(color: AppColors.line),
-                      ),
+                    const SizedBox(height: AppSpacing.xl),
+                    AppSectionHeader(title: lang.t('about_label')),
+                    const SizedBox(height: AppSpacing.sm),
+                    AppSurfaceCard(
                       child: Text(
-                        lang.t('no_reviews_yet'),
-                        style: const TextStyle(fontSize: 13, color: AppColors.inkSoft),
+                        p.bio.isNotEmpty ? p.bio : lang.t('default_provider_bio'),
+                        style: AppTextStyles.bodyMuted.copyWith(height: 1.5),
                       ),
-                    )
-                  else
-                    ..._reviews.map((r) => Container(
-                          margin: const EdgeInsets.only(bottom: 10),
-                          padding: const EdgeInsets.all(14),
-                          decoration: BoxDecoration(
-                            color: AppColors.panel,
-                            borderRadius: BorderRadius.circular(14),
-                            border: Border.all(color: AppColors.line),
-                          ),
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Row(
-                                mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                                children: [
-                                  Text(
-                                    r['seeker_name']?.toString() ?? 'Customer',
-                                    style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 13.5),
-                                  ),
-                                  Text(
-                                    '⭐ ${r['rating']}',
-                                    style: const TextStyle(fontWeight: FontWeight.bold, color: AppColors.brassDark),
-                                  ),
-                                ],
+                    ),
+                    if (p.portfolioImages.isNotEmpty) ...[
+                      const SizedBox(height: AppSpacing.xl),
+                      AppSectionHeader(title: lang.t('portfolio_images_label')),
+                      const SizedBox(height: AppSpacing.sm),
+                      SizedBox(
+                        height: 112,
+                        child: ListView.separated(
+                          scrollDirection: Axis.horizontal,
+                          itemCount: p.portfolioImages.length,
+                          separatorBuilder: (_, __) =>
+                              const SizedBox(width: AppSpacing.sm + 2),
+                          itemBuilder: (_, i) {
+                            final img = p.portfolioImages[i];
+                            final url = img['image_url']?.toString() ?? '';
+                            return ClipRRect(
+                              borderRadius: BorderRadius.circular(AppRadius.md),
+                              child: CachedNetworkImage(
+                                imageUrl: url,
+                                width: 134,
+                                height: 112,
+                                fit: BoxFit.cover,
+                                errorWidget: (_, __, ___) => Container(
+                                  width: 134,
+                                  color: AppColors.panel,
+                                  child: const Icon(Icons.broken_image_outlined),
+                                ),
                               ),
-                              const SizedBox(height: 4),
-                              Text(
-                                r['comment']?.toString() ?? '',
-                                style: const TextStyle(fontSize: 12.5, color: AppColors.inkSoft),
-                              ),
-                            ],
+                            );
+                          },
+                        ),
+                      ),
+                    ],
+                    const SizedBox(height: AppSpacing.xl),
+                    AppSectionHeader(title: lang.t('ratings_reviews_title')),
+                    const SizedBox(height: AppSpacing.sm),
+                    if (_reviews.isEmpty)
+                      AppEmptyState(
+                        icon: Icons.rate_review_outlined,
+                        title: lang.t('no_reviews_yet'),
+                      )
+                    else
+                      ..._reviews.map(
+                        (r) => Padding(
+                          padding: const EdgeInsets.only(bottom: AppSpacing.sm + 2),
+                          child: AppSurfaceCard(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Row(
+                                  mainAxisAlignment:
+                                      MainAxisAlignment.spaceBetween,
+                                  children: [
+                                    Text(
+                                      r['seeker_name']?.toString() ?? 'Customer',
+                                      style: AppTextStyles.h3.copyWith(fontSize: 14),
+                                    ),
+                                    Row(
+                                      children: [
+                                        const Icon(
+                                          Icons.star_rounded,
+                                          size: 16,
+                                          color: AppColors.brassDark,
+                                        ),
+                                        const SizedBox(width: 2),
+                                        Text(
+                                          '${r['rating']}',
+                                          style: const TextStyle(
+                                            fontWeight: FontWeight.w700,
+                                            color: AppColors.brassDark,
+                                          ),
+                                        ),
+                                      ],
+                                    ),
+                                  ],
+                                ),
+                                const SizedBox(height: AppSpacing.xs),
+                                Text(
+                                  r['comment']?.toString() ?? '',
+                                  style: AppTextStyles.bodyMuted,
+                                ),
+                              ],
+                            ),
                           ),
-                        )),
-                  const SizedBox(height: 80),
-                ],
+                        ),
+                      ),
+                    const SizedBox(height: 80),
+                  ],
+                ),
               ),
             ),
           ),
@@ -358,55 +344,56 @@ class _ProviderDetailScreenState extends State<ProviderDetailScreen> {
       bottomNavigationBar: isSelf
           ? null
           : Container(
-              padding: const EdgeInsets.all(16),
+              padding: const EdgeInsets.all(AppSpacing.lg),
               decoration: const BoxDecoration(
                 color: AppColors.panel,
                 border: Border(top: BorderSide(color: AppColors.line)),
               ),
-              child: Row(
-                children: [
-                  Expanded(
-                    child: OutlinedButton.icon(
-                      icon: const Icon(Icons.chat_bubble_outline),
-                      label: Text(lang.t('message')),
-                      style: OutlinedButton.styleFrom(
-                        foregroundColor: AppColors.slate,
-                        side: const BorderSide(color: AppColors.line),
+              child: SafeArea(
+                top: false,
+                child: ResponsiveContentFrame(
+                  maxWidth: 780,
+                  child: Row(
+                    children: [
+                      Expanded(
+                        child: OutlinedButton.icon(
+                          icon: const Icon(Icons.chat_bubble_outline_rounded),
+                          label: Text(lang.t('message')),
+                          onPressed: () {
+                            if (currentUser == null) {
+                              ScaffoldMessenger.of(context).showSnackBar(
+                                SnackBar(content: Text(lang.t('sign_in_required_msg'))),
+                              );
+                              return;
+                            }
+                            Navigator.push(
+                              context,
+                              MaterialPageRoute(
+                                builder: (_) => KarigorDirectChatScreen(karigor: p),
+                              ),
+                            );
+                          },
+                        ),
                       ),
-                      onPressed: () {
-                        if (currentUser == null) {
-                          ScaffoldMessenger.of(context).showSnackBar(
-                            const SnackBar(content: Text('Please login to start a conversation.')),
-                          );
-                          return;
-                        }
-                        Navigator.push(
-                          context,
-                          MaterialPageRoute(
-                            builder: (_) => KarigorDirectChatScreen(karigor: p),
-                          ),
-                        );
-                      },
-                    ),
+                      const SizedBox(width: AppSpacing.sm + 2),
+                      Expanded(
+                        child: ElevatedButton.icon(
+                          icon: const Icon(Icons.send_rounded),
+                          label: Text(lang.t('book_now')),
+                          onPressed: () {
+                            if (currentUser == null) {
+                              ScaffoldMessenger.of(context).showSnackBar(
+                                SnackBar(content: Text(lang.t('sign_in_required_msg'))),
+                              );
+                              return;
+                            }
+                            RequestJobModal.show(context, karigor: p);
+                          },
+                        ),
+                      ),
+                    ],
                   ),
-                  const SizedBox(width: 10),
-                  Expanded(
-                    child: ElevatedButton.icon(
-                      icon: const Icon(Icons.send_rounded),
-                      label: Text(lang.t('book_now')),
-                      style: ElevatedButton.styleFrom(backgroundColor: AppColors.terracotta),
-                      onPressed: () {
-                        if (currentUser == null) {
-                          ScaffoldMessenger.of(context).showSnackBar(
-                            const SnackBar(content: Text('Please login to send a booking request.')),
-                          );
-                          return;
-                        }
-                        RequestJobModal.show(context, karigor: p);
-                      },
-                    ),
-                  ),
-                ],
+                ),
               ),
             ),
     );
@@ -416,12 +403,12 @@ class _ProviderDetailScreenState extends State<ProviderDetailScreen> {
     return Row(
       children: [
         Icon(icon, size: 18, color: AppColors.slate),
-        const SizedBox(width: 8),
-        Text('$label: ', style: const TextStyle(color: AppColors.inkSoft, fontSize: 13)),
+        const SizedBox(width: AppSpacing.sm),
+        Text('$label: ', style: AppTextStyles.bodyMuted),
         Expanded(
           child: Text(
             value,
-            style: const TextStyle(fontWeight: FontWeight.w600, color: AppColors.ink, fontSize: 13.5),
+            style: AppTextStyles.body.copyWith(fontWeight: FontWeight.w600),
           ),
         ),
       ],

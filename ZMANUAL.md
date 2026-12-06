@@ -187,3 +187,33 @@ No additional manual setup required for Phase 4.
 
 - **Runtime User Action Only (Not Setup):**
   - When a user taps **Auto Detect Location** inside Location Settings, Profile Edit, Home, or Service Request creation, Android/iOS will prompt once for foreground location access (`ACCESS_FINE_LOCATION` / `NSLocationWhenInUseUsageDescription`) so GPS coordinates can be read and shown in a confirmation dialog before saving. If denied or offline, manual Division → District → Upazila → Area selection works without any permissions.
+
+---
+
+## Phase 7: Complete UI/UX Redesign & Visual Polish
+
+**Status:** Completed
+
+**No additional manual setup required for Phase 7.** All Phase 7 improvements are in the Flutter presentation layer (`karigor_khoj/lib/theme/`, `karigor_khoj/lib/widgets/`, `karigor_khoj/lib/screens/`, `karigor_khoj/lib/l10n/`) and preserve 100% of Phases 1–6 Django REST Framework APIs, database schema, WebSocket/polling chat, Gemini AI, location privacy, and EN/BN persistence.
+
+- **Automated in Phase 7:**
+  - Centralized design tokens (`AppColors`, `AppSpacing`, `AppRadius`, `AppTextStyles`, `AppTheme.lightTheme`) in `karigor_khoj/lib/theme/app_theme.dart`.
+  - Shared UI primitives (`ResponsiveContentFrame`, `AppSectionHeader`, `AppSurfaceCard`, `AppStatusBadge`, `AppLoadingState`, `AppEmptyState`, `AppErrorState`, `showAppConfirmDialog`) and unified marketplace cards (`ServiceRequestSummaryCard`, `BookingSummaryCard`, `ProviderCard`).
+  - Responsive role-based navigation shells:
+    - **Seeker:** `Home`, `Explore Karigors`, `Service Requests`, `Bookings`, `Messages`, `Profile` (`NavigationBar` + `NavigationDrawer` on phones `< 720dp`, `NavigationRail` on tablets/wide screens `>= 720dp`).
+    - **Karigor:** `Dashboard`, `Find Service Requests`, `My Services`, `Bookings`, `Messages`, `Profile` (`NavigationBar` + `NavigationDrawer` on phones `< 720dp`, `NavigationRail` on tablets/wide screens `>= 720dp`).
+  - Full Bangla/English translation coverage across navigation, empty/error states, confirmation dialogs, AI presets, and profile sections in `karigor_khoj/lib/l10n/translations_en.dart` and `karigor_khoj/lib/l10n/translations_bn.dart`.
+
+### Verification Commands (Phase 7)
+- **Flutter analysis & tests (`karigor_khoj/`):**
+  ```powershell
+  cd karigor_khoj
+  flutter analyze
+  flutter test -r expanded
+  flutter build apk --debug
+  ```
+- **Django backend regression check (`karigor_backend/`):**
+  ```powershell
+  cd karigor_backend
+  .\venv\Scripts\python.exe manage.py test -v 2
+  ```

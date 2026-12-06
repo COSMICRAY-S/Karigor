@@ -4,6 +4,8 @@ import '../../models/service_request_model.dart';
 import '../../services/api_service.dart';
 import '../../services/language_provider.dart';
 import '../../theme/app_theme.dart';
+import '../../widgets/app_components.dart';
+import '../../widgets/service_cards.dart';
 
 class RequestHistoryScreen extends StatefulWidget {
   const RequestHistoryScreen({super.key});
@@ -59,73 +61,73 @@ class _RequestHistoryScreenState extends State<RequestHistoryScreen> {
       appBar: AppBar(
         backgroundColor: AppColors.panel,
         foregroundColor: AppColors.ink,
-        title: Text(lang.t('request_history_title'), style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 17)),
+        title: Text(lang.t('request_history_title')),
         elevation: 0,
       ),
       body: Column(
         children: [
           Container(
             color: AppColors.panel,
-            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-            child: Row(
-              children: [
-                ChoiceChip(
-                  label: Text(lang.trStatus('completed')),
-                  selected: !_showArchived,
-                  onSelected: (_) {
-                    setState(() => _showArchived = false);
-                    _load();
-                  },
-                ),
-                const SizedBox(width: 8),
-                ChoiceChip(
-                  label: Text(lang.t('archived_label')),
-                  selected: _showArchived,
-                  onSelected: (_) {
-                    setState(() => _showArchived = true);
-                    _load();
-                  },
-                ),
-              ],
+            padding: const EdgeInsets.symmetric(
+              horizontal: AppSpacing.lg,
+              vertical: AppSpacing.sm,
+            ),
+            child: ResponsiveContentFrame(
+              maxWidth: 820,
+              child: Row(
+                children: [
+                  ChoiceChip(
+                    label: Text(lang.trStatus('completed')),
+                    selected: !_showArchived,
+                    onSelected: (_) {
+                      setState(() => _showArchived = false);
+                      _load();
+                    },
+                  ),
+                  const SizedBox(width: AppSpacing.sm),
+                  ChoiceChip(
+                    label: Text(lang.t('archived_label')),
+                    selected: _showArchived,
+                    onSelected: (_) {
+                      setState(() => _showArchived = true);
+                      _load();
+                    },
+                  ),
+                ],
+              ),
             ),
           ),
           const Divider(height: 1, color: AppColors.line),
           Expanded(
             child: _isLoading
-                ? const Center(child: CircularProgressIndicator(color: AppColors.terracotta))
+                ? const AppLoadingState()
                 : _error != null
-                    ? Center(
-                        child: Column(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            Text(_error!),
-                            const SizedBox(height: 10),
-                            ElevatedButton(onPressed: _load, child: Text(lang.t('retry'))),
-                          ],
-                        ),
+                    ? AppErrorState(
+                        message: _error!,
+                        retryLabel: lang.t('retry'),
+                        onRetry: _load,
                       )
                     : _items.isEmpty
-                        ? Center(
-                            child: Text(lang.t('no_requests_found'), style: const TextStyle(color: AppColors.inkSoft)),
+                        ? AppEmptyState(
+                            icon: Icons.history_rounded,
+                            title: lang.t('no_requests_found'),
                           )
                         : RefreshIndicator(
+                            color: AppColors.terracotta,
                             onRefresh: _load,
                             child: ListView.builder(
-                              padding: const EdgeInsets.all(16),
+                              padding: const EdgeInsets.all(AppSpacing.lg),
                               itemCount: _items.length,
                               itemBuilder: (_, i) {
                                 final sr = _items[i];
-                                return Card(
-                                  margin: const EdgeInsets.only(bottom: 12),
-                                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
-                                  child: ListTile(
-                                    title: Text(sr.title.isNotEmpty ? sr.title : sr.description,
-                                        style: const TextStyle(fontWeight: FontWeight.bold)),
-                                    subtitle: Text(
-                                      '${lang.trStatus(sr.status)} · ৳${sr.budgetAmount.toInt()}'
-                                      '${sr.selectedKarigorName.isNotEmpty ? ' · ${sr.selectedKarigorName}' : ''}',
-                                    ),
-                                    trailing: const Icon(Icons.chevron_right),
+                                return ResponsiveContentFrame(
+                                  maxWidth: 820,
+                                  padding: const EdgeInsets.only(
+                                    bottom: AppSpacing.md,
+                                  ),
+                                  child: ServiceRequestSummaryCard(
+                                    request: sr,
+                                    lang: lang,
                                     onTap: () async {
                                       await Navigator.pushNamed(
                                         context,

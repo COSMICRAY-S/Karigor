@@ -9,6 +9,7 @@ import '../../services/api_service.dart';
 import '../../services/auth_provider.dart';
 import '../../services/language_provider.dart';
 import '../../theme/app_theme.dart';
+import '../../widgets/app_components.dart';
 import '../../widgets/profile_avatar.dart';
 
 class KarigorDirectChatScreen extends StatefulWidget {
@@ -32,7 +33,8 @@ class KarigorDirectChatScreen extends StatefulWidget {
   });
 
   @override
-  State<KarigorDirectChatScreen> createState() => _KarigorDirectChatScreenState();
+  State<KarigorDirectChatScreen> createState() =>
+      _KarigorDirectChatScreenState();
 }
 
 class _KarigorDirectChatScreenState extends State<KarigorDirectChatScreen> {
@@ -54,8 +56,10 @@ class _KarigorDirectChatScreenState extends State<KarigorDirectChatScreen> {
   Timer? _reconnectTimer;
   int _clientSeq = 0;
 
-  String get _peerName => widget.karigor?.name ?? widget.participantName ?? 'User';
-  String? get _peerAvatar => widget.karigor?.avatarUrl ?? widget.participantAvatarUrl;
+  String get _peerName =>
+      widget.karigor?.name ?? widget.participantName ?? 'User';
+  String? get _peerAvatar =>
+      widget.karigor?.avatarUrl ?? widget.participantAvatarUrl;
 
   @override
   void initState() {
@@ -91,7 +95,8 @@ class _KarigorDirectChatScreenState extends State<KarigorDirectChatScreen> {
           serviceRequestId: widget.serviceRequestId,
           bookingId: widget.bookingId,
         );
-        _conversationId = conv['id'] is int ? conv['id'] : int.tryParse('${conv['id']}');
+        _conversationId =
+            conv['id'] is int ? conv['id'] : int.tryParse('${conv['id']}');
       }
 
       if (_conversationId == null) {
@@ -129,7 +134,8 @@ class _KarigorDirectChatScreenState extends State<KarigorDirectChatScreen> {
     _wsSub?.cancel();
     _channel?.sink.close();
 
-    final uri = ApiService.buildWebSocketUri('/ws/conversations/$_conversationId/');
+    final uri =
+        ApiService.buildWebSocketUri('/ws/conversations/$_conversationId/');
     if (uri == null) return;
 
     try {
@@ -141,8 +147,11 @@ class _KarigorDirectChatScreenState extends State<KarigorDirectChatScreen> {
             final data = jsonDecode(raw.toString());
             if (data is! Map<String, dynamic>) return;
             final type = data['type'];
-            if (type == 'chat_message' && data['message'] is Map<String, dynamic>) {
-              final incoming = DirectMessageModel.fromJson(data['message'] as Map<String, dynamic>);
+            if (type == 'chat_message' &&
+                data['message'] is Map<String, dynamic>) {
+              final incoming = DirectMessageModel.fromJson(
+                data['message'] as Map<String, dynamic>,
+              );
               _mergeIncomingMessage(incoming);
             } else if (type == 'read_receipt') {
               if (!mounted) return;
@@ -151,7 +160,8 @@ class _KarigorDirectChatScreenState extends State<KarigorDirectChatScreen> {
               if (readerId != myId) {
                 setState(() {
                   _messages = _messages
-                      .map((m) => m.senderId == myId ? m.copyWith(isRead: true) : m)
+                      .map((m) =>
+                          m.senderId == myId ? m.copyWith(isRead: true) : m)
                       .toList();
                 });
               }
@@ -194,7 +204,8 @@ class _KarigorDirectChatScreenState extends State<KarigorDirectChatScreen> {
         ? serverMessages.map((m) => m.id).reduce((a, b) => a > b ? a : b)
         : 0;
     try {
-      final fresh = await ApiService.getNewConversationMessages(_conversationId!, afterId);
+      final fresh =
+          await ApiService.getNewConversationMessages(_conversationId!, afterId);
       if (fresh.isNotEmpty && mounted) {
         for (final msg in fresh) {
           _mergeIncomingMessage(msg);
@@ -215,7 +226,9 @@ class _KarigorDirectChatScreenState extends State<KarigorDirectChatScreen> {
         next[idxById] = incoming;
         merged = true;
       } else if (incoming.clientMessageId.isNotEmpty) {
-        final idxByClient = next.indexWhere((m) => m.clientMessageId == incoming.clientMessageId);
+        final idxByClient = next.indexWhere(
+          (m) => m.clientMessageId == incoming.clientMessageId,
+        );
         if (idxByClient != -1) {
           next[idxByClient] = incoming;
           merged = true;
@@ -246,8 +259,10 @@ class _KarigorDirectChatScreenState extends State<KarigorDirectChatScreen> {
         pageSize: 25,
       );
       if (!mounted) return;
-      final existingIds = _messages.where((m) => m.id > 0).map((m) => m.id).toSet();
-      final older = res.results.where((m) => !existingIds.contains(m.id)).toList();
+      final existingIds =
+          _messages.where((m) => m.id > 0).map((m) => m.id).toSet();
+      final older =
+          res.results.where((m) => !existingIds.contains(m.id)).toList();
       setState(() {
         _messages = [...older, ..._messages];
         _loadedPage = nextPage;
@@ -262,11 +277,17 @@ class _KarigorDirectChatScreenState extends State<KarigorDirectChatScreen> {
   void _scrollToBottom() {
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (_scrollController.hasClients) {
-        _scrollController.animateTo(
-          _scrollController.position.maxScrollExtent + 80,
-          duration: const Duration(milliseconds: 250),
-          curve: Curves.easeOut,
-        );
+        final disableAnimations = MediaQuery.disableAnimationsOf(context);
+        if (disableAnimations) {
+          _scrollController
+              .jumpTo(_scrollController.position.maxScrollExtent + 80);
+        } else {
+          _scrollController.animateTo(
+            _scrollController.position.maxScrollExtent + 80,
+            duration: const Duration(milliseconds: 220),
+            curve: Curves.easeOut,
+          );
+        }
       }
     });
   }
@@ -277,7 +298,8 @@ class _KarigorDirectChatScreenState extends State<KarigorDirectChatScreen> {
     _textController.clear();
 
     final myId = context.read<AuthProvider>().currentUser?.id ?? 0;
-    final clientId = 'msg_${DateTime.now().microsecondsSinceEpoch}_${_clientSeq++}';
+    final clientId =
+        'msg_${DateTime.now().microsecondsSinceEpoch}_${_clientSeq++}';
     final optimistic = DirectMessageModel(
       id: -(_clientSeq + 1),
       conversationId: _conversationId!,
@@ -306,9 +328,11 @@ class _KarigorDirectChatScreenState extends State<KarigorDirectChatScreen> {
       if (!mounted) return;
       setState(() {
         _messages = _messages
-            .map((m) => m.clientMessageId == msg.clientMessageId
-                ? m.copyWith(isSending: false, isFailed: true)
-                : m)
+            .map(
+              (m) => m.clientMessageId == msg.clientMessageId
+                  ? m.copyWith(isSending: false, isFailed: true)
+                  : m,
+            )
             .toList();
       });
     }
@@ -317,9 +341,11 @@ class _KarigorDirectChatScreenState extends State<KarigorDirectChatScreen> {
   Future<void> _retryMessage(DirectMessageModel failed) async {
     setState(() {
       _messages = _messages
-          .map((m) => m.clientMessageId == failed.clientMessageId
-              ? m.copyWith(isSending: true, isFailed: false)
-              : m)
+          .map(
+            (m) => m.clientMessageId == failed.clientMessageId
+                ? m.copyWith(isSending: true, isFailed: false)
+                : m,
+          )
           .toList();
     });
     await _dispatchSend(failed);
@@ -337,13 +363,17 @@ class _KarigorDirectChatScreenState extends State<KarigorDirectChatScreen> {
     final currentUserId = context.watch<AuthProvider>().currentUser?.id;
 
     final quickChips = lang.isEnglish
-        ? ['When can you arrive?', 'What is the estimated cost?', 'Sharing my location']
+        ? [
+            'When can you arrive?',
+            'What is the estimated cost?',
+            'Sharing my location',
+          ]
         : ['আপনি কখন আসতে পারবেন?', 'খরচ কেমন হবে?', 'ঠিকানা পাঠাচ্ছি'];
 
     return Scaffold(
       backgroundColor: AppColors.clayBg,
       appBar: AppBar(
-        backgroundColor: const Color(0xFF2A4740),
+        backgroundColor: AppColors.slate,
         foregroundColor: Colors.white,
         elevation: 0,
         titleSpacing: 0,
@@ -353,27 +383,48 @@ class _KarigorDirectChatScreenState extends State<KarigorDirectChatScreen> {
               imageUrl: _peerAvatar,
               name: _peerName,
               size: 36,
-              borderRadius: 10,
+              borderRadius: AppRadius.sm + 2,
               fallbackGradient: AppColors.brassGradient,
             ),
-            const SizedBox(width: 10),
+            const SizedBox(width: AppSpacing.md),
             Expanded(
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Text(
                     _peerName,
-                    style: const TextStyle(color: Colors.white, fontSize: 15, fontWeight: FontWeight.bold),
+                    style: const TextStyle(
+                      color: Colors.white,
+                      fontSize: 15.5,
+                      fontWeight: FontWeight.w700,
+                    ),
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                   ),
-                  Text(
-                    _isWsConnected
-                        ? '● Live'
-                        : (widget.karigor != null
-                            ? (widget.karigor!.isOnline ? lang.t('online') : lang.t('offline'))
-                            : '● Sync'),
-                    style: TextStyle(color: Colors.white.withValues(alpha: 0.8), fontSize: 11),
+                  Row(
+                    children: [
+                      Icon(
+                        Icons.circle,
+                        size: 8,
+                        color: _isWsConnected
+                            ? const Color(0xFF81E6A8)
+                            : Colors.white60,
+                      ),
+                      const SizedBox(width: 5),
+                      Text(
+                        _isWsConnected
+                            ? lang.t('connection_live')
+                            : (widget.karigor != null
+                                ? (widget.karigor!.isOnline
+                                    ? lang.t('online')
+                                    : lang.t('offline'))
+                                : lang.t('connection_syncing')),
+                        style: TextStyle(
+                          color: Colors.white.withValues(alpha: 0.85),
+                          fontSize: 11.5,
+                        ),
+                      ),
+                    ],
                   ),
                 ],
               ),
@@ -382,7 +433,8 @@ class _KarigorDirectChatScreenState extends State<KarigorDirectChatScreen> {
         ),
         actions: [
           IconButton(
-            icon: const Icon(Icons.refresh),
+            icon: const Icon(Icons.refresh_rounded),
+            tooltip: lang.t('retry'),
             onPressed: _initConversation,
           ),
         ],
@@ -391,56 +443,59 @@ class _KarigorDirectChatScreenState extends State<KarigorDirectChatScreen> {
         children: [
           Expanded(
             child: _isLoading
-                ? const Center(child: CircularProgressIndicator(color: AppColors.terracotta))
+                ? const AppLoadingState()
                 : _error != null
-                    ? Center(
-                        child: Padding(
-                          padding: const EdgeInsets.all(24),
-                          child: Column(
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              Text(_error!, textAlign: TextAlign.center),
-                              const SizedBox(height: 12),
-                              ElevatedButton(onPressed: _initConversation, child: Text(lang.t('retry'))),
-                            ],
-                          ),
-                        ),
+                    ? AppErrorState(
+                        message: _error!,
+                        retryLabel: lang.t('retry'),
+                        onRetry: _initConversation,
                       )
                     : _messages.isEmpty
-                        ? Center(
-                            child: Text(
-                              lang.isEnglish
-                                  ? 'Start the conversation with $_peerName'
-                                  : '$_peerName-এর সাথে কথা শুরু করুন',
-                              style: const TextStyle(color: AppColors.inkSoft),
-                            ),
+                        ? AppEmptyState(
+                            icon: Icons.chat_bubble_outline_rounded,
+                            title: _peerName,
+                            subtitle: lang.t('write_message_hint'),
                           )
                         : ListView.builder(
                             controller: _scrollController,
-                            padding: const EdgeInsets.all(16),
+                            padding: const EdgeInsets.all(AppSpacing.lg),
                             itemCount: _messages.length + (_hasOlder ? 1 : 0),
                             itemBuilder: (context, idx) {
                               if (_hasOlder && idx == 0) {
                                 return Padding(
-                                  padding: const EdgeInsets.only(bottom: 12),
+                                  padding: const EdgeInsets.only(
+                                    bottom: AppSpacing.md,
+                                  ),
                                   child: Center(
                                     child: _isLoadingOlder
                                         ? const SizedBox(
                                             width: 20,
                                             height: 20,
-                                            child: CircularProgressIndicator(strokeWidth: 2),
+                                            child: CircularProgressIndicator(
+                                              strokeWidth: 2,
+                                            ),
                                           )
                                         : TextButton.icon(
-                                            icon: const Icon(Icons.history, size: 16),
-                                            label: Text(lang.t('load_older_messages')),
+                                            icon: const Icon(
+                                              Icons.history_rounded,
+                                              size: 16,
+                                            ),
+                                            label: Text(
+                                              lang.t('load_older_messages'),
+                                            ),
                                             onPressed: _loadOlderMessages,
                                           ),
                                   ),
                                 );
                               }
-                              final msg = _messages[_hasOlder ? idx - 1 : idx];
-                              final isMine = currentUserId != null && msg.senderId == currentUserId;
-                              return _buildBubble(msg, isMine, lang);
+                              final msg =
+                                  _messages[_hasOlder ? idx - 1 : idx];
+                              final isMine = currentUserId != null &&
+                                  msg.senderId == currentUserId;
+                              return ResponsiveContentFrame(
+                                maxWidth: 820,
+                                child: _buildBubble(msg, isMine, lang),
+                              );
                             },
                           ),
           ),
@@ -448,56 +503,79 @@ class _KarigorDirectChatScreenState extends State<KarigorDirectChatScreen> {
             height: 40,
             child: ListView.separated(
               scrollDirection: Axis.horizontal,
-              padding: const EdgeInsets.symmetric(horizontal: 14),
+              padding: const EdgeInsets.symmetric(horizontal: AppSpacing.md + 2),
               itemCount: quickChips.length,
-              separatorBuilder: (_, __) => const SizedBox(width: 8),
+              separatorBuilder: (_, __) => const SizedBox(width: AppSpacing.sm),
               itemBuilder: (context, i) => ActionChip(
                 label: Text(quickChips[i]),
                 backgroundColor: AppColors.panel,
                 side: const BorderSide(color: AppColors.line),
-                labelStyle: const TextStyle(color: AppColors.slate, fontSize: 12),
+                labelStyle:
+                    const TextStyle(color: AppColors.slate, fontSize: 12),
                 onPressed: () => _send(quickChips[i]),
               ),
             ),
           ),
-          const SizedBox(height: 8),
+          const SizedBox(height: AppSpacing.sm),
           Container(
-            padding: const EdgeInsets.fromLTRB(14, 10, 14, 14),
+            padding: const EdgeInsets.fromLTRB(
+              AppSpacing.md + 2,
+              AppSpacing.sm + 2,
+              AppSpacing.md + 2,
+              AppSpacing.md + 2,
+            ),
             decoration: const BoxDecoration(
               color: AppColors.panel,
               border: Border(top: BorderSide(color: AppColors.line)),
             ),
-            child: Row(
-              children: [
-                Expanded(
-                  child: TextField(
-                    controller: _textController,
-                    decoration: InputDecoration(
-                      hintText: lang.t('write_message_hint'),
-                      filled: true,
-                      fillColor: AppColors.clayBg,
-                      contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-                      border: OutlineInputBorder(
-                        borderRadius: BorderRadius.circular(24),
-                        borderSide: const BorderSide(color: AppColors.line),
+            child: SafeArea(
+              top: false,
+              child: ResponsiveContentFrame(
+                maxWidth: 820,
+                child: Row(
+                  children: [
+                    Expanded(
+                      child: TextField(
+                        controller: _textController,
+                        textInputAction: TextInputAction.send,
+                        decoration: InputDecoration(
+                          hintText: lang.t('write_message_hint'),
+                          filled: true,
+                          fillColor: AppColors.clayBg,
+                          contentPadding: const EdgeInsets.symmetric(
+                            horizontal: AppSpacing.lg,
+                            vertical: AppSpacing.md,
+                          ),
+                          border: OutlineInputBorder(
+                            borderRadius:
+                                BorderRadius.circular(AppRadius.pill),
+                            borderSide: const BorderSide(color: AppColors.line),
+                          ),
+                        ),
+                        onSubmitted: (_) => _send(),
                       ),
                     ),
-                    onSubmitted: (_) => _send(),
-                  ),
+                    const SizedBox(width: AppSpacing.sm),
+                    Material(
+                      color: AppColors.terracotta,
+                      shape: const CircleBorder(),
+                      child: InkWell(
+                        onTap: () => _send(),
+                        customBorder: const CircleBorder(),
+                        child: const SizedBox(
+                          width: 44,
+                          height: 44,
+                          child: Icon(
+                            Icons.send_rounded,
+                            color: Colors.white,
+                            size: 20,
+                          ),
+                        ),
+                      ),
+                    ),
+                  ],
                 ),
-                const SizedBox(width: 8),
-                InkWell(
-                  onTap: () => _send(),
-                  borderRadius: BorderRadius.circular(24),
-                  child: Container(
-                    width: 44,
-                    height: 44,
-                    decoration: const BoxDecoration(color: AppColors.terracotta, shape: BoxShape.circle),
-                    alignment: Alignment.center,
-                    child: const Icon(Icons.send_rounded, color: Colors.white, size: 20),
-                  ),
-                ),
-              ],
+              ),
             ),
           ),
         ],
@@ -505,32 +583,42 @@ class _KarigorDirectChatScreenState extends State<KarigorDirectChatScreen> {
     );
   }
 
-  Widget _buildBubble(DirectMessageModel msg, bool isMine, LanguageProvider lang) {
+  Widget _buildBubble(
+    DirectMessageModel msg,
+    bool isMine,
+    LanguageProvider lang,
+  ) {
     final timeStr = _formatTime(msg.createdAt);
 
     return Container(
-      margin: const EdgeInsets.only(bottom: 10),
+      margin: const EdgeInsets.only(bottom: AppSpacing.sm + 2),
       alignment: isMine ? Alignment.centerRight : Alignment.centerLeft,
       child: GestureDetector(
         onTap: msg.isFailed ? () => _retryMessage(msg) : null,
         child: Container(
-          constraints: BoxConstraints(maxWidth: MediaQuery.of(context).size.width * 0.78),
-          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+          constraints: BoxConstraints(
+            maxWidth: MediaQuery.of(context).size.width * 0.78,
+          ),
+          padding: const EdgeInsets.symmetric(
+            horizontal: AppSpacing.md + 2,
+            vertical: AppSpacing.sm + 2,
+          ),
           decoration: BoxDecoration(
             color: msg.isFailed
-                ? AppColors.danger.withValues(alpha: 0.85)
+                ? AppColors.danger
                 : (isMine ? AppColors.terracotta : AppColors.panel),
             borderRadius: BorderRadius.only(
-              topLeft: const Radius.circular(18),
-              topRight: const Radius.circular(18),
-              bottomLeft: Radius.circular(isMine ? 18 : 4),
-              bottomRight: Radius.circular(isMine ? 4 : 18),
+              topLeft: const Radius.circular(AppRadius.lg),
+              topRight: const Radius.circular(AppRadius.lg),
+              bottomLeft: Radius.circular(isMine ? AppRadius.lg : 4),
+              bottomRight: Radius.circular(isMine ? 4 : AppRadius.lg),
             ),
             border: isMine ? null : Border.all(color: AppColors.line),
-            boxShadow: isMine ? null : AppTheme.softShadow,
+            boxShadow: isMine ? null : AppTheme.subtleShadow,
           ),
           child: Column(
-            crossAxisAlignment: isMine ? CrossAxisAlignment.end : CrossAxisAlignment.start,
+            crossAxisAlignment:
+                isMine ? CrossAxisAlignment.end : CrossAxisAlignment.start,
             children: [
               if (!isMine && msg.senderName.isNotEmpty)
                 Padding(
@@ -538,8 +626,8 @@ class _KarigorDirectChatScreenState extends State<KarigorDirectChatScreen> {
                   child: Text(
                     msg.senderName,
                     style: const TextStyle(
-                      fontSize: 10.5,
-                      fontWeight: FontWeight.bold,
+                      fontSize: 11,
+                      fontWeight: FontWeight.w700,
                       color: AppColors.terracotta,
                     ),
                   ),
@@ -559,7 +647,11 @@ class _KarigorDirectChatScreenState extends State<KarigorDirectChatScreen> {
                   if (msg.isFailed)
                     Text(
                       lang.t('sending_failed_tap_retry'),
-                      style: const TextStyle(color: Colors.white, fontSize: 10.5, fontWeight: FontWeight.bold),
+                      style: const TextStyle(
+                        color: Colors.white,
+                        fontSize: 10.5,
+                        fontWeight: FontWeight.bold,
+                      ),
                     )
                   else ...[
                     if (timeStr.isNotEmpty)
@@ -567,17 +659,19 @@ class _KarigorDirectChatScreenState extends State<KarigorDirectChatScreen> {
                         timeStr,
                         style: TextStyle(
                           fontSize: 10,
-                          color: isMine ? Colors.white70 : AppColors.inkSoft,
+                          color: isMine ? Colors.white70 : AppColors.inkMuted,
                         ),
                       ),
                     if (isMine) ...[
                       const SizedBox(width: 4),
                       Icon(
                         msg.isSending
-                            ? Icons.access_time
-                            : (msg.isRead ? Icons.done_all : Icons.done),
+                            ? Icons.access_time_rounded
+                            : (msg.isRead ? Icons.done_all_rounded : Icons.done_rounded),
                         size: 13,
-                        color: msg.isRead ? Colors.lightBlueAccent : Colors.white70,
+                        color: msg.isRead
+                            ? Colors.lightBlueAccent
+                            : Colors.white70,
                       ),
                     ],
                   ],

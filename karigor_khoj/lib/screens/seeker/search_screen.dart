@@ -4,6 +4,7 @@ import '../../models/provider_model.dart';
 import '../../services/api_service.dart';
 import '../../services/language_provider.dart';
 import '../../theme/app_theme.dart';
+import '../../widgets/app_components.dart';
 import '../../widgets/bangladesh_location_selector.dart';
 import '../../widgets/provider_card.dart';
 
@@ -27,7 +28,10 @@ class _SearchScreenState extends State<SearchScreen> {
 
   Future<void> _search(String query) async {
     final trimmed = query.trim();
-    if (trimmed.isEmpty && _filterDivision == null && _filterDistrict == null && _filterUpazila == null) {
+    if (trimmed.isEmpty &&
+        _filterDivision == null &&
+        _filterDistrict == null &&
+        _filterUpazila == null) {
       return;
     }
     setState(() {
@@ -71,62 +75,69 @@ class _SearchScreenState extends State<SearchScreen> {
       isScrollControlled: true,
       builder: (ctx) => StatefulBuilder(
         builder: (ctx, setModalState) => Padding(
-          padding: EdgeInsets.fromLTRB(20, 20, 20, MediaQuery.of(ctx).viewInsets.bottom + 24),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Text(lang.t('filter_by_location_title'),
-                  style: const TextStyle(fontSize: 16, fontWeight: FontWeight.bold)),
-              const SizedBox(height: 12),
-              BangladeshLocationSelector(
-                division: tempDiv,
-                district: tempDist,
-                upazila: tempUp,
-                showAddressField: false,
-                allowClearAll: true,
-                onDivisionChanged: (v) => setModalState(() => tempDiv = v),
-                onDistrictChanged: (v) => setModalState(() => tempDist = v),
-                onUpazilaChanged: (v) => setModalState(() => tempUp = v),
-              ),
-              const SizedBox(height: 14),
-              Row(
-                children: [
-                  Expanded(
-                    child: OutlinedButton(
-                      onPressed: () {
-                        Navigator.pop(ctx);
-                        setState(() {
-                          _filterDivision = null;
-                          _filterDistrict = null;
-                          _filterUpazila = null;
-                        });
-                        if (_searchController.text.trim().isNotEmpty) {
+          padding: EdgeInsets.fromLTRB(
+            AppSpacing.xl,
+            AppSpacing.xl,
+            AppSpacing.xl,
+            MediaQuery.of(ctx).viewInsets.bottom + AppSpacing.xxl,
+          ),
+          child: ResponsiveContentFrame(
+            maxWidth: 520,
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Text(lang.t('filter_by_location_title'), style: AppTextStyles.h2),
+                const SizedBox(height: AppSpacing.md),
+                BangladeshLocationSelector(
+                  division: tempDiv,
+                  district: tempDist,
+                  upazila: tempUp,
+                  showAddressField: false,
+                  allowClearAll: true,
+                  onDivisionChanged: (v) => setModalState(() => tempDiv = v),
+                  onDistrictChanged: (v) => setModalState(() => tempDist = v),
+                  onUpazilaChanged: (v) => setModalState(() => tempUp = v),
+                ),
+                const SizedBox(height: AppSpacing.lg),
+                Row(
+                  children: [
+                    Expanded(
+                      child: OutlinedButton(
+                        onPressed: () {
+                          Navigator.pop(ctx);
+                          setState(() {
+                            _filterDivision = null;
+                            _filterDistrict = null;
+                            _filterUpazila = null;
+                          });
+                          if (_searchController.text.trim().isNotEmpty) {
+                            _search(_searchController.text);
+                          }
+                        },
+                        child: Text(lang.t('clear_filters_btn')),
+                      ),
+                    ),
+                    const SizedBox(width: AppSpacing.md),
+                    Expanded(
+                      flex: 2,
+                      child: ElevatedButton(
+                        onPressed: () {
+                          Navigator.pop(ctx);
+                          setState(() {
+                            _filterDivision = tempDiv;
+                            _filterDistrict = tempDist;
+                            _filterUpazila = tempUp;
+                          });
                           _search(_searchController.text);
-                        }
-                      },
-                      child: Text(lang.t('clear_filters_btn')),
+                        },
+                        child: Text(lang.t('apply_filter_btn')),
+                      ),
                     ),
-                  ),
-                  const SizedBox(width: 12),
-                  Expanded(
-                    flex: 2,
-                    child: ElevatedButton(
-                      onPressed: () {
-                        Navigator.pop(ctx);
-                        setState(() {
-                          _filterDivision = tempDiv;
-                          _filterDistrict = tempDist;
-                          _filterUpazila = tempUp;
-                        });
-                        _search(_searchController.text);
-                      },
-                      child: Text(lang.t('apply_filter_btn')),
-                    ),
-                  ),
-                ],
-              ),
-            ],
+                  ],
+                ),
+              ],
+            ),
           ),
         ),
       ),
@@ -176,7 +187,7 @@ class _SearchScreenState extends State<SearchScreen> {
             onPressed: _openLocationFilter,
           ),
           IconButton(
-            icon: const Icon(Icons.search, color: AppColors.terracotta),
+            icon: const Icon(Icons.search_rounded, color: AppColors.terracotta),
             onPressed: () => _search(_searchController.text),
           ),
         ],
@@ -185,17 +196,20 @@ class _SearchScreenState extends State<SearchScreen> {
         children: [
           Container(
             color: AppColors.panel,
-            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
+            padding: const EdgeInsets.symmetric(
+              horizontal: AppSpacing.lg,
+              vertical: AppSpacing.xs,
+            ),
             child: SingleChildScrollView(
               scrollDirection: Axis.horizontal,
               child: Row(
                 children: [
                   _sortChip(lang.t('sort_rating'), 'rating'),
-                  const SizedBox(width: 6),
+                  const SizedBox(width: AppSpacing.xs),
                   _sortChip(lang.t('sort_status'), 'status'),
-                  const SizedBox(width: 6),
+                  const SizedBox(width: AppSpacing.xs),
                   _sortChip(lang.t('sort_rate'), 'hourly_rate'),
-                  const SizedBox(width: 6),
+                  const SizedBox(width: AppSpacing.xs),
                   _sortChip(lang.t('sort_experience'), 'experience'),
                 ],
               ),
@@ -204,48 +218,32 @@ class _SearchScreenState extends State<SearchScreen> {
           const Divider(height: 1, color: AppColors.line),
           Expanded(
             child: _isLoading
-                ? const Center(child: CircularProgressIndicator(color: AppColors.terracotta))
+                ? const AppLoadingState()
                 : _error != null
-                    ? Center(
-                        child: Column(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            Text(_error!, textAlign: TextAlign.center),
-                            const SizedBox(height: 10),
-                            ElevatedButton(
-                              onPressed: () => _search(_searchController.text),
-                              child: Text(lang.t('retry')),
-                            ),
-                          ],
-                        ),
+                    ? AppErrorState(
+                        message: _error!,
+                        retryLabel: lang.t('retry'),
+                        onRetry: () => _search(_searchController.text),
                       )
                     : !_hasSearched
-                        ? Center(
-                            child: Column(
-                              mainAxisAlignment: MainAxisAlignment.center,
-                              children: [
-                                const Icon(Icons.search, size: 64, color: AppColors.inkSoft),
-                                const SizedBox(height: 12),
-                                Text(
-                                  lang.t('search_karigor_hint'),
-                                  textAlign: TextAlign.center,
-                                  style: const TextStyle(color: AppColors.inkSoft, fontSize: 14),
-                                ),
-                              ],
-                            ),
+                        ? AppEmptyState(
+                            icon: Icons.search_rounded,
+                            title: lang.t('browse_marketplace'),
+                            subtitle: lang.t('search_karigor_hint'),
                           )
                         : _results.isEmpty
-                            ? Center(
-                                child: Text(
-                                  lang.t('no_karigors_found'),
-                                  style: const TextStyle(color: AppColors.inkSoft),
-                                ),
+                            ? AppEmptyState(
+                                icon: Icons.person_search_outlined,
+                                title: lang.t('no_karigors_found'),
                               )
                             : ListView.builder(
-                                padding: const EdgeInsets.all(16),
+                                padding: const EdgeInsets.all(AppSpacing.lg),
                                 itemCount: _results.length,
-                                itemBuilder: (_, i) => Padding(
-                                  padding: const EdgeInsets.only(bottom: 12),
+                                itemBuilder: (_, i) => ResponsiveContentFrame(
+                                  maxWidth: 820,
+                                  padding: const EdgeInsets.only(
+                                    bottom: AppSpacing.md,
+                                  ),
                                   child: ProviderCard(
                                     provider: _results[i],
                                     onTap: () => Navigator.pushNamed(

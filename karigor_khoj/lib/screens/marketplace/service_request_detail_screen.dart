@@ -6,6 +6,7 @@ import '../../services/api_service.dart';
 import '../../services/auth_provider.dart';
 import '../../services/language_provider.dart';
 import '../../theme/app_theme.dart';
+import '../../widgets/app_components.dart';
 import '../../widgets/profile_avatar.dart';
 import '../seeker/karigor_direct_chat_screen.dart';
 import 'service_request_form_screen.dart';
@@ -16,10 +17,12 @@ class ServiceRequestDetailScreen extends StatefulWidget {
   const ServiceRequestDetailScreen({super.key, required this.requestId});
 
   @override
-  State<ServiceRequestDetailScreen> createState() => _ServiceRequestDetailScreenState();
+  State<ServiceRequestDetailScreen> createState() =>
+      _ServiceRequestDetailScreenState();
 }
 
-class _ServiceRequestDetailScreenState extends State<ServiceRequestDetailScreen> {
+class _ServiceRequestDetailScreenState
+    extends State<ServiceRequestDetailScreen> {
   ServiceRequestModel? _request;
   List<ServiceApplicationModel> _applicants = [];
   bool _isLoading = true;
@@ -59,29 +62,28 @@ class _ServiceRequestDetailScreenState extends State<ServiceRequestDetailScreen>
     }
   }
 
-  Future<bool> _confirmDialog(String title, String message) async {
+  Future<bool> _confirmDialog(
+    String title,
+    String message, {
+    bool isDestructive = false,
+  }) async {
     final lang = context.read<LanguageProvider>();
-    final res = await showDialog<bool>(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        title: Text(title),
-        content: Text(message),
-        actions: [
-          TextButton(onPressed: () => Navigator.pop(ctx, false), child: Text(lang.t('cancel'))),
-          ElevatedButton(
-            style: ElevatedButton.styleFrom(backgroundColor: AppColors.terracotta),
-            onPressed: () => Navigator.pop(ctx, true),
-            child: const Text('OK'),
-          ),
-        ],
-      ),
+    return showAppConfirmDialog(
+      context,
+      title: title,
+      message: message,
+      cancelLabel: lang.t('cancel'),
+      confirmLabel: lang.t('ok_btn'),
+      isDestructive: isDestructive,
     );
-    return res == true;
   }
 
   Future<void> _acceptApplicant(ServiceApplicationModel app) async {
     final lang = context.read<LanguageProvider>();
-    final ok = await _confirmDialog(lang.t('confirm_accept_title'), lang.t('confirm_accept_msg'));
+    final ok = await _confirmDialog(
+      lang.t('confirm_accept_title'),
+      lang.t('confirm_accept_msg'),
+    );
     if (!ok) return;
 
     setState(() => _isBusy = true);
@@ -90,7 +92,7 @@ class _ServiceRequestDetailScreenState extends State<ServiceRequestDetailScreen>
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
-          content: Text('${app.karigorName} accepted!'),
+          content: Text('${app.karigorName} — ${lang.t('status_accepted')}'),
           backgroundColor: AppColors.success,
         ),
       );
@@ -98,7 +100,10 @@ class _ServiceRequestDetailScreenState extends State<ServiceRequestDetailScreen>
     } catch (e) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text(e.toString().replaceAll('Exception: ', '')), backgroundColor: AppColors.danger),
+          SnackBar(
+            content: Text(e.toString().replaceAll('Exception: ', '')),
+            backgroundColor: AppColors.danger,
+          ),
         );
       }
     } finally {
@@ -114,7 +119,10 @@ class _ServiceRequestDetailScreenState extends State<ServiceRequestDetailScreen>
     } catch (e) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text(e.toString().replaceAll('Exception: ', '')), backgroundColor: AppColors.danger),
+          SnackBar(
+            content: Text(e.toString().replaceAll('Exception: ', '')),
+            backgroundColor: AppColors.danger,
+          ),
         );
       }
     } finally {
@@ -134,69 +142,91 @@ class _ServiceRequestDetailScreenState extends State<ServiceRequestDetailScreen>
       context: context,
       isScrollControlled: true,
       builder: (ctx) => Padding(
-        padding: EdgeInsets.fromLTRB(20, 20, 20, MediaQuery.of(ctx).viewInsets.bottom + 24),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Text(lang.t('apply_now_btn'), style: const TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
-            const SizedBox(height: 12),
-            TextField(
-              controller: amountCtrl,
-              keyboardType: TextInputType.number,
-              decoration: InputDecoration(labelText: lang.t('proposed_budget_label'), prefixText: '৳ '),
-            ),
-            const SizedBox(height: 10),
-            TextField(
-              controller: durationCtrl,
-              decoration: InputDecoration(labelText: lang.t('estimated_duration_label')),
-            ),
-            const SizedBox(height: 10),
-            TextField(
-              controller: msgCtrl,
-              maxLines: 3,
-              decoration: InputDecoration(labelText: lang.t('proposal_message_label')),
-            ),
-            const SizedBox(height: 16),
-            ElevatedButton(
-              style: ElevatedButton.styleFrom(backgroundColor: AppColors.terracotta),
-              onPressed: () async {
-                final amount = double.tryParse(amountCtrl.text.trim());
-                if (amountCtrl.text.trim().isNotEmpty && (amount == null || amount < 0)) {
-                  ScaffoldMessenger.of(ctx).showSnackBar(
-                    const SnackBar(content: Text('Enter a valid amount'), backgroundColor: AppColors.danger),
-                  );
-                  return;
-                }
-                try {
-                  await ApiService.applyToServiceRequest(
-                    req.id,
-                    proposedAmount: amount,
-                    message: msgCtrl.text,
-                    estimatedDuration: durationCtrl.text,
-                  );
-                  if (ctx.mounted) Navigator.pop(ctx, true);
-                } catch (e) {
-                  if (ctx.mounted) {
+        padding: EdgeInsets.fromLTRB(
+          AppSpacing.xl,
+          AppSpacing.xl,
+          AppSpacing.xl,
+          MediaQuery.of(ctx).viewInsets.bottom + AppSpacing.xxl,
+        ),
+        child: ResponsiveContentFrame(
+          maxWidth: 520,
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Text(lang.t('apply_now_btn'), style: AppTextStyles.h2),
+              const SizedBox(height: AppSpacing.md),
+              TextField(
+                controller: amountCtrl,
+                keyboardType: TextInputType.number,
+                decoration: InputDecoration(
+                  labelText: lang.t('proposed_budget_label'),
+                  prefixText: '৳ ',
+                ),
+              ),
+              const SizedBox(height: AppSpacing.md),
+              TextField(
+                controller: durationCtrl,
+                decoration: InputDecoration(
+                  labelText: lang.t('estimated_duration_label'),
+                ),
+              ),
+              const SizedBox(height: AppSpacing.md),
+              TextField(
+                controller: msgCtrl,
+                maxLines: 3,
+                decoration: InputDecoration(
+                  labelText: lang.t('proposal_message_label'),
+                ),
+              ),
+              const SizedBox(height: AppSpacing.lg),
+              ElevatedButton(
+                onPressed: () async {
+                  final amount = double.tryParse(amountCtrl.text.trim());
+                  if (amountCtrl.text.trim().isNotEmpty &&
+                      (amount == null || amount < 0)) {
                     ScaffoldMessenger.of(ctx).showSnackBar(
                       SnackBar(
-                        content: Text(e.toString().replaceAll('Exception: ', '')),
+                        content: Text(lang.t('invalid_budget_msg')),
                         backgroundColor: AppColors.danger,
                       ),
                     );
+                    return;
                   }
-                }
-              },
-              child: Text(lang.t('submit_application_btn')),
-            ),
-          ],
+                  try {
+                    await ApiService.applyToServiceRequest(
+                      req.id,
+                      proposedAmount: amount,
+                      message: msgCtrl.text,
+                      estimatedDuration: durationCtrl.text,
+                    );
+                    if (ctx.mounted) Navigator.pop(ctx, true);
+                  } catch (e) {
+                    if (ctx.mounted) {
+                      ScaffoldMessenger.of(ctx).showSnackBar(
+                        SnackBar(
+                          content:
+                              Text(e.toString().replaceAll('Exception: ', '')),
+                          backgroundColor: AppColors.danger,
+                        ),
+                      );
+                    }
+                  }
+                },
+                child: Text(lang.t('submit_application_btn')),
+              ),
+            ],
+          ),
         ),
       ),
     );
     if (submitted == true) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('Application submitted!'), backgroundColor: AppColors.success),
+          SnackBar(
+            content: Text(lang.t('success')),
+            backgroundColor: AppColors.success,
+          ),
         );
       }
       _loadData();
@@ -205,7 +235,11 @@ class _ServiceRequestDetailScreenState extends State<ServiceRequestDetailScreen>
 
   Future<void> _withdrawApplication(int appId) async {
     final lang = context.read<LanguageProvider>();
-    final ok = await _confirmDialog(lang.t('withdraw_app_btn'), 'Withdraw your pending application?');
+    final ok = await _confirmDialog(
+      lang.t('withdraw_app_btn'),
+      lang.t('withdraw_app_btn'),
+      isDestructive: true,
+    );
     if (!ok) return;
     setState(() => _isBusy = true);
     try {
@@ -214,7 +248,10 @@ class _ServiceRequestDetailScreenState extends State<ServiceRequestDetailScreen>
     } catch (e) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text(e.toString().replaceAll('Exception: ', '')), backgroundColor: AppColors.danger),
+          SnackBar(
+            content: Text(e.toString().replaceAll('Exception: ', '')),
+            backgroundColor: AppColors.danger,
+          ),
         );
       }
     } finally {
@@ -222,9 +259,18 @@ class _ServiceRequestDetailScreenState extends State<ServiceRequestDetailScreen>
     }
   }
 
-  Future<void> _runStatusAction(Future<ServiceRequestModel> Function() actionFn, {String? confirmMsg}) async {
+  Future<void> _runStatusAction(
+    Future<ServiceRequestModel> Function() actionFn, {
+    String? confirmTitle,
+    String? confirmMsg,
+    bool isDestructive = false,
+  }) async {
     if (confirmMsg != null) {
-      final ok = await _confirmDialog('Confirm Action', confirmMsg);
+      final ok = await _confirmDialog(
+        confirmTitle ?? confirmMsg,
+        confirmMsg,
+        isDestructive: isDestructive,
+      );
       if (!ok) return;
     }
     setState(() => _isBusy = true);
@@ -234,7 +280,10 @@ class _ServiceRequestDetailScreenState extends State<ServiceRequestDetailScreen>
     } catch (e) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text(e.toString().replaceAll('Exception: ', '')), backgroundColor: AppColors.danger),
+          SnackBar(
+            content: Text(e.toString().replaceAll('Exception: ', '')),
+            backgroundColor: AppColors.danger,
+          ),
         );
       }
     } finally {
@@ -244,7 +293,11 @@ class _ServiceRequestDetailScreenState extends State<ServiceRequestDetailScreen>
 
   Future<void> _deleteRequest(ServiceRequestModel req) async {
     final lang = context.read<LanguageProvider>();
-    final ok = await _confirmDialog(lang.t('delete_request_btn'), 'Permanently delete this service request?');
+    final ok = await _confirmDialog(
+      lang.t('delete_request_btn'),
+      '${lang.t('delete_request_btn')}?',
+      isDestructive: true,
+    );
     if (!ok) return;
     setState(() => _isBusy = true);
     try {
@@ -255,28 +308,12 @@ class _ServiceRequestDetailScreenState extends State<ServiceRequestDetailScreen>
       if (mounted) {
         setState(() => _isBusy = false);
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text(e.toString().replaceAll('Exception: ', '')), backgroundColor: AppColors.danger),
+          SnackBar(
+            content: Text(e.toString().replaceAll('Exception: ', '')),
+            backgroundColor: AppColors.danger,
+          ),
         );
       }
-    }
-  }
-
-  Color _statusColor(String status) {
-    switch (status) {
-      case 'open':
-        return AppColors.success;
-      case 'pending':
-        return Colors.orange;
-      case 'booked':
-        return Colors.blue;
-      case 'in_progress':
-        return AppColors.brassDark;
-      case 'completed':
-        return AppColors.slate;
-      case 'cancelled':
-        return AppColors.danger;
-      default:
-        return AppColors.inkSoft;
     }
   }
 
@@ -288,7 +325,7 @@ class _ServiceRequestDetailScreenState extends State<ServiceRequestDetailScreen>
     if (_isLoading) {
       return const Scaffold(
         backgroundColor: AppColors.clayBg,
-        body: Center(child: CircularProgressIndicator(color: AppColors.terracotta)),
+        body: AppLoadingState(),
       );
     }
 
@@ -296,15 +333,10 @@ class _ServiceRequestDetailScreenState extends State<ServiceRequestDetailScreen>
       return Scaffold(
         backgroundColor: AppColors.clayBg,
         appBar: AppBar(title: Text(lang.t('request_details_title'))),
-        body: Center(
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Text(_error ?? 'Not found', textAlign: TextAlign.center),
-              const SizedBox(height: 12),
-              ElevatedButton(onPressed: _loadData, child: Text(lang.t('retry'))),
-            ],
-          ),
+        body: AppErrorState(
+          message: _error ?? lang.t('not_found_msg'),
+          retryLabel: lang.t('retry'),
+          onRetry: _loadData,
         ),
       );
     }
@@ -319,25 +351,30 @@ class _ServiceRequestDetailScreenState extends State<ServiceRequestDetailScreen>
         isOpenOrPending &&
         !req.isArchived &&
         (req.myApplication == null ||
-            (req.myApplication!['status'] != 'pending' && req.myApplication!['status'] != 'accepted'));
+            (req.myApplication!['status'] != 'pending' &&
+                req.myApplication!['status'] != 'accepted'));
 
     return Scaffold(
       backgroundColor: AppColors.clayBg,
       appBar: AppBar(
         backgroundColor: AppColors.panel,
         foregroundColor: AppColors.ink,
-        title: Text(lang.t('request_details_title'), style: const TextStyle(fontSize: 17, fontWeight: FontWeight.bold)),
+        title: Text(lang.t('request_details_title')),
         elevation: 0,
         actions: [
           if (isOwner && isOpenOrPending && !req.isArchived)
             IconButton(
               icon: const Icon(Icons.edit_outlined),
+              tooltip: lang.t('edit_request_title'),
               onPressed: _isBusy
                   ? null
                   : () async {
                       final updated = await Navigator.push<bool>(
                         context,
-                        MaterialPageRoute(builder: (_) => ServiceRequestFormScreen(existing: req)),
+                        MaterialPageRoute(
+                          builder: (_) =>
+                              ServiceRequestFormScreen(existing: req),
+                        ),
                       );
                       if (updated == true) _loadData();
                     },
@@ -345,469 +382,552 @@ class _ServiceRequestDetailScreenState extends State<ServiceRequestDetailScreen>
         ],
       ),
       body: RefreshIndicator(
+        color: AppColors.terracotta,
         onRefresh: _loadData,
         child: SingleChildScrollView(
           physics: const AlwaysScrollableScrollPhysics(),
-          padding: const EdgeInsets.all(20),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              // Header card
-              Container(
-                padding: const EdgeInsets.all(16),
-                decoration: BoxDecoration(
-                  color: AppColors.panel,
-                  borderRadius: BorderRadius.circular(18),
-                  border: Border.all(color: AppColors.line),
-                  boxShadow: AppTheme.softShadow,
-                ),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Row(
-                      children: [
-                        Container(
-                          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-                          decoration: BoxDecoration(
-                            color: _statusColor(req.status).withValues(alpha: 0.15),
-                            borderRadius: BorderRadius.circular(12),
-                          ),
-                          child: Text(
-                            lang.trStatus(req.status).toUpperCase(),
-                            style: TextStyle(
-                              fontSize: 11.5,
-                              fontWeight: FontWeight.bold,
-                              color: _statusColor(req.status),
-                            ),
-                          ),
-                        ),
-                        if (req.isArchived) ...[
-                          const SizedBox(width: 8),
-                          Chip(
-                            label: Text(lang.t('archived_badge'), style: const TextStyle(fontSize: 10)),
-                            visualDensity: VisualDensity.compact,
-                          ),
-                        ],
-                        const Spacer(),
-                        if (req.budgetAmount > 0)
-                          Text(
-                            '৳ ${req.budgetAmount.toStringAsFixed(0)}',
-                            style: const TextStyle(fontSize: 17, fontWeight: FontWeight.bold, color: AppColors.success),
-                          ),
-                      ],
-                    ),
-                    const SizedBox(height: 10),
-                    Text(
-                      req.title.isNotEmpty ? req.title : req.description,
-                      style: const TextStyle(fontSize: 18, fontWeight: FontWeight.bold, color: AppColors.ink),
-                    ),
-                    const SizedBox(height: 8),
-                    if (req.displayCategory(lang.isBengali).isNotEmpty)
-                      Text(
-                        '${req.displayCategory(lang.isBengali)}'
-                        '${req.displaySkill(lang.isBengali).isNotEmpty ? ' · ${req.displaySkill(lang.isBengali)}' : ''}',
-                        style: const TextStyle(color: AppColors.terracotta, fontWeight: FontWeight.w600, fontSize: 13),
-                      ),
-                    const SizedBox(height: 10),
-                    Text(req.description, style: const TextStyle(fontSize: 14, height: 1.5, color: AppColors.inkSoft)),
-                    const SizedBox(height: 12),
-                    if (req.displayLocation.isNotEmpty)
-                      Row(
-                        children: [
-                          const Icon(Icons.location_on_outlined, size: 16, color: AppColors.inkSoft),
-                          const SizedBox(width: 6),
-                          Expanded(child: Text(req.displayLocation, style: const TextStyle(fontSize: 13))),
-                        ],
-                      ),
-                    const Divider(height: 22),
-                    Row(
-                      children: [
-                        ProfileAvatar(
-                          imageUrl: req.seekerAvatarUrl,
-                          name: req.seekerName,
-                          size: 36,
-                          borderRadius: 10,
-                        ),
-                        const SizedBox(width: 10),
-                        Expanded(
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Text(req.seekerName, style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 13.5)),
-                              if (req.seekerArea.isNotEmpty || req.seekerCity.isNotEmpty)
-                                Text(
-                                  [req.seekerArea, req.seekerCity].where((e) => e.isNotEmpty).join(', '),
-                                  style: const TextStyle(fontSize: 11.5, color: AppColors.inkSoft),
-                                ),
-                            ],
-                          ),
-                        ),
-                      ],
-                    ),
-                  ],
-                ),
-              ),
-
-              // Images
-              if (req.images.isNotEmpty) ...[
-                const SizedBox(height: 16),
-                SizedBox(
-                  height: 110,
-                  child: ListView.separated(
-                    scrollDirection: Axis.horizontal,
-                    itemCount: req.images.length,
-                    separatorBuilder: (_, __) => const SizedBox(width: 10),
-                    itemBuilder: (_, i) => ClipRRect(
-                      borderRadius: BorderRadius.circular(12),
-                      child: CachedNetworkImage(
-                        imageUrl: req.images[i].imageUrl,
-                        width: 130,
-                        height: 110,
-                        fit: BoxFit.cover,
-                      ),
-                    ),
-                  ),
-                ),
-              ],
-
-              // Selected Karigor Card
-              if (req.selectedKarigorId != null) ...[
-                const SizedBox(height: 18),
-                Text(
-                  lang.t('selected_karigor_label'),
-                  style: const TextStyle(fontSize: 15.5, fontWeight: FontWeight.bold),
-                ),
-                const SizedBox(height: 8),
-                Container(
-                  padding: const EdgeInsets.all(14),
-                  decoration: BoxDecoration(
-                    color: AppColors.panel,
-                    borderRadius: BorderRadius.circular(16),
-                    border: Border.all(color: Colors.blue.withValues(alpha: 0.4)),
-                  ),
-                  child: Row(
-                    children: [
-                      ProfileAvatar(
-                        imageUrl: req.selectedKarigorAvatarUrl,
-                        name: req.selectedKarigorName,
-                        size: 46,
-                        borderRadius: 14,
-                      ),
-                      const SizedBox(width: 12),
-                      Expanded(
-                        child: Text(
-                          req.selectedKarigorName,
-                          style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 15),
-                        ),
-                      ),
-                      if (isOwner || isSelectedKarigor)
-                        IconButton(
-                          icon: const Icon(Icons.chat_bubble_outline, color: AppColors.slate),
-                          onPressed: () => Navigator.push(
-                            context,
-                            MaterialPageRoute(
-                              builder: (_) => KarigorDirectChatScreen(
-                                participantId: isOwner ? req.selectedKarigorId : req.seekerId,
-                                participantName: isOwner ? req.selectedKarigorName : req.seekerName,
-                                participantAvatarUrl:
-                                    isOwner ? req.selectedKarigorAvatarUrl : req.seekerAvatarUrl,
-                                initialConversationId: req.conversationId,
-                                serviceRequestId: req.id,
-                                bookingId: req.activeBookingId,
-                              ),
-                            ),
-                          ),
-                        ),
-                      TextButton(
-                        onPressed: () => Navigator.pushNamed(
-                          context,
-                          '/provider-detail',
-                          arguments: req.selectedKarigorId,
-                        ),
-                        child: Text(lang.t('view_all')),
-                      ),
-                    ],
-                  ),
-                ),
-              ],
-
-              // Action buttons for Booking / Workflow
-              if ((isOwner || isSelectedKarigor) && req.activeBookingId != null) ...[
-                const SizedBox(height: 12),
-                ElevatedButton.icon(
-                  style: ElevatedButton.styleFrom(
-                    backgroundColor: AppColors.slate,
-                    minimumSize: const Size.fromHeight(46),
-                  ),
-                  icon: const Icon(Icons.assignment_turned_in_outlined),
-                  label: Text(lang.t('booking_details_title')),
-                  onPressed: () async {
-                    await Navigator.pushNamed(context, '/booking-detail', arguments: req.activeBookingId);
-                    _loadData();
-                  },
-                ),
-              ],
-
-              if (isOwner) ...[
-                const SizedBox(height: 12),
-                Wrap(
-                  spacing: 8,
-                  runSpacing: 8,
-                  children: [
-                    if (req.status == 'booked')
-                      ElevatedButton.icon(
-                        style: ElevatedButton.styleFrom(backgroundColor: AppColors.brassDark),
-                        icon: const Icon(Icons.play_arrow),
-                        label: Text(lang.t('start_work_btn')),
-                        onPressed: _isBusy ? null : () => _runStatusAction(() => ApiService.startServiceRequest(req.id)),
-                      ),
-                    if (req.status == 'booked' || req.status == 'in_progress')
-                      ElevatedButton.icon(
-                        style: ElevatedButton.styleFrom(backgroundColor: AppColors.success),
-                        icon: const Icon(Icons.check_circle_outline),
-                        label: Text(lang.t('complete_work_btn')),
-                        onPressed: _isBusy
-                            ? null
-                            : () => _runStatusAction(
-                                  () => ApiService.completeServiceRequest(req.id),
-                                  confirmMsg: 'Mark this service request as COMPLETED?',
-                                ),
-                      ),
-                    if (req.status == 'open' || req.status == 'pending' || req.status == 'booked')
-                      OutlinedButton.icon(
-                        style: OutlinedButton.styleFrom(foregroundColor: AppColors.danger),
-                        icon: const Icon(Icons.cancel_outlined),
-                        label: Text(lang.t('cancel_request_btn')),
-                        onPressed: _isBusy
-                            ? null
-                            : () => _runStatusAction(
-                                  () => ApiService.cancelServiceRequest(req.id),
-                                  confirmMsg: 'Are you sure you want to cancel this request?',
-                                ),
-                      ),
-                    if (req.status == 'completed' || req.status == 'cancelled') ...[
-                      OutlinedButton.icon(
-                        icon: Icon(req.isArchived ? Icons.unarchive_outlined : Icons.archive_outlined),
-                        label: Text(req.isArchived ? lang.t('unarchive_request_btn') : lang.t('archive_request_btn')),
-                        onPressed: _isBusy
-                            ? null
-                            : () => _runStatusAction(
-                                  () => ApiService.archiveServiceRequest(req.id, archived: !req.isArchived),
-                                ),
-                      ),
-                      OutlinedButton.icon(
-                        style: OutlinedButton.styleFrom(foregroundColor: AppColors.danger),
-                        icon: const Icon(Icons.delete_outline),
-                        label: Text(lang.t('delete_request_btn')),
-                        onPressed: _isBusy ? null : () => _deleteRequest(req),
-                      ),
-                    ],
-                  ],
-                ),
-              ],
-
-              // Karigor's own application card + Apply button
-              if (!isOwner && req.myApplication != null) ...[
-                const SizedBox(height: 18),
-                Container(
-                  padding: const EdgeInsets.all(14),
-                  decoration: BoxDecoration(
-                    color: AppColors.panel,
-                    borderRadius: BorderRadius.circular(16),
-                    border: Border.all(color: AppColors.line),
-                  ),
+          padding: const EdgeInsets.all(AppSpacing.xl),
+          child: ResponsiveContentFrame(
+            maxWidth: 780,
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                AppSurfaceCard(
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       Row(
                         children: [
-                          Text(
-                            lang.t('your_application_label'),
-                            style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 14),
-                          ),
+                          AppStatusBadge.fromStatus(req.status, lang),
+                          if (req.isArchived) ...[
+                            const SizedBox(width: AppSpacing.sm),
+                            AppStatusBadge(
+                              label: lang.t('archived_badge'),
+                              color: AppColors.inkSoft,
+                              backgroundColor: AppColors.clayBg,
+                            ),
+                          ],
                           const Spacer(),
-                          Text(
-                            lang.trStatus('${req.myApplication!['status']}').toUpperCase(),
-                            style: const TextStyle(fontWeight: FontWeight.bold, color: AppColors.terracotta),
+                          if (req.budgetAmount > 0)
+                            Text(
+                              '৳${req.budgetAmount.toStringAsFixed(0)}',
+                              style: const TextStyle(
+                                fontSize: 18,
+                                fontWeight: FontWeight.w700,
+                                color: AppColors.success,
+                              ),
+                            ),
+                        ],
+                      ),
+                      const SizedBox(height: AppSpacing.md),
+                      Text(
+                        req.title.isNotEmpty ? req.title : req.description,
+                        style: AppTextStyles.h1,
+                      ),
+                      if (req.displayCategory(lang.isBengali).isNotEmpty) ...[
+                        const SizedBox(height: AppSpacing.xs),
+                        Text(
+                          '${req.displayCategory(lang.isBengali)}'
+                          '${req.displaySkill(lang.isBengali).isNotEmpty ? ' · ${req.displaySkill(lang.isBengali)}' : ''}',
+                          style: const TextStyle(
+                            color: AppColors.terracotta,
+                            fontWeight: FontWeight.w600,
+                            fontSize: 13,
+                          ),
+                        ),
+                      ],
+                      const SizedBox(height: AppSpacing.md),
+                      Text(
+                        req.description,
+                        style: AppTextStyles.bodyMuted.copyWith(height: 1.5),
+                      ),
+                      if (req.displayLocation.isNotEmpty) ...[
+                        const SizedBox(height: AppSpacing.md),
+                        Row(
+                          children: [
+                            const Icon(
+                              Icons.location_on_outlined,
+                              size: 16,
+                              color: AppColors.inkSoft,
+                            ),
+                            const SizedBox(width: AppSpacing.xs),
+                            Expanded(
+                              child: Text(
+                                req.displayLocation,
+                                style: AppTextStyles.body,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ],
+                      const Divider(height: AppSpacing.xxl),
+                      Row(
+                        children: [
+                          ProfileAvatar(
+                            imageUrl: req.seekerAvatarUrl,
+                            name: req.seekerName,
+                            size: 38,
+                            borderRadius: AppRadius.sm + 2,
+                          ),
+                          const SizedBox(width: AppSpacing.md),
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(req.seekerName, style: AppTextStyles.h3),
+                                if (req.seekerArea.isNotEmpty ||
+                                    req.seekerCity.isNotEmpty)
+                                  Text(
+                                    [req.seekerArea, req.seekerCity]
+                                        .where((e) => e.isNotEmpty)
+                                        .join(', '),
+                                    style: AppTextStyles.caption,
+                                  ),
+                              ],
+                            ),
                           ),
                         ],
                       ),
-                      const SizedBox(height: 6),
-                      Text('৳ ${req.myApplication!['proposed_amount']}'),
-                      if ('${req.myApplication!['message']}'.isNotEmpty) ...[
-                        const SizedBox(height: 4),
-                        Text('${req.myApplication!['message']}', style: const TextStyle(color: AppColors.inkSoft)),
+                    ],
+                  ),
+                ),
+                if (req.images.isNotEmpty) ...[
+                  const SizedBox(height: AppSpacing.lg),
+                  SizedBox(
+                    height: 112,
+                    child: ListView.separated(
+                      scrollDirection: Axis.horizontal,
+                      itemCount: req.images.length,
+                      separatorBuilder: (_, __) =>
+                          const SizedBox(width: AppSpacing.sm + 2),
+                      itemBuilder: (_, i) => ClipRRect(
+                        borderRadius: BorderRadius.circular(AppRadius.md),
+                        child: CachedNetworkImage(
+                          imageUrl: req.images[i].imageUrl,
+                          width: 132,
+                          height: 112,
+                          fit: BoxFit.cover,
+                        ),
+                      ),
+                    ),
+                  ),
+                ],
+                if (req.selectedKarigorId != null) ...[
+                  const SizedBox(height: AppSpacing.xl),
+                  AppSectionHeader(title: lang.t('selected_karigor_label')),
+                  const SizedBox(height: AppSpacing.sm),
+                  AppSurfaceCard(
+                    borderColor: AppColors.info.withValues(alpha: 0.4),
+                    child: Row(
+                      children: [
+                        ProfileAvatar(
+                          imageUrl: req.selectedKarigorAvatarUrl,
+                          name: req.selectedKarigorName,
+                          size: 46,
+                          borderRadius: AppRadius.md,
+                        ),
+                        const SizedBox(width: AppSpacing.md),
+                        Expanded(
+                          child: Text(
+                            req.selectedKarigorName,
+                            style: AppTextStyles.h3,
+                          ),
+                        ),
+                        if (isOwner || isSelectedKarigor)
+                          IconButton(
+                            icon: const Icon(
+                              Icons.chat_bubble_outline_rounded,
+                              color: AppColors.slate,
+                            ),
+                            onPressed: () => Navigator.push(
+                              context,
+                              MaterialPageRoute(
+                                builder: (_) => KarigorDirectChatScreen(
+                                  participantId: isOwner
+                                      ? req.selectedKarigorId
+                                      : req.seekerId,
+                                  participantName: isOwner
+                                      ? req.selectedKarigorName
+                                      : req.seekerName,
+                                  participantAvatarUrl: isOwner
+                                      ? req.selectedKarigorAvatarUrl
+                                      : req.seekerAvatarUrl,
+                                  initialConversationId: req.conversationId,
+                                  serviceRequestId: req.id,
+                                  bookingId: req.activeBookingId,
+                                ),
+                              ),
+                            ),
+                          ),
+                        TextButton(
+                          onPressed: () => Navigator.pushNamed(
+                            context,
+                            '/provider-detail',
+                            arguments: req.selectedKarigorId,
+                          ),
+                          child: Text(lang.t('profile_btn')),
+                        ),
                       ],
-                      if (req.myApplication!['status'] == 'pending') ...[
-                        const SizedBox(height: 10),
-                        OutlinedButton(
-                          style: OutlinedButton.styleFrom(foregroundColor: AppColors.danger),
+                    ),
+                  ),
+                ],
+                if ((isOwner || isSelectedKarigor) &&
+                    req.activeBookingId != null) ...[
+                  const SizedBox(height: AppSpacing.md),
+                  SizedBox(
+                    width: double.infinity,
+                    child: ElevatedButton.icon(
+                      style: ElevatedButton.styleFrom(
+                        backgroundColor: AppColors.slate,
+                      ),
+                      icon: const Icon(Icons.assignment_turned_in_outlined),
+                      label: Text(lang.t('booking_details_title')),
+                      onPressed: () async {
+                        await Navigator.pushNamed(
+                          context,
+                          '/booking-detail',
+                          arguments: req.activeBookingId,
+                        );
+                        _loadData();
+                      },
+                    ),
+                  ),
+                ],
+                if (isOwner) ...[
+                  const SizedBox(height: AppSpacing.md),
+                  Wrap(
+                    spacing: AppSpacing.sm,
+                    runSpacing: AppSpacing.sm,
+                    children: [
+                      if (req.status == 'booked')
+                        ElevatedButton.icon(
+                          style: ElevatedButton.styleFrom(
+                            backgroundColor: AppColors.brassDark,
+                          ),
+                          icon: const Icon(Icons.play_arrow_rounded),
+                          label: Text(lang.t('start_work_btn')),
                           onPressed: _isBusy
                               ? null
-                              : () => _withdrawApplication(req.myApplication!['id'] as int),
-                          child: Text(lang.t('withdraw_app_btn')),
+                              : () => _runStatusAction(
+                                    () => ApiService.startServiceRequest(req.id),
+                                  ),
+                        ),
+                      if (req.status == 'booked' || req.status == 'in_progress')
+                        ElevatedButton.icon(
+                          style: ElevatedButton.styleFrom(
+                            backgroundColor: AppColors.success,
+                          ),
+                          icon: const Icon(Icons.check_circle_outline_rounded),
+                          label: Text(lang.t('complete_work_btn')),
+                          onPressed: _isBusy
+                              ? null
+                              : () => _runStatusAction(
+                                    () =>
+                                        ApiService.completeServiceRequest(req.id),
+                                    confirmTitle: lang.t('complete_work_btn'),
+                                    confirmMsg:
+                                        lang.t('confirm_complete_booking_msg'),
+                                  ),
+                        ),
+                      if (req.status == 'open' ||
+                          req.status == 'pending' ||
+                          req.status == 'booked')
+                        OutlinedButton.icon(
+                          style: OutlinedButton.styleFrom(
+                            foregroundColor: AppColors.danger,
+                          ),
+                          icon: const Icon(Icons.cancel_outlined),
+                          label: Text(lang.t('cancel_request_btn')),
+                          onPressed: _isBusy
+                              ? null
+                              : () => _runStatusAction(
+                                    () => ApiService.cancelServiceRequest(req.id),
+                                    confirmTitle: lang.t('cancel_request_btn'),
+                                    confirmMsg:
+                                        lang.t('confirm_cancel_booking_msg'),
+                                    isDestructive: true,
+                                  ),
+                        ),
+                      if (req.status == 'completed' ||
+                          req.status == 'cancelled') ...[
+                        OutlinedButton.icon(
+                          icon: Icon(
+                            req.isArchived
+                                ? Icons.unarchive_outlined
+                                : Icons.archive_outlined,
+                          ),
+                          label: Text(
+                            req.isArchived
+                                ? lang.t('unarchive_request_btn')
+                                : lang.t('archive_request_btn'),
+                          ),
+                          onPressed: _isBusy
+                              ? null
+                              : () => _runStatusAction(
+                                    () => ApiService.archiveServiceRequest(
+                                      req.id,
+                                      archived: !req.isArchived,
+                                    ),
+                                  ),
+                        ),
+                        OutlinedButton.icon(
+                          style: OutlinedButton.styleFrom(
+                            foregroundColor: AppColors.danger,
+                          ),
+                          icon: const Icon(Icons.delete_outline_rounded),
+                          label: Text(lang.t('delete_request_btn')),
+                          onPressed: _isBusy ? null : () => _deleteRequest(req),
                         ),
                       ],
                     ],
                   ),
-                ),
-              ],
-
-              if (canApply) ...[
-                const SizedBox(height: 18),
-                ElevatedButton.icon(
-                  style: ElevatedButton.styleFrom(
-                    backgroundColor: AppColors.terracotta,
-                    minimumSize: const Size.fromHeight(50),
-                  ),
-                  icon: const Icon(Icons.handyman_outlined),
-                  label: Text(lang.t('apply_now_btn'), style: const TextStyle(fontWeight: FontWeight.bold)),
-                  onPressed: _isBusy ? null : () => _showApplySheet(req),
-                ),
-              ],
-
-              // Seeker Applicants List
-              if (isOwner) ...[
-                const SizedBox(height: 24),
-                Text(
-                  '${lang.t('applicants_section')} (${_applicants.length})',
-                  style: const TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
-                ),
-                const SizedBox(height: 10),
-                if (_applicants.isEmpty)
-                  Container(
-                    width: double.infinity,
-                    padding: const EdgeInsets.all(16),
-                    decoration: BoxDecoration(
-                      color: AppColors.panel,
-                      borderRadius: BorderRadius.circular(14),
-                      border: Border.all(color: AppColors.line),
+                ],
+                if (!isOwner && req.myApplication != null) ...[
+                  const SizedBox(height: AppSpacing.xl),
+                  AppSurfaceCard(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Row(
+                          children: [
+                            Text(
+                              lang.t('your_application_label'),
+                              style: AppTextStyles.h3,
+                            ),
+                            const Spacer(),
+                            AppStatusBadge.fromStatus(
+                              '${req.myApplication!['status']}',
+                              lang,
+                            ),
+                          ],
+                        ),
+                        const SizedBox(height: AppSpacing.sm),
+                        Text(
+                          '৳${req.myApplication!['proposed_amount']}',
+                          style: const TextStyle(
+                            fontWeight: FontWeight.w700,
+                            color: AppColors.success,
+                          ),
+                        ),
+                        if ('${req.myApplication!['message']}'.isNotEmpty) ...[
+                          const SizedBox(height: AppSpacing.xs),
+                          Text(
+                            '${req.myApplication!['message']}',
+                            style: AppTextStyles.bodyMuted,
+                          ),
+                        ],
+                        if (req.myApplication!['status'] == 'pending') ...[
+                          const SizedBox(height: AppSpacing.md),
+                          OutlinedButton(
+                            style: OutlinedButton.styleFrom(
+                              foregroundColor: AppColors.danger,
+                            ),
+                            onPressed: _isBusy
+                                ? null
+                                : () => _withdrawApplication(
+                                      req.myApplication!['id'] as int,
+                                    ),
+                            child: Text(lang.t('withdraw_app_btn')),
+                          ),
+                        ],
+                      ],
                     ),
-                    child: Text(lang.t('no_applicants_yet'), style: const TextStyle(color: AppColors.inkSoft)),
-                  )
-                else
-                  ..._applicants.map((app) => _buildApplicantCard(app, req)),
+                  ),
+                ],
+                if (canApply) ...[
+                  const SizedBox(height: AppSpacing.xl),
+                  SizedBox(
+                    width: double.infinity,
+                    child: ElevatedButton.icon(
+                      icon: const Icon(Icons.handyman_outlined),
+                      label: Text(lang.t('apply_now_btn')),
+                      onPressed: _isBusy ? null : () => _showApplySheet(req),
+                    ),
+                  ),
+                ],
+                if (isOwner) ...[
+                  const SizedBox(height: AppSpacing.xxl),
+                  AppSectionHeader(
+                    title:
+                        '${lang.t('applicants_section')} (${_applicants.length})',
+                  ),
+                  const SizedBox(height: AppSpacing.sm),
+                  if (_applicants.isEmpty)
+                    AppEmptyState(
+                      icon: Icons.group_outlined,
+                      title: lang.t('no_applicants_yet'),
+                    )
+                  else
+                    ..._applicants.map((app) => _buildApplicantCard(app, req)),
+                ],
               ],
-            ],
+            ),
           ),
         ),
       ),
     );
   }
 
-  Widget _buildApplicantCard(ServiceApplicationModel app, ServiceRequestModel req) {
+  Widget _buildApplicantCard(
+    ServiceApplicationModel app,
+    ServiceRequestModel req,
+  ) {
     final lang = context.watch<LanguageProvider>();
-    final canSelect = (req.status == 'open' || req.status == 'pending') && app.status == 'pending';
+    final canSelect =
+        (req.status == 'open' || req.status == 'pending') &&
+            app.status == 'pending';
 
-    return Container(
-      margin: const EdgeInsets.only(bottom: 12),
-      padding: const EdgeInsets.all(14),
-      decoration: BoxDecoration(
-        color: AppColors.panel,
-        borderRadius: BorderRadius.circular(16),
-        border: Border.all(
-          color: app.status == 'accepted' ? AppColors.success : AppColors.line,
-          width: app.status == 'accepted' ? 1.5 : 1,
-        ),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            children: [
-              ProfileAvatar(
-                imageUrl: app.karigorAvatarUrl,
-                name: app.karigorName,
-                size: 46,
-                borderRadius: 14,
-              ),
-              const SizedBox(width: 12),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Row(
-                      children: [
-                        Flexible(
-                          child: Text(
-                            app.karigorName,
-                            style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 14.5),
+    return Padding(
+      padding: const EdgeInsets.only(bottom: AppSpacing.md),
+      child: AppSurfaceCard(
+        borderColor:
+            app.status == 'accepted' ? AppColors.success : AppColors.line,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              children: [
+                ProfileAvatar(
+                  imageUrl: app.karigorAvatarUrl,
+                  name: app.karigorName,
+                  size: 46,
+                  borderRadius: AppRadius.md,
+                ),
+                const SizedBox(width: AppSpacing.md),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Row(
+                        children: [
+                          Flexible(
+                            child: Text(
+                              app.karigorName,
+                              style: AppTextStyles.h3,
+                            ),
                           ),
-                        ),
-                        if (app.karigorIsVerified) ...[
-                          const SizedBox(width: 4),
-                          const Icon(Icons.verified, size: 15, color: Colors.blue),
+                          if (app.karigorIsVerified) ...[
+                            const SizedBox(width: AppSpacing.xxs),
+                            const Icon(
+                              Icons.verified_rounded,
+                              size: 15,
+                              color: AppColors.info,
+                            ),
+                          ],
                         ],
-                      ],
-                    ),
+                      ),
+                      Row(
+                        children: [
+                          Flexible(
+                            child: Text(
+                              app.karigorTitle.isNotEmpty
+                                  ? app.karigorTitle
+                                  : app.karigorCategory,
+                              overflow: TextOverflow.ellipsis,
+                              style: AppTextStyles.caption,
+                            ),
+                          ),
+                          const SizedBox(width: AppSpacing.xs),
+                          const Icon(
+                            Icons.star_rounded,
+                            size: 14,
+                            color: AppColors.brassDark,
+                          ),
+                          Text(
+                            app.karigorRating.toStringAsFixed(1),
+                            style: AppTextStyles.caption,
+                          ),
+                        ],
+                      ),
+                    ],
+                  ),
+                ),
+                Column(
+                  crossAxisAlignment: CrossAxisAlignment.end,
+                  children: [
                     Text(
-                      '${app.karigorTitle.isNotEmpty ? app.karigorTitle : app.karigorCategory} · ⭐ ${app.karigorRating.toStringAsFixed(1)}',
-                      style: const TextStyle(fontSize: 12, color: AppColors.inkSoft),
+                      '৳${app.proposedAmount.toStringAsFixed(0)}',
+                      style: const TextStyle(
+                        fontWeight: FontWeight.w700,
+                        fontSize: 15,
+                        color: AppColors.success,
+                      ),
                     ),
+                    const SizedBox(height: AppSpacing.xxs),
+                    AppStatusBadge.fromStatus(app.status, lang),
                   ],
                 ),
-              ),
-              Column(
-                crossAxisAlignment: CrossAxisAlignment.end,
+              ],
+            ),
+            if (app.estimatedDuration.isNotEmpty) ...[
+              const SizedBox(height: AppSpacing.sm),
+              Row(
                 children: [
-                  Text(
-                    '৳ ${app.proposedAmount.toStringAsFixed(0)}',
-                    style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 15, color: AppColors.success),
+                  const Icon(
+                    Icons.schedule_rounded,
+                    size: 14,
+                    color: AppColors.slate,
                   ),
+                  const SizedBox(width: AppSpacing.xxs),
                   Text(
-                    lang.trStatus(app.status).toUpperCase(),
-                    style: const TextStyle(fontSize: 10.5, fontWeight: FontWeight.bold, color: AppColors.inkSoft),
+                    app.estimatedDuration,
+                    style: const TextStyle(fontSize: 12, color: AppColors.slate),
                   ),
                 ],
               ),
             ],
-          ),
-          if (app.estimatedDuration.isNotEmpty) ...[
-            const SizedBox(height: 6),
-            Text('⏱ ${app.estimatedDuration}', style: const TextStyle(fontSize: 12, color: AppColors.slate)),
-          ],
-          if (app.message.isNotEmpty) ...[
-            const SizedBox(height: 6),
-            Text(app.message, style: const TextStyle(fontSize: 13, color: AppColors.inkSoft)),
-          ],
-          const SizedBox(height: 10),
-          Row(
-            children: [
-              TextButton(
-                onPressed: () => Navigator.pushNamed(context, '/provider-detail', arguments: app.karigorId),
-                child: Text(lang.t('profile_btn')),
-              ),
-              IconButton(
-                icon: const Icon(Icons.chat_bubble_outline, size: 18, color: AppColors.slate),
-                onPressed: () => Navigator.push(
-                  context,
-                  MaterialPageRoute(
-                    builder: (_) => KarigorDirectChatScreen(
-                      participantId: app.karigorId,
-                      participantName: app.karigorName,
-                      participantAvatarUrl: app.karigorAvatarUrl,
-                      serviceRequestId: req.id,
+            if (app.message.isNotEmpty) ...[
+              const SizedBox(height: AppSpacing.xs),
+              Text(app.message, style: AppTextStyles.bodyMuted),
+            ],
+            const SizedBox(height: AppSpacing.md),
+            Row(
+              children: [
+                TextButton(
+                  onPressed: () => Navigator.pushNamed(
+                    context,
+                    '/provider-detail',
+                    arguments: app.karigorId,
+                  ),
+                  child: Text(lang.t('profile_btn')),
+                ),
+                IconButton(
+                  icon: const Icon(
+                    Icons.chat_bubble_outline_rounded,
+                    size: 18,
+                    color: AppColors.slate,
+                  ),
+                  onPressed: () => Navigator.push(
+                    context,
+                    MaterialPageRoute(
+                      builder: (_) => KarigorDirectChatScreen(
+                        participantId: app.karigorId,
+                        participantName: app.karigorName,
+                        participantAvatarUrl: app.karigorAvatarUrl,
+                        serviceRequestId: req.id,
+                      ),
                     ),
                   ),
                 ),
-              ),
-              if (canSelect) ...[
-                const Spacer(),
-                OutlinedButton(
-                  onPressed: _isBusy ? null : () => _rejectApplicant(app),
-                  style: OutlinedButton.styleFrom(foregroundColor: AppColors.danger),
-                  child: Text(lang.t('reject_btn'), style: const TextStyle(fontSize: 12)),
-                ),
-                const SizedBox(width: 8),
-                ElevatedButton(
-                  onPressed: _isBusy ? null : () => _acceptApplicant(app),
-                  style: ElevatedButton.styleFrom(backgroundColor: AppColors.terracotta),
-                  child: Text(lang.t('accept_karigor_btn'), style: const TextStyle(fontSize: 12)),
-                ),
+                if (canSelect) ...[
+                  const Spacer(),
+                  OutlinedButton(
+                    onPressed: _isBusy ? null : () => _rejectApplicant(app),
+                    style: OutlinedButton.styleFrom(
+                      foregroundColor: AppColors.danger,
+                    ),
+                    child: Text(lang.t('reject_btn')),
+                  ),
+                  const SizedBox(width: AppSpacing.sm),
+                  ElevatedButton(
+                    onPressed: _isBusy ? null : () => _acceptApplicant(app),
+                    child: Text(lang.t('accept_karigor_btn')),
+                  ),
+                ],
               ],
-            ],
-          ),
-        ],
+            ),
+          ],
+        ),
       ),
     );
   }

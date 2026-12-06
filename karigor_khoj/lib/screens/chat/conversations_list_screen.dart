@@ -8,20 +8,25 @@ import '../../services/api_service.dart';
 import '../../services/auth_provider.dart';
 import '../../services/language_provider.dart';
 import '../../theme/app_theme.dart';
+import '../../widgets/app_components.dart';
 import '../../widgets/profile_avatar.dart';
 import '../seeker/karigor_direct_chat_screen.dart';
 
 class ConversationsListScreen extends StatefulWidget {
-  const ConversationsListScreen({super.key});
+  final bool embedded;
+
+  const ConversationsListScreen({super.key, this.embedded = false});
 
   @override
-  State<ConversationsListScreen> createState() => _ConversationsListScreenState();
+  State<ConversationsListScreen> createState() =>
+      _ConversationsListScreenState();
 }
 
 class _ConversationsListScreenState extends State<ConversationsListScreen> {
   List<ConversationModel> _conversations = [];
   bool _isLoading = true;
   String? _error;
+  bool _wsConnected = false;
 
   WebSocketChannel? _inboxChannel;
   StreamSubscription? _wsSub;
@@ -50,6 +55,7 @@ class _ConversationsListScreenState extends State<ConversationsListScreen> {
     if (uri == null) return;
     try {
       _inboxChannel = WebSocketChannel.connect(uri);
+      if (mounted) setState(() => _wsConnected = true);
       _wsSub = _inboxChannel!.stream.listen(
         (event) {
           try {
@@ -59,11 +65,15 @@ class _ConversationsListScreenState extends State<ConversationsListScreen> {
             }
           } catch (_) {}
         },
-        onError: (_) {},
-        onDone: () {},
+        onError: (_) {
+          if (mounted) setState(() => _wsConnected = false);
+        },
+        onDone: () {
+          if (mounted) setState(() => _wsConnected = false);
+        },
       );
     } catch (_) {
-      // Fallback polling timer remains active
+      if (mounted) setState(() => _wsConnected = false);
     }
   }
 
@@ -96,7 +106,9 @@ class _ConversationsListScreenState extends State<ConversationsListScreen> {
     if (dt == null) return '';
     final local = dt.toLocal();
     final now = DateTime.now();
-    if (local.year == now.year && local.month == now.month && local.day == now.day) {
+    if (local.year == now.year &&
+        local.month == now.month &&
+        local.day == now.day) {
       final hh = local.hour.toString().padLeft(2, '0');
       final mm = local.minute.toString().padLeft(2, '0');
       return '$hh:$mm';
@@ -104,185 +116,217 @@ class _ConversationsListScreenState extends State<ConversationsListScreen> {
     return '${local.day}/${local.month}';
   }
 
+  Widget _buildBody(LanguageProvider lang, int myUserId) {
+    if (_isLoading) {
+      return const AppLoadingState();
+    }
+    if (_error != null) {
+      return AppErrorState(
+        message: _error!,
+        retryLabel: lang.t('retry'),
+        onRetry: _loadConversations,
+      );
+    }
+    if (_conversations.isEmpty) {
+      return AppEmptyState(
+        icon: Icons.chat_bubble_outline_rounded,
+        title: lang.t('conversations_title'),
+        subtitle: lang.t('no_conversations'),
+      );
+    }
+
+    return RefreshIndicator(
+      color: AppColors.terracotta,
+      onRefresh: _loadConversations,
+      child: ListView.separated(
+        padding: const EdgeInsets.all(AppSpacing.lg),
+        itemCount: _conversations.length,
+        separatorBuilder: (_, __) => const SizedBox(height: AppSpacing.md),
+        itemBuilder: (context, i) {
+          final conv = _conversations[i];
+          final peerName = conv.peerName(myUserId);
+          final peerAvatar = conv.peerAvatarUrl(myUserId);
+          final hasUnread = conv.unreadCount > 0;
+
+          return ResponsiveContentFrame(
+            maxWidth: 760,
+            child: AppSurfaceCard(
+              borderColor: hasUnread
+                  ? AppColors.terracotta.withValues(alpha: 0.4)
+                  : AppColors.line,
+              padding: const EdgeInsets.symmetric(
+                horizontal: AppSpacing.md + 2,
+                vertical: AppSpacing.md,
+              ),
+              onTap: () async {
+                await Navigator.push(
+                  context,
+                  MaterialPageRoute(
+                    builder: (_) => KarigorDirectChatScreen(
+                      participantId: conv.peerId(myUserId),
+                      participantName: peerName,
+                      participantAvatarUrl: peerAvatar,
+                      initialConversationId: conv.id,
+                      serviceRequestId: conv.serviceRequestId,
+                      bookingId: conv.bookingId,
+                    ),
+                  ),
+                );
+                _loadConversations(silent: true);
+              },
+              child: Row(
+                children: [
+                  ProfileAvatar(
+                    imageUrl: peerAvatar,
+                    name: peerName,
+                    size: 48,
+                    borderRadius: AppRadius.md,
+                    fallbackGradient: AppColors.slateGradient,
+                  ),
+                  const SizedBox(width: AppSpacing.md),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Row(
+                          children: [
+                            Expanded(
+                              child: Text(
+                                peerName,
+                                overflow: TextOverflow.ellipsis,
+                                style: TextStyle(
+                                  fontWeight: hasUnread
+                                      ? FontWeight.w700
+                                      : FontWeight.w600,
+                                  fontSize: 15,
+                                  color: AppColors.ink,
+                                ),
+                              ),
+                            ),
+                            Text(
+                              _formatTime(conv.lastMessageAt),
+                              style: TextStyle(
+                                fontSize: 11.5,
+                                color: hasUnread
+                                    ? AppColors.terracotta
+                                    : AppColors.inkMuted,
+                                fontWeight: hasUnread
+                                    ? FontWeight.w700
+                                    : FontWeight.normal,
+                              ),
+                            ),
+                          ],
+                        ),
+                        if (conv.serviceRequestTitle.isNotEmpty) ...[
+                          const SizedBox(height: 2),
+                          Text(
+                            conv.serviceRequestTitle,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: const TextStyle(
+                              fontSize: 11.5,
+                              color: AppColors.terracotta,
+                              fontWeight: FontWeight.w600,
+                            ),
+                          ),
+                        ],
+                        const SizedBox(height: 4),
+                        Row(
+                          children: [
+                            Expanded(
+                              child: Text(
+                                conv.lastMessageText.isNotEmpty
+                                    ? conv.lastMessageText
+                                    : '...',
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: TextStyle(
+                                  fontSize: 13,
+                                  color: hasUnread
+                                      ? AppColors.ink
+                                      : AppColors.inkSoft,
+                                  fontWeight: hasUnread
+                                      ? FontWeight.w600
+                                      : FontWeight.normal,
+                                ),
+                              ),
+                            ),
+                            if (hasUnread) ...[
+                              const SizedBox(width: AppSpacing.sm),
+                              Container(
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 8,
+                                  vertical: 2,
+                                ),
+                                decoration: BoxDecoration(
+                                  color: AppColors.terracotta,
+                                  borderRadius:
+                                      BorderRadius.circular(AppRadius.pill),
+                                ),
+                                child: Text(
+                                  '${conv.unreadCount}',
+                                  style: const TextStyle(
+                                    color: Colors.white,
+                                    fontSize: 11,
+                                    fontWeight: FontWeight.bold,
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ],
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          );
+        },
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final lang = context.watch<LanguageProvider>();
     final myUserId = context.watch<AuthProvider>().currentUser?.id ?? 0;
+    final body = _buildBody(lang, myUserId);
+
+    if (widget.embedded) {
+      return ColoredBox(color: AppColors.clayBg, child: body);
+    }
 
     return Scaffold(
       backgroundColor: AppColors.clayBg,
       appBar: AppBar(
         backgroundColor: AppColors.panel,
         foregroundColor: AppColors.ink,
-        title: Text(
-          lang.t('conversations_title'),
-          style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 17),
+        title: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Text(lang.t('conversations_title')),
+            const SizedBox(width: AppSpacing.sm),
+            AppStatusBadge(
+              label: _wsConnected
+                  ? lang.t('connection_live')
+                  : lang.t('connection_syncing'),
+              color: _wsConnected ? AppColors.success : AppColors.info,
+              backgroundColor:
+                  _wsConnected ? AppColors.successSoft : AppColors.infoSoft,
+            ),
+          ],
         ),
         elevation: 0,
         actions: [
           IconButton(
-            icon: const Icon(Icons.refresh),
+            icon: const Icon(Icons.refresh_rounded),
+            tooltip: lang.t('retry'),
             onPressed: () => _loadConversations(),
           ),
         ],
       ),
-      body: _isLoading
-          ? const Center(child: CircularProgressIndicator(color: AppColors.terracotta))
-          : _error != null
-              ? Center(
-                  child: Padding(
-                    padding: const EdgeInsets.all(24),
-                    child: Column(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        Text(_error!, textAlign: TextAlign.center),
-                        const SizedBox(height: 12),
-                        ElevatedButton(onPressed: _loadConversations, child: Text(lang.t('retry'))),
-                      ],
-                    ),
-                  ),
-                )
-              : _conversations.isEmpty
-                  ? Center(
-                      child: Padding(
-                        padding: const EdgeInsets.all(28),
-                        child: Column(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            const Icon(Icons.chat_bubble_outline, size: 54, color: AppColors.inkSoft),
-                            const SizedBox(height: 12),
-                            Text(
-                              lang.t('no_conversations'),
-                              textAlign: TextAlign.center,
-                              style: const TextStyle(color: AppColors.inkSoft, fontSize: 14),
-                            ),
-                          ],
-                        ),
-                      ),
-                    )
-                  : RefreshIndicator(
-                      color: AppColors.terracotta,
-                      onRefresh: _loadConversations,
-                      child: ListView.separated(
-                        padding: const EdgeInsets.all(16),
-                        itemCount: _conversations.length,
-                        separatorBuilder: (_, __) => const SizedBox(height: 10),
-                        itemBuilder: (context, i) {
-                          final conv = _conversations[i];
-                          final peerName = conv.peerName(myUserId);
-                          final peerAvatar = conv.peerAvatarUrl(myUserId);
-                          final hasUnread = conv.unreadCount > 0;
-
-                          return Card(
-                            margin: EdgeInsets.zero,
-                            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
-                            child: ListTile(
-                              contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
-                              leading: ProfileAvatar(
-                                imageUrl: peerAvatar,
-                                name: peerName,
-                                size: 46,
-                                borderRadius: 14,
-                              ),
-                              title: Row(
-                                children: [
-                                  Expanded(
-                                    child: Text(
-                                      peerName,
-                                      overflow: TextOverflow.ellipsis,
-                                      style: TextStyle(
-                                        fontWeight: hasUnread ? FontWeight.bold : FontWeight.w600,
-                                        fontSize: 15,
-                                      ),
-                                    ),
-                                  ),
-                                  Text(
-                                    _formatTime(conv.lastMessageAt),
-                                    style: TextStyle(
-                                      fontSize: 11,
-                                      color: hasUnread ? AppColors.terracotta : AppColors.inkSoft,
-                                      fontWeight: hasUnread ? FontWeight.bold : FontWeight.normal,
-                                    ),
-                                  ),
-                                ],
-                              ),
-                              subtitle: Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: [
-                                  if (conv.serviceRequestTitle.isNotEmpty)
-                                    Padding(
-                                      padding: const EdgeInsets.only(top: 2),
-                                      child: Text(
-                                        conv.serviceRequestTitle,
-                                        maxLines: 1,
-                                        overflow: TextOverflow.ellipsis,
-                                        style: const TextStyle(
-                                          fontSize: 11,
-                                          color: AppColors.terracotta,
-                                          fontWeight: FontWeight.w600,
-                                        ),
-                                      ),
-                                    ),
-                                  const SizedBox(height: 3),
-                                  Row(
-                                    children: [
-                                      Expanded(
-                                        child: Text(
-                                          conv.lastMessageText.isNotEmpty
-                                              ? conv.lastMessageText
-                                              : '...',
-                                          maxLines: 1,
-                                          overflow: TextOverflow.ellipsis,
-                                          style: TextStyle(
-                                            fontSize: 12.5,
-                                            color: hasUnread ? AppColors.ink : AppColors.inkSoft,
-                                            fontWeight: hasUnread ? FontWeight.w600 : FontWeight.normal,
-                                          ),
-                                        ),
-                                      ),
-                                      if (hasUnread) ...[
-                                        const SizedBox(width: 8),
-                                        Container(
-                                          padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
-                                          decoration: BoxDecoration(
-                                            color: AppColors.terracotta,
-                                            borderRadius: BorderRadius.circular(10),
-                                          ),
-                                          child: Text(
-                                            '${conv.unreadCount}',
-                                            style: const TextStyle(
-                                              color: Colors.white,
-                                              fontSize: 11,
-                                              fontWeight: FontWeight.bold,
-                                            ),
-                                          ),
-                                        ),
-                                      ],
-                                    ],
-                                  ),
-                                ],
-                              ),
-                              onTap: () async {
-                                await Navigator.push(
-                                  context,
-                                  MaterialPageRoute(
-                                    builder: (_) => KarigorDirectChatScreen(
-                                      participantId: conv.peerId(myUserId),
-                                      participantName: peerName,
-                                      participantAvatarUrl: peerAvatar,
-                                      initialConversationId: conv.id,
-                                      serviceRequestId: conv.serviceRequestId,
-                                      bookingId: conv.bookingId,
-                                    ),
-                                  ),
-                                );
-                                _loadConversations(silent: true);
-                              },
-                            ),
-                          );
-                        },
-                      ),
-                    ),
+      body: body,
     );
   }
 }

@@ -5,6 +5,7 @@ import '../../models/provider_model.dart';
 import '../../services/api_service.dart';
 import '../../services/language_provider.dart';
 import '../../theme/app_theme.dart';
+import '../../widgets/app_components.dart';
 import '../../widgets/profile_avatar.dart';
 import '../../widgets/request_job_modal.dart';
 import 'karigor_direct_chat_screen.dart';
@@ -166,22 +167,15 @@ class _KarigorAiChatScreenState extends State<KarigorAiChatScreen> {
 
   Future<void> _deleteConversation(AIConversationModel conv) async {
     final lang = context.read<LanguageProvider>();
-    final ok = await showDialog<bool>(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        title: Text(lang.t('delete_request_btn')),
-        content: Text(lang.t('delete_chat_confirm')),
-        actions: [
-          TextButton(onPressed: () => Navigator.pop(ctx, false), child: Text(lang.t('cancel'))),
-          ElevatedButton(
-            style: ElevatedButton.styleFrom(backgroundColor: AppColors.danger),
-            onPressed: () => Navigator.pop(ctx, true),
-            child: Text(lang.t('delete_request_btn')),
-          ),
-        ],
-      ),
+    final ok = await showAppConfirmDialog(
+      context,
+      title: lang.t('delete_request_btn'),
+      message: lang.t('delete_chat_confirm'),
+      cancelLabel: lang.t('cancel'),
+      confirmLabel: lang.t('delete_request_btn'),
+      isDestructive: true,
     );
-    if (ok != true) return;
+    if (!ok) return;
 
     await ApiService.deleteAiConversation(conv.id);
     if (!mounted) return;
@@ -263,10 +257,14 @@ class _KarigorAiChatScreenState extends State<KarigorAiChatScreen> {
 
   void _scrollToBottom() {
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (_scrollController.hasClients) {
+      if (!mounted || !_scrollController.hasClients) return;
+      final target = _scrollController.position.maxScrollExtent + 100;
+      if (MediaQuery.disableAnimationsOf(context)) {
+        _scrollController.jumpTo(target);
+      } else {
         _scrollController.animateTo(
-          _scrollController.position.maxScrollExtent + 100,
-          duration: const Duration(milliseconds: 280),
+          target,
+          duration: const Duration(milliseconds: 240),
           curve: Curves.easeOut,
         );
       }
@@ -276,39 +274,37 @@ class _KarigorAiChatScreenState extends State<KarigorAiChatScreen> {
   @override
   Widget build(BuildContext context) {
     final lang = context.watch<LanguageProvider>();
-    final presetChips = lang.isEnglish
-        ? [
-            'My kitchen gas line smells like a leak',
-            'Bedroom light switch is sparking',
-            'Help me write a plumber service request',
-          ]
-        : [
-            'আমার বাসায় গ্যাস লাইনে সমস্যা হচ্ছে',
-            'বেডরুমের সুইচ বোর্ড থেকে স্পার্ক হচ্ছে',
-            'প্লাম্বার কাজের অনুরোধ লিখতে সাহায্য করুন',
-          ];
+    final presetChips = [
+      lang.t('ai_preset_1'),
+      lang.t('ai_preset_2'),
+      lang.t('ai_preset_3'),
+    ];
 
     return Scaffold(
       backgroundColor: AppColors.clayBg,
       appBar: AppBar(
-        backgroundColor: const Color(0xFF2A4740),
+        backgroundColor: AppColors.slateDark,
         foregroundColor: Colors.white,
         title: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Text(
               lang.t('ai_banner_title'),
-              style: const TextStyle(fontSize: 15.5, fontWeight: FontWeight.bold, color: Colors.white),
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: const TextStyle(fontSize: 15.5, fontWeight: FontWeight.w700, color: Colors.white),
             ),
             Text(
               _aiConfigured ? 'Gemini AI' : lang.t('ai_not_configured'),
-              style: const TextStyle(fontSize: 11, color: Colors.white70),
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(fontSize: 11.5, color: Colors.white.withValues(alpha: 0.78)),
             ),
           ],
         ),
         actions: [
           IconButton(
-            icon: const Icon(Icons.history),
+            icon: const Icon(Icons.history_rounded),
             tooltip: lang.t('ai_history_title'),
             onPressed: _openHistorySheet,
           ),
@@ -319,149 +315,177 @@ class _KarigorAiChatScreenState extends State<KarigorAiChatScreen> {
           ),
         ],
       ),
-      body: Column(
-        children: [
-          if (!_aiConfigured)
-            Container(
-              width: double.infinity,
-              color: Colors.amber.shade100,
-              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
-              child: Text(
-                lang.t('ai_not_configured'),
-                style: TextStyle(fontSize: 12, color: Colors.amber.shade900, fontWeight: FontWeight.w600),
-              ),
-            ),
-          if (_errorMessage != null)
-            Container(
-              width: double.infinity,
-              color: AppColors.danger.withValues(alpha: 0.12),
-              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
-              child: Row(
-                children: [
-                  Expanded(
-                    child: Text(
-                      _errorMessage!,
-                      style: const TextStyle(color: AppColors.danger, fontSize: 12),
+      body: ResponsiveContentFrame(
+        maxWidth: 820,
+        child: Column(
+          children: [
+            if (!_aiConfigured)
+              Container(
+                width: double.infinity,
+                color: AppColors.warningSoft,
+                padding: const EdgeInsets.symmetric(horizontal: AppSpacing.md, vertical: AppSpacing.sm),
+                child: Row(
+                  children: [
+                    const Icon(Icons.info_outline_rounded, size: 16, color: AppColors.warning),
+                    const SizedBox(width: AppSpacing.sm),
+                    Expanded(
+                      child: Text(
+                        lang.t('ai_not_configured'),
+                        style: const TextStyle(fontSize: 12, color: AppColors.warning, fontWeight: FontWeight.w600),
+                      ),
                     ),
-                  ),
-                  TextButton(onPressed: () => setState(() => _errorMessage = null), child: Text(lang.t('close'))),
-                ],
+                  ],
+                ),
               ),
-            ),
-          Expanded(
-            child: _isLoadingHistory
-                ? const Center(child: CircularProgressIndicator(color: AppColors.terracotta))
-                : _messages.isEmpty
-                    ? Center(
-                        child: Padding(
-                          padding: const EdgeInsets.all(24),
-                          child: Column(
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              const CircleAvatar(
-                                radius: 28,
-                                backgroundColor: Color(0xFF2A4740),
-                                child: Text('✨', style: TextStyle(fontSize: 26)),
-                              ),
-                              const SizedBox(height: 14),
-                              Text(
-                                lang.t('ai_welcome_msg'),
-                                textAlign: TextAlign.center,
-                                style: const TextStyle(fontSize: 13.5, height: 1.5, color: AppColors.inkSoft),
-                              ),
-                            ],
-                          ),
-                        ),
-                      )
-                    : ListView.builder(
-                        controller: _scrollController,
-                        padding: const EdgeInsets.all(16),
-                        itemCount: _messages.length + (_isSending ? 1 : 0),
-                        itemBuilder: (context, idx) {
-                          if (_isSending && idx == _messages.length) {
-                            return const Padding(
-                              padding: EdgeInsets.symmetric(vertical: 10),
-                              child: Row(
+            if (_errorMessage != null)
+              Container(
+                width: double.infinity,
+                color: AppColors.dangerSoft,
+                padding: const EdgeInsets.symmetric(horizontal: AppSpacing.md, vertical: AppSpacing.xs),
+                child: Row(
+                  children: [
+                    const Icon(Icons.error_outline_rounded, size: 16, color: AppColors.danger),
+                    const SizedBox(width: AppSpacing.sm),
+                    Expanded(
+                      child: Text(
+                        _errorMessage!,
+                        style: const TextStyle(color: AppColors.danger, fontSize: 12),
+                      ),
+                    ),
+                    TextButton(
+                      onPressed: () => setState(() => _errorMessage = null),
+                      child: Text(lang.t('close')),
+                    ),
+                  ],
+                ),
+              ),
+            Expanded(
+              child: _isLoadingHistory
+                  ? const AppLoadingState()
+                  : _messages.isEmpty
+                      ? Center(
+                          child: SingleChildScrollView(
+                            padding: const EdgeInsets.all(AppSpacing.xl),
+                            child: AppSurfaceCard(
+                              child: Column(
+                                mainAxisSize: MainAxisSize.min,
                                 children: [
-                                  SizedBox(
-                                    width: 18,
-                                    height: 18,
-                                    child: CircularProgressIndicator(strokeWidth: 2, color: AppColors.terracotta),
+                                  const CircleAvatar(
+                                    radius: 28,
+                                    backgroundColor: AppColors.slateDark,
+                                    child: Icon(Icons.auto_awesome_rounded, color: Colors.white, size: 26),
                                   ),
-                                  SizedBox(width: 10),
-                                  Text('Gemini...', style: TextStyle(color: AppColors.inkSoft)),
+                                  const SizedBox(height: AppSpacing.md),
+                                  Text(
+                                    lang.t('ai_welcome_msg'),
+                                    textAlign: TextAlign.center,
+                                    style: AppTextStyles.bodyMuted.copyWith(height: 1.5),
+                                  ),
                                 ],
                               ),
-                            );
-                          }
-                          final msg = _messages[idx];
-                          return _buildMessageBubble(msg, lang);
-                        },
+                            ),
+                          ),
+                        )
+                      : ListView.builder(
+                          controller: _scrollController,
+                          padding: const EdgeInsets.all(AppSpacing.lg),
+                          itemCount: _messages.length + (_isSending ? 1 : 0),
+                          itemBuilder: (context, idx) {
+                            if (_isSending && idx == _messages.length) {
+                              return Padding(
+                                padding: const EdgeInsets.symmetric(vertical: AppSpacing.sm),
+                                child: Row(
+                                  children: [
+                                    const SizedBox(
+                                      width: 18,
+                                      height: 18,
+                                      child: CircularProgressIndicator(strokeWidth: 2, color: AppColors.terracotta),
+                                    ),
+                                    const SizedBox(width: 10),
+                                    Text(lang.t('ai_thinking'), style: AppTextStyles.bodyMuted),
+                                  ],
+                                ),
+                              );
+                            }
+                            final msg = _messages[idx];
+                            return _buildMessageBubble(msg, lang);
+                          },
+                        ),
+            ),
+            if (_messages.isEmpty)
+              SizedBox(
+                height: 44,
+                child: ListView.separated(
+                  scrollDirection: Axis.horizontal,
+                  padding: const EdgeInsets.symmetric(horizontal: AppSpacing.md),
+                  itemCount: presetChips.length,
+                  separatorBuilder: (_, __) => const SizedBox(width: AppSpacing.sm),
+                  itemBuilder: (_, i) => ActionChip(
+                    label: Text(presetChips[i], style: const TextStyle(fontSize: 12)),
+                    onPressed: () => _sendPrompt(presetChips[i]),
+                  ),
+                ),
+              ),
+            const SizedBox(height: AppSpacing.xs),
+            SafeArea(
+              top: false,
+              child: Container(
+                padding: const EdgeInsets.fromLTRB(AppSpacing.md, AppSpacing.sm, AppSpacing.md, AppSpacing.md),
+                decoration: const BoxDecoration(
+                  color: AppColors.panel,
+                  border: Border(top: BorderSide(color: AppColors.line)),
+                ),
+                child: Row(
+                  children: [
+                    Expanded(
+                      child: TextField(
+                        controller: _textController,
+                        maxLines: 3,
+                        minLines: 1,
+                        decoration: InputDecoration(
+                          hintText: lang.t('ai_input_hint'),
+                          filled: true,
+                          fillColor: AppColors.clayBg,
+                          contentPadding: const EdgeInsets.symmetric(horizontal: AppSpacing.lg, vertical: AppSpacing.sm),
+                          border: OutlineInputBorder(
+                            borderRadius: BorderRadius.circular(AppRadius.xl),
+                            borderSide: const BorderSide(color: AppColors.line),
+                          ),
+                          enabledBorder: OutlineInputBorder(
+                            borderRadius: BorderRadius.circular(AppRadius.xl),
+                            borderSide: const BorderSide(color: AppColors.line),
+                          ),
+                        ),
+                        onSubmitted: (_) => _sendPrompt(),
                       ),
-          ),
-          if (_messages.isEmpty)
-            SizedBox(
-              height: 42,
-              child: ListView.separated(
-                scrollDirection: Axis.horizontal,
-                padding: const EdgeInsets.symmetric(horizontal: 14),
-                itemCount: presetChips.length,
-                separatorBuilder: (_, __) => const SizedBox(width: 8),
-                itemBuilder: (_, i) => ActionChip(
-                  label: Text(presetChips[i], style: const TextStyle(fontSize: 12)),
-                  onPressed: () => _sendPrompt(presetChips[i]),
+                    ),
+                    const SizedBox(width: AppSpacing.sm),
+                    Material(
+                      color: AppColors.terracotta,
+                      shape: const CircleBorder(),
+                      child: InkWell(
+                        onTap: _isSending ? null : () => _sendPrompt(),
+                        customBorder: const CircleBorder(),
+                        child: Container(
+                          width: 44,
+                          height: 44,
+                          alignment: Alignment.center,
+                          child: _isSending
+                              ? const SizedBox(
+                                  width: 18,
+                                  height: 18,
+                                  child: CircularProgressIndicator(color: Colors.white, strokeWidth: 2),
+                                )
+                              : const Icon(Icons.send_rounded, color: Colors.white, size: 20),
+                        ),
+                      ),
+                    ),
+                  ],
                 ),
               ),
             ),
-          const SizedBox(height: 6),
-          Container(
-            padding: const EdgeInsets.fromLTRB(14, 10, 14, 14),
-            decoration: const BoxDecoration(
-              color: AppColors.panel,
-              border: Border(top: BorderSide(color: AppColors.line)),
-            ),
-            child: Row(
-              children: [
-                Expanded(
-                  child: TextField(
-                    controller: _textController,
-                    maxLines: 3,
-                    minLines: 1,
-                    decoration: InputDecoration(
-                      hintText: lang.t('ai_input_hint'),
-                      filled: true,
-                      fillColor: AppColors.clayBg,
-                      contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
-                      border: OutlineInputBorder(
-                        borderRadius: BorderRadius.circular(24),
-                        borderSide: const BorderSide(color: AppColors.line),
-                      ),
-                    ),
-                    onSubmitted: (_) => _sendPrompt(),
-                  ),
-                ),
-                const SizedBox(width: 8),
-                InkWell(
-                  onTap: _isSending ? null : () => _sendPrompt(),
-                  borderRadius: BorderRadius.circular(24),
-                  child: Container(
-                    width: 44,
-                    height: 44,
-                    decoration: const BoxDecoration(color: AppColors.terracotta, shape: BoxShape.circle),
-                    alignment: Alignment.center,
-                    child: _isSending
-                        ? const SizedBox(
-                            width: 18,
-                            height: 18,
-                            child: CircularProgressIndicator(color: Colors.white, strokeWidth: 2),
-                          )
-                        : const Icon(Icons.send_rounded, color: Colors.white, size: 20),
-                  ),
-                ),
-              ],
-            ),
-          ),
-        ],
+          ],
+        ),
       ),
     );
   }
@@ -510,15 +534,28 @@ class _KarigorAiChatScreenState extends State<KarigorAiChatScreen> {
           children: [
             Text(msg.content, style: const TextStyle(color: AppColors.ink, fontSize: 13.5, height: 1.45)),
             if (msg.safetyTip.isNotEmpty) ...[
-              const SizedBox(height: 10),
+              const SizedBox(height: AppSpacing.sm),
               Container(
                 width: double.infinity,
-                padding: const EdgeInsets.all(10),
+                padding: const EdgeInsets.all(AppSpacing.sm),
                 decoration: BoxDecoration(
-                  color: Colors.amber.withValues(alpha: 0.14),
-                  borderRadius: BorderRadius.circular(10),
+                  color: AppColors.warningSoft,
+                  borderRadius: BorderRadius.circular(AppRadius.sm),
+                  border: Border.all(color: AppColors.warning.withValues(alpha: 0.25)),
                 ),
-                child: Text('⚠️ ${msg.safetyTip}', style: const TextStyle(fontSize: 12, color: AppColors.ink)),
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    const Icon(Icons.warning_amber_rounded, size: 17, color: AppColors.warning),
+                    const SizedBox(width: 6),
+                    Expanded(
+                      child: Text(
+                        msg.safetyTip,
+                        style: AppTextStyles.caption.copyWith(color: AppColors.ink),
+                      ),
+                    ),
+                  ],
+                ),
               ),
             ],
             if (msg.recommendedProviders.isNotEmpty) ...[
@@ -559,9 +596,24 @@ class _KarigorAiChatScreenState extends State<KarigorAiChatScreen> {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Text(p.name, style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 13)),
-                  Text(
-                    '${lang.trCategory(p.category)} · ⭐ ${p.rating.toStringAsFixed(1)}',
-                    style: const TextStyle(fontSize: 11.5, color: AppColors.inkSoft),
+                  Row(
+                    children: [
+                      Flexible(
+                        child: Text(
+                          lang.trCategory(p.category),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(fontSize: 11.5, color: AppColors.inkSoft),
+                        ),
+                      ),
+                      const SizedBox(width: 6),
+                      const Icon(Icons.star_rounded, size: 14, color: AppColors.brassDark),
+                      const SizedBox(width: 2),
+                      Text(
+                        p.rating.toStringAsFixed(1),
+                        style: const TextStyle(fontSize: 11.5, fontWeight: FontWeight.w600, color: AppColors.inkSoft),
+                      ),
+                    ],
                   ),
                 ],
               ),

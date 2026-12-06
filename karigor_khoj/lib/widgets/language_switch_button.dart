@@ -26,10 +26,8 @@ class LanguageSwitchButton extends StatelessWidget {
     final borderColor = isDark
         ? Colors.white.withValues(alpha: 0.22)
         : AppColors.line;
-    final activeBg = isDark
-        ? AppColors.terracotta
-        : AppColors.terracotta;
-    final activeText = Colors.white;
+    const activeBg = AppColors.terracotta;
+    const activeText = Colors.white;
     final inactiveText = isDark
         ? Colors.white.withValues(alpha: 0.7)
         : AppColors.inkSoft;

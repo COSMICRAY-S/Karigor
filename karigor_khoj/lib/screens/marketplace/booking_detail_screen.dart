@@ -5,6 +5,7 @@ import '../../services/api_service.dart';
 import '../../services/auth_provider.dart';
 import '../../services/language_provider.dart';
 import '../../theme/app_theme.dart';
+import '../../widgets/app_components.dart';
 import '../../widgets/profile_avatar.dart';
 import '../seeker/karigor_direct_chat_screen.dart';
 
@@ -50,20 +51,23 @@ class _BookingDetailScreenState extends State<BookingDetailScreen> {
     }
   }
 
-  Future<void> _runAction(Future<BookingModel> Function() fn, {String? confirm}) async {
+  Future<void> _runAction(
+    Future<BookingModel> Function() fn, {
+    String? confirmTitle,
+    String? confirm,
+    bool isDestructive = false,
+  }) async {
+    final lang = context.read<LanguageProvider>();
     if (confirm != null) {
-      final ok = await showDialog<bool>(
-        context: context,
-        builder: (ctx) => AlertDialog(
-          title: const Text('Confirm'),
-          content: Text(confirm),
-          actions: [
-            TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Cancel')),
-            ElevatedButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('Confirm')),
-          ],
-        ),
+      final ok = await showAppConfirmDialog(
+        context,
+        title: confirmTitle ?? lang.t('ok_btn'),
+        message: confirm,
+        cancelLabel: lang.t('cancel'),
+        confirmLabel: lang.t('ok_btn'),
+        isDestructive: isDestructive,
       );
-      if (ok != true) return;
+      if (!ok) return;
     }
 
     setState(() => _isBusy = true);
@@ -78,7 +82,10 @@ class _BookingDetailScreenState extends State<BookingDetailScreen> {
       if (!mounted) return;
       setState(() => _isBusy = false);
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text(e.toString().replaceAll('Exception: ', '')), backgroundColor: AppColors.danger),
+        SnackBar(
+          content: Text(e.toString().replaceAll('Exception: ', '')),
+          backgroundColor: AppColors.danger,
+        ),
       );
     }
   }
@@ -92,7 +99,7 @@ class _BookingDetailScreenState extends State<BookingDetailScreen> {
       context: context,
       builder: (ctx) => StatefulBuilder(
         builder: (ctx, setDialogState) => AlertDialog(
-          title: Text(lang.t('write_review_btn')),
+          title: Text(lang.t('write_review_btn'), style: AppTextStyles.h3),
           content: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
@@ -102,13 +109,16 @@ class _BookingDetailScreenState extends State<BookingDetailScreen> {
                   final star = index + 1;
                   return IconButton(
                     icon: Icon(
-                      star <= rating ? Icons.star : Icons.star_border,
+                      star <= rating
+                          ? Icons.star_rounded
+                          : Icons.star_border_rounded,
                       color: AppColors.brassDark,
                     ),
                     onPressed: () => setDialogState(() => rating = star),
                   );
                 }),
               ),
+              const SizedBox(height: AppSpacing.xs),
               TextField(
                 controller: commentCtrl,
                 maxLines: 3,
@@ -119,26 +129,33 @@ class _BookingDetailScreenState extends State<BookingDetailScreen> {
             ],
           ),
           actions: [
-            TextButton(onPressed: () => Navigator.pop(ctx, false), child: Text(lang.t('cancel'))),
+            TextButton(
+              onPressed: () => Navigator.pop(ctx, false),
+              child: Text(lang.t('cancel')),
+            ),
             ElevatedButton(
-              style: ElevatedButton.styleFrom(backgroundColor: AppColors.terracotta),
               onPressed: () async {
                 if (commentCtrl.text.trim().isEmpty) return;
                 try {
-                  await ApiService.submitBookingReview(bk.id, rating, commentCtrl.text);
+                  await ApiService.submitBookingReview(
+                    bk.id,
+                    rating,
+                    commentCtrl.text,
+                  );
                   if (ctx.mounted) Navigator.pop(ctx, true);
                 } catch (e) {
                   if (ctx.mounted) {
                     ScaffoldMessenger.of(ctx).showSnackBar(
                       SnackBar(
-                        content: Text(e.toString().replaceAll('Exception: ', '')),
+                        content:
+                            Text(e.toString().replaceAll('Exception: ', '')),
                         backgroundColor: AppColors.danger,
                       ),
                     );
                   }
                 }
               },
-              child: const Text('Submit'),
+              child: Text(lang.t('submit_btn')),
             ),
           ],
         ),
@@ -148,7 +165,10 @@ class _BookingDetailScreenState extends State<BookingDetailScreen> {
     if (submitted == true) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text(lang.t('review_submitted_msg')), backgroundColor: AppColors.success),
+          SnackBar(
+            content: Text(lang.t('review_submitted_msg')),
+            backgroundColor: AppColors.success,
+          ),
         );
       }
       _load();
@@ -163,7 +183,7 @@ class _BookingDetailScreenState extends State<BookingDetailScreen> {
     if (_isLoading) {
       return const Scaffold(
         backgroundColor: AppColors.clayBg,
-        body: Center(child: CircularProgressIndicator(color: AppColors.terracotta)),
+        body: AppLoadingState(),
       );
     }
 
@@ -171,15 +191,10 @@ class _BookingDetailScreenState extends State<BookingDetailScreen> {
       return Scaffold(
         backgroundColor: AppColors.clayBg,
         appBar: AppBar(title: Text(lang.t('booking_details_title'))),
-        body: Center(
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Text(_error ?? 'Not found'),
-              const SizedBox(height: 12),
-              ElevatedButton(onPressed: _load, child: Text(lang.t('retry'))),
-            ],
-          ),
+        body: AppErrorState(
+          message: _error ?? lang.t('not_found_msg'),
+          retryLabel: lang.t('retry'),
+          onRetry: _load,
         ),
       );
     }
@@ -196,165 +211,175 @@ class _BookingDetailScreenState extends State<BookingDetailScreen> {
       appBar: AppBar(
         backgroundColor: AppColors.panel,
         foregroundColor: AppColors.ink,
-        title: Text(lang.t('booking_details_title'), style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 17)),
+        title: Text(lang.t('booking_details_title')),
         elevation: 0,
       ),
       body: SingleChildScrollView(
-        padding: const EdgeInsets.all(20),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            // Status tracker card
-            Container(
-              padding: const EdgeInsets.all(16),
-              decoration: BoxDecoration(
-                color: AppColors.panel,
-                borderRadius: BorderRadius.circular(18),
-                border: Border.all(color: AppColors.line),
-              ),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Row(
-                    children: [
-                      Text(
-                        '#${bk.id} · ${lang.trStatus(bk.status).toUpperCase()}',
-                        style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 15, color: AppColors.terracotta),
-                      ),
-                      const Spacer(),
-                      Text(
-                        '৳ ${bk.agreedAmount.toStringAsFixed(0)}',
-                        style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 18, color: AppColors.success),
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: 12),
-                  _buildProgressBar(bk.status, lang),
-                  if (bk.serviceRequestTitle.isNotEmpty) ...[
-                    const Divider(height: 24),
-                    Text(bk.serviceRequestTitle, style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 16)),
-                    if (bk.serviceRequestDescription.isNotEmpty) ...[
-                      const SizedBox(height: 4),
-                      Text(bk.serviceRequestDescription, style: const TextStyle(color: AppColors.inkSoft)),
-                    ],
-                  ],
-                  if (bk.location.isNotEmpty) ...[
-                    const SizedBox(height: 10),
+        padding: const EdgeInsets.all(AppSpacing.xl),
+        child: ResponsiveContentFrame(
+          maxWidth: 720,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              AppSurfaceCard(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
                     Row(
                       children: [
-                        const Icon(Icons.location_on_outlined, size: 16, color: AppColors.inkSoft),
-                        const SizedBox(width: 6),
-                        Expanded(child: Text(bk.location)),
+                        Text('#${bk.id}', style: AppTextStyles.h3),
+                        const SizedBox(width: AppSpacing.sm),
+                        AppStatusBadge.fromStatus(bk.status, lang),
+                        const Spacer(),
+                        Text(
+                          '৳${bk.agreedAmount.toStringAsFixed(0)}',
+                          style: const TextStyle(
+                            fontWeight: FontWeight.w700,
+                            fontSize: 18,
+                            color: AppColors.success,
+                          ),
+                        ),
                       ],
                     ),
+                    const SizedBox(height: AppSpacing.lg),
+                    _buildProgressBar(bk.status, lang),
+                    if (bk.serviceRequestTitle.isNotEmpty) ...[
+                      const Divider(height: AppSpacing.xxl),
+                      Text(bk.serviceRequestTitle, style: AppTextStyles.h2),
+                      if (bk.serviceRequestDescription.isNotEmpty) ...[
+                        const SizedBox(height: AppSpacing.xs),
+                        Text(
+                          bk.serviceRequestDescription,
+                          style: AppTextStyles.bodyMuted,
+                        ),
+                      ],
+                    ],
+                    if (bk.location.isNotEmpty) ...[
+                      const SizedBox(height: AppSpacing.md),
+                      Row(
+                        children: [
+                          const Icon(
+                            Icons.location_on_outlined,
+                            size: 16,
+                            color: AppColors.inkSoft,
+                          ),
+                          const SizedBox(width: AppSpacing.xs),
+                          Expanded(
+                            child: Text(bk.location, style: AppTextStyles.body),
+                          ),
+                        ],
+                      ),
+                    ],
                   ],
-                ],
+                ),
               ),
-            ),
-            const SizedBox(height: 16),
-
-            // Participant card
-            Container(
-              padding: const EdgeInsets.all(16),
-              decoration: BoxDecoration(
-                color: AppColors.panel,
-                borderRadius: BorderRadius.circular(18),
-                border: Border.all(color: AppColors.line),
-              ),
-              child: Row(
-                children: [
-                  ProfileAvatar(imageUrl: peerAvatar, name: peerName, size: 50, borderRadius: 16),
-                  const SizedBox(width: 12),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(peerName, style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 15)),
-                        if (isSeeker && bk.karigorCategory.isNotEmpty)
-                          Text(lang.trCategory(bk.karigorCategory), style: const TextStyle(fontSize: 12.5, color: AppColors.terracotta)),
-                        if (peerPhone.isNotEmpty)
-                          Text(peerPhone, style: const TextStyle(fontSize: 12.5, color: AppColors.inkSoft)),
-                      ],
+              const SizedBox(height: AppSpacing.lg),
+              AppSurfaceCard(
+                child: Row(
+                  children: [
+                    ProfileAvatar(
+                      imageUrl: peerAvatar,
+                      name: peerName,
+                      size: 52,
+                      borderRadius: AppRadius.md,
                     ),
-                  ),
-                  ElevatedButton.icon(
-                    style: ElevatedButton.styleFrom(backgroundColor: AppColors.slate),
-                    icon: const Icon(Icons.chat_bubble_outline, size: 16),
-                    label: Text(lang.t('message')),
-                    onPressed: () => Navigator.push(
-                      context,
-                      MaterialPageRoute(
-                        builder: (_) => KarigorDirectChatScreen(
-                          participantId: peerId,
-                          participantName: peerName,
-                          participantAvatarUrl: peerAvatar,
-                          initialConversationId: bk.conversationId,
-                          serviceRequestId: bk.serviceRequestId,
-                          bookingId: bk.id,
+                    const SizedBox(width: AppSpacing.md),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(peerName, style: AppTextStyles.h3),
+                          if (isSeeker && bk.karigorCategory.isNotEmpty)
+                            Text(
+                              lang.trCategory(bk.karigorCategory),
+                              style: const TextStyle(
+                                fontSize: 12.5,
+                                color: AppColors.terracotta,
+                                fontWeight: FontWeight.w600,
+                              ),
+                            ),
+                          if (peerPhone.isNotEmpty)
+                            Text(peerPhone, style: AppTextStyles.caption),
+                        ],
+                      ),
+                    ),
+                    ElevatedButton.icon(
+                      style: ElevatedButton.styleFrom(
+                        backgroundColor: AppColors.slate,
+                      ),
+                      icon: const Icon(Icons.chat_bubble_outline_rounded, size: 16),
+                      label: Text(lang.t('message')),
+                      onPressed: () => Navigator.push(
+                        context,
+                        MaterialPageRoute(
+                          builder: (_) => KarigorDirectChatScreen(
+                            participantId: peerId,
+                            participantName: peerName,
+                            participantAvatarUrl: peerAvatar,
+                            initialConversationId: bk.conversationId,
+                            serviceRequestId: bk.serviceRequestId,
+                            bookingId: bk.id,
+                          ),
                         ),
                       ),
                     ),
+                  ],
+                ),
+              ),
+              const SizedBox(height: AppSpacing.xl),
+              if (bk.status == 'confirmed') ...[
+                ElevatedButton.icon(
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: AppColors.brassDark,
                   ),
-                ],
-              ),
-            ),
-            const SizedBox(height: 20),
-
-            if (bk.status == 'confirmed') ...[
-              ElevatedButton.icon(
-                style: ElevatedButton.styleFrom(
-                  backgroundColor: AppColors.brassDark,
-                  minimumSize: const Size.fromHeight(48),
+                  icon: const Icon(Icons.play_arrow_rounded),
+                  label: Text(lang.t('start_work_btn')),
+                  onPressed: _isBusy
+                      ? null
+                      : () => _runAction(() => ApiService.startBooking(bk.id)),
                 ),
-                icon: const Icon(Icons.play_arrow),
-                label: Text(lang.t('start_work_btn')),
-                onPressed: _isBusy ? null : () => _runAction(() => ApiService.startBooking(bk.id)),
-              ),
-              const SizedBox(height: 10),
+                const SizedBox(height: AppSpacing.md),
+              ],
+              if (bk.status == 'confirmed' || bk.status == 'in_progress') ...[
+                ElevatedButton.icon(
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: AppColors.success,
+                  ),
+                  icon: const Icon(Icons.check_circle_outline_rounded),
+                  label: Text(lang.t('complete_work_btn')),
+                  onPressed: _isBusy
+                      ? null
+                      : () => _runAction(
+                            () => ApiService.completeBooking(bk.id),
+                            confirmTitle: lang.t('complete_work_btn'),
+                            confirm: lang.t('confirm_complete_booking_msg'),
+                          ),
+                ),
+                const SizedBox(height: AppSpacing.md),
+                OutlinedButton.icon(
+                  style: OutlinedButton.styleFrom(
+                    foregroundColor: AppColors.danger,
+                  ),
+                  icon: const Icon(Icons.cancel_outlined),
+                  label: Text(lang.t('cancel')),
+                  onPressed: _isBusy
+                      ? null
+                      : () => _runAction(
+                            () => ApiService.cancelBooking(bk.id),
+                            confirmTitle: lang.t('cancel'),
+                            confirm: lang.t('confirm_cancel_booking_msg'),
+                            isDestructive: true,
+                          ),
+                ),
+              ],
+              if (isSeeker && bk.status == 'completed' && !bk.hasReview)
+                ElevatedButton.icon(
+                  icon: const Icon(Icons.star_outline_rounded),
+                  label: Text(lang.t('write_review_btn')),
+                  onPressed: () => _showReviewDialog(bk),
+                ),
             ],
-            if (bk.status == 'confirmed' || bk.status == 'in_progress') ...[
-              ElevatedButton.icon(
-                style: ElevatedButton.styleFrom(
-                  backgroundColor: AppColors.success,
-                  minimumSize: const Size.fromHeight(48),
-                ),
-                icon: const Icon(Icons.check_circle_outline),
-                label: Text(lang.t('complete_work_btn')),
-                onPressed: _isBusy
-                    ? null
-                    : () => _runAction(
-                          () => ApiService.completeBooking(bk.id),
-                          confirm: 'Mark this booking as completed?',
-                        ),
-              ),
-              const SizedBox(height: 10),
-              OutlinedButton.icon(
-                style: OutlinedButton.styleFrom(
-                  foregroundColor: AppColors.danger,
-                  minimumSize: const Size.fromHeight(46),
-                ),
-                icon: const Icon(Icons.cancel_outlined),
-                label: Text(lang.t('cancel')),
-                onPressed: _isBusy
-                    ? null
-                    : () => _runAction(
-                          () => ApiService.cancelBooking(bk.id),
-                          confirm: 'Cancel this booking?',
-                        ),
-              ),
-            ],
-            if (isSeeker && bk.status == 'completed' && !bk.hasReview) ...[
-              ElevatedButton.icon(
-                style: ElevatedButton.styleFrom(
-                  backgroundColor: AppColors.terracotta,
-                  minimumSize: const Size.fromHeight(48),
-                ),
-                icon: const Icon(Icons.star_outline),
-                label: Text(lang.t('write_review_btn')),
-                onPressed: () => _showReviewDialog(bk),
-              ),
-            ],
-          ],
+          ),
         ),
       ),
     );
@@ -364,10 +389,7 @@ class _BookingDetailScreenState extends State<BookingDetailScreen> {
     final steps = ['confirmed', 'in_progress', 'completed'];
     final currentIdx = steps.indexOf(status);
     if (status == 'cancelled') {
-      return Text(
-        lang.trStatus('cancelled').toUpperCase(),
-        style: const TextStyle(color: AppColors.danger, fontWeight: FontWeight.bold),
-      );
+      return AppStatusBadge.fromStatus('cancelled', lang);
     }
 
     return Row(
@@ -379,15 +401,21 @@ class _BookingDetailScreenState extends State<BookingDetailScreen> {
               CircleAvatar(
                 radius: 12,
                 backgroundColor: active ? AppColors.success : AppColors.line,
-                child: Icon(Icons.check, size: 14, color: active ? Colors.white : AppColors.inkSoft),
+                child: Icon(
+                  Icons.check_rounded,
+                  size: 14,
+                  color: active ? Colors.white : AppColors.inkSoft,
+                ),
               ),
-              const SizedBox(width: 4),
+              const SizedBox(width: AppSpacing.xxs),
               Expanded(
                 child: Text(
                   lang.trStatus(steps[i]),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
                   style: TextStyle(
-                    fontSize: 11,
-                    fontWeight: active ? FontWeight.bold : FontWeight.normal,
+                    fontSize: 11.5,
+                    fontWeight: active ? FontWeight.w700 : FontWeight.normal,
                     color: active ? AppColors.ink : AppColors.inkSoft,
                   ),
                 ),
