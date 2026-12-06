@@ -1,12 +1,12 @@
 # Karigor Khoj — Manual Setup & Operations Guide (`ZMANUAL.md`)
 
-> This file documents **only** tasks that genuinely require direct human action (installing OS prerequisites, providing external API/SMTP/database credentials, physical device network/permission steps, or production server settings). Everything else — Python `venv`, dependency installation, `.env` scaffolding with a generated `DJANGO_SECRET_KEY`, database schema/indexes/constraints, bilingual category & skill seeding, verification checks, and `flutter pub get` — is automated by `setup.ps1`, `setup.sh`, and Django migrations.
+> This file tracks **only** tasks that genuinely require direct human action (installing missing prerequisites, providing real external/database credentials, or external dashboard setup). All repetitive setup, environment generation, database schema creation, migrations, category/skill seeding, and verification are automated via `setup.ps1` (Windows), `setup.sh` (Linux/macOS), and Django migrations.
 
 ---
 
-## Automated One-Command Setup (Local Development)
+## Automated One-Command Setup (No Manual Steps for Local Dev)
 
-Run once from the project root after cloning or pulling changes:
+Run the automated setup script from the project root:
 
 - **Windows (PowerShell):**
   ```powershell
@@ -17,63 +17,75 @@ Run once from the project root after cloning or pulling changes:
   chmod +x setup.sh && ./setup.sh
   ```
 
-What this automates:
-- Creates `karigor_backend/venv` and installs `karigor_backend/requirements.txt` (Django REST Framework, SimpleJWT, `google-genai`, `channels`, `daphne`, etc.).
-- Creates `karigor_backend/.env` from `.env.example` (or appends any missing Phase 2–5 config keys + a cryptographically random `DJANGO_SECRET_KEY` to an existing `.env` without overwriting your values).
-- Applies all migrations across `accounts`, `profiles`, `bookings`, `messaging`, `ai_assistant`, `notifications`, and `token_blacklist`, seeding 12 bilingual service categories & skills automatically via `profiles/migrations/0002_seed_categories_and_skills.py`.
-- Configures local development defaults automatically: SQLite (`db.sqlite3`), Django `console.EmailBackend` for OTPs, and `channels.layers.InMemoryChannelLayer` for WebSockets (plus HTTP `after_id` polling fallback in Flutter).
-- Runs `manage.py check`, `manage.py makemigrations --check --dry-run`, `manage.py test`, and `flutter pub get` (when Flutter is on `PATH`).
-
-Start the ASGI server (supports both HTTP REST APIs and Phase 5 WebSockets) with:
-- **Windows:** `cd karigor_backend; .\venv\Scripts\daphne.exe -b 0.0.0.0 -p 8000 config.asgi:application`
-- **Linux / macOS:** `cd karigor_backend && ./venv/bin/daphne -b 0.0.0.0 -p 8000 config.asgi:application`
-
-> Note: Do not use `manage.py runserver` when testing real-time WebSockets (`/ws/conversations/<id>/` and `/ws/inbox/`); `'daphne'` is invoked directly for ASGI so synchronous sandbox/CLI checks remain conflict-free.
+This automatically creates `karigor_backend/venv`, installs `requirements.txt`, generates `karigor_backend/.env` with a cryptographically random `DJANGO_SECRET_KEY`, runs `manage.py check`, `manage.py makemigrations --check --dry-run`, `manage.py migrate` (creating all tables, indexes, constraints, and seeding 12 bilingual service categories & skills), runs the backend test suite, and runs `flutter pub get` when Flutter is available.
 
 ---
 
-## Unavoidable Manual Tasks (Phases 1–5 Complete Reference)
+## Phase 1: Project Audit & Development Planning (Preserved)
 
-### 1. Install Essential OS Software (Only on a Fresh Machine Missing Prerequisites)
-1. **Why it is necessary:** `setup.ps1`, `setup.sh`, and mobile/desktop builds require Python and the Flutter SDK to already be installed on your operating system.
+**Status:** Completed (Read-only inspection; no code or database changes made)
+
+- **Change Note (Phase 2 Update):** Phase 1's baseline Node.js/Express run commands (`npm install`, `npm run dev`, `schema.sql`) have been superseded by the Django REST Framework backend and automated `setup.ps1` / `setup.sh` scripts. Legacy Express files remain in `karigor_backend/` for reference only.
+
+---
+
+## Phase 2: Django Backend and Database Development (Updated — Minimized Manual Tasks)
+
+**Status:** Completed
+
+- **Change Note:** Repetitive backend tasks previously listed in Phase 2 (`.venv` creation, `pip install`, `.env` secret generation, `CREATE DATABASE`, `makemigrations`, `migrate`, `check`, and `test` commands) are now fully automated by `setup.ps1`, `setup.sh`, and Django migration `profiles/migrations/0002_seed_categories_and_skills.py`.
+
+### Unavoidable Manual Tasks (Only When Applicable)
+
+#### 1. Install Essential Software (Only on a Fresh Machine Missing Prerequisites)
+1. **Why it is necessary:** `setup.ps1` / `setup.sh` require Python 3.11+ (and Flutter SDK if running the mobile app) to already be installed on the OS.
 2. **Exact location / website:**
    - Python 3.11+: https://www.python.org/downloads/
-   - Flutter SDK (with Android Studio / Android SDK for Android builds, or Xcode on macOS for iOS builds): https://docs.flutter.dev/get-started/install
-   - PostgreSQL (optional — only needed if not using the automatic SQLite dev database): https://www.postgresql.org/download/
-3. **Exact steps:** Download and install the required toolchains and ensure `python` (or `python3`) and `flutter` are available on your system `PATH`.
-4. **Expected result:** Opening a new terminal and running `python --version` (`3.11+`) and `flutter doctor` completes without missing-SDK errors.
+   - Flutter SDK: https://docs.flutter.dev/get-started/install
+   - PostgreSQL (optional — only if not using the automatic SQLite dev database): https://www.postgresql.org/download/
+3. **Exact steps:** Download and install the required runtime(s) and ensure `python` (or `python3`) and `flutter` are added to your system `PATH`.
+4. **Expected result:** `python --version` reports `3.11+` and `flutter --version` succeeds in a new terminal.
 
----
-
-### 2. Add Your Google Gemini API Key (`GEMINI_API_KEY`) — Required for Live AI Responses (Phase 5)
-1. **Why it is necessary:** Calling Google's Gemini models happens exclusively on the Django backend and requires a private API key issued to your Google account. Never place `GEMINI_API_KEY` inside Flutter code or commit `.env` to Git. *(Without this key, authentication, marketplace, bookings, and 1-on-1 chat still work normally; AI chat shows a configuration notice.)*
-2. **Exact location / website:**
-   - Google AI Studio: https://aistudio.google.com/app/apikey
-   - Local backend config file: `karigor_backend/.env`
+#### 2. Provide Real PostgreSQL Credentials (Only If Switching from SQLite to PostgreSQL)
+1. **Why it is necessary:** Local development works out-of-the-box with SQLite (`db.sqlite3`) without any credentials. Real database passwords cannot be committed to the repository and must be supplied by you if connecting to PostgreSQL.
+2. **Exact location / file:** `karigor_backend/.env`
 3. **Exact steps:**
-   - Sign in to Google AI Studio and click **Create API key**.
-   - Open `karigor_backend/.env` (run `.\setup.ps1` or `./setup.sh` first if those keys are not present yet) and set:
-     ```env
-     GEMINI_API_KEY=your_gemini_api_key_here
-     GEMINI_MODEL=gemini-2.5-flash
-     ```
-   - Start or restart the ASGI server:
+   - If your existing PostgreSQL `karigor_khoj` database contains legacy Node.js tables (`users`, `karigor_profiles`, `job_requests`, `reviews`), back it up first before migrating:
      ```powershell
-     cd karigor_backend
-     .\venv\Scripts\daphne.exe -b 0.0.0.0 -p 8000 config.asgi:application
+     pg_dump -U postgres -d karigor_khoj -f karigor_khoj_backup.sql
      ```
-4. **Expected result:** `GET http://localhost:8000/api/ai/status/` (with a Bearer JWT) returns `{"configured": true, "model": "gemini-2.5-flash"}`, and prompts in **Karigor AI Chat** persist and return live Gemini responses.
+   - Open `karigor_backend/.env`, uncomment `DB_ENGINE=postgresql`, and set `DATABASE_URL` with your real PostgreSQL password (or point to a fresh database name such as `karigor_khoj_v2`).
+   - Re-run `.\setup.ps1` (or `./setup.sh`) so Django creates the database (if `psql` is available) and applies all migrations automatically.
+4. **Expected result:** `manage.py check` and `manage.py migrate` succeed against PostgreSQL with all tables and seeded categories present.
+
+#### 3. External & Production Credentials (Only When Deploying or Enabling External Services)
+1. **Why it is necessary:** Production server hosts, SMTP/email passwords (for live OTP email delivery), and Firebase service-account keys (for live push notifications) are private external credentials that cannot be auto-generated.
+2. **Exact location / website:** Your hosting provider / email provider (e.g., Gmail App Passwords at https://myaccount.google.com/apppasswords) / Firebase Console (https://console.firebase.google.com/) and your production `karigor_backend/.env`.
+3. **Exact steps:** Set `DJANGO_DEBUG=False`, a unique production `DJANGO_SECRET_KEY`, `DJANGO_ALLOWED_HOSTS`, `CORS_ALLOWED_ORIGINS`, and production `DATABASE_URL` on the target server environment before starting the app.
+4. **Expected result:** Django serves the API securely in production mode with your configured hostnames and external services.
+
 
 ---
 
-### 3. Configure Real SMTP / Gmail App Password — Optional (Live Inbox OTP Emails)
-1. **Why it is necessary:** Sending registration, new-device verification, and password-reset OTPs to real user email inboxes requires private SMTP credentials. In local dev, when `EMAIL_HOST_USER` and `EMAIL_HOST_PASSWORD` are blank, OTPs automatically print in the backend terminal console and dev hints.
+## Phase 3: Complete Authentication, Email Verification, OTP and User Profile Management
+
+**Status:** Completed
+
+- **Automated in Phase 3:**
+  - Development OTP delivery defaults to Django's `console.EmailBackend` when SMTP credentials are omitted, so local registration, email verification, new-device verification, and password reset work without external SMTP setup.
+  - `setup.ps1` / `setup.sh` and Django migrations (`accounts/0002_...`, `profiles/0003_...`) automatically handle all new fields, tables (`EmailOTP`), and indexes.
+  - Flutter `flutter_secure_storage` and persistent backend-validated `device_id` generation are automated in `AuthProvider`.
+
+### Unavoidable Manual Tasks (Only When Enabling Real Email Delivery)
+
+#### 1. Configure Real SMTP / Gmail App Password (Only If Sending Live Emails Instead of Console OTPs)
+1. **Why it is necessary:** Sending real verification and new-device OTP emails to users' inboxes requires private SMTP account credentials that cannot be auto-generated.
 2. **Exact location / website:**
    - Google Account App Passwords: https://myaccount.google.com/apppasswords (or your SMTP provider's dashboard)
-   - Local backend config file: `karigor_backend/.env`
+   - Local config file: `karigor_backend/.env`
 3. **Exact steps:**
-   - Enable 2-Step Verification on your Google account and generate a 16-character App Password.
-   - Add or uncomment these lines in `karigor_backend/.env`:
+   - Enable 2-Step Verification on your Gmail account and generate a 16-character App Password.
+   - Add the following to `karigor_backend/.env` (never commit `.env`):
      ```env
      EMAIL_HOST=smtp.gmail.com
      EMAIL_PORT=587
@@ -82,55 +94,79 @@ Start the ASGI server (supports both HTTP REST APIs and Phase 5 WebSockets) with
      EMAIL_HOST_PASSWORD=your_16_char_app_password
      DEFAULT_FROM_EMAIL=your_email@gmail.com
      ```
-   - Restart the backend server.
-4. **Expected result:** Django switches automatically from `console.EmailBackend` to `smtp.EmailBackend` and delivers 6-digit OTP emails to real inboxes.
+   - Restart the Django server.
+4. **Expected result:** Django automatically switches from `console.EmailBackend` to `smtp.EmailBackend` and delivers OTP emails to real inboxes.
 
 ---
 
-### 4. Supply PostgreSQL Credentials — Optional (Only If Switching from SQLite to PostgreSQL)
-1. **Why it is necessary:** Local development defaults safely to SQLite (`db.sqlite3`) without needing passwords. If you want to connect Django to a real PostgreSQL instance (or migrate a server DB), your real PostgreSQL password cannot be hardcoded in the repo.
-2. **Exact location / file:** `karigor_backend/.env`
+## Phase 4: Marketplace, Service Request & Booking System
+
+**Status:** Completed
+
+No additional manual setup required for Phase 4.
+
+- **Automated in Phase 4:**
+  - All new database tables and constraints (`ServiceRequestImage`, `ServiceApplication`, updated `ServiceRequest` and `Booking` fields/partial unique constraints) are created automatically via Django migration `bookings/migrations/0002_serviceapplication_servicerequestimage_and_more.py` when running `setup.ps1`, `setup.sh`, or `python manage.py migrate`.
+  - No new third-party Python or Flutter package dependencies were added in Phase 4.
+  - Concurrency locking (`transaction.atomic()`, `select_for_update()`, conditional `UPDATE`, and DB unique constraint `uniq_sr_single_accepted_app`) and media storage for optional `ServiceRequestImage` uploads work automatically under the existing local/PostgreSQL configuration.
+
+---
+
+## Phase 5: Persistent Chat System & Google Gemini AI Integration
+
+**Status:** Completed
+
+- **Automated in Phase 5:**
+  - Installed and configured `google-genai` (official Google GenAI Python SDK), `channels`, `daphne`, and Flutter `web_socket_channel`.
+  - Applied migrations `messaging/0002_conversation_booking_conversation_service_request_and_more.py` and `ai_assistant/0002_aiconversation_archived_at_aiconversation_model_name_and_more.py`.
+  - `setup.ps1` / `setup.sh` automatically append missing Phase 5 `.env` defaults (`DJANGO_DEBUG`, `DJANGO_ALLOWED_HOSTS`, `GEMINI_API_KEY`, `GEMINI_MODEL`, `GEMINI_TIMEOUT_MS`, `AI_RATE_LIMIT_PER_MINUTE`) to existing `.env` files without overwriting existing credentials.
+  - Local WebSockets work without Redis using `channels.layers.InMemoryChannelLayer`, and Flutter automatically falls back to HTTP `after_id` polling whenever WebSocket connections are unavailable.
+
+### Unavoidable Manual Tasks (Phase 5)
+
+#### 1. Add Your Google Gemini API Key (`GEMINI_API_KEY`) to `karigor_backend/.env`
+1. **Why it is necessary:** Calling Google's Gemini models from the Django backend requires a private API key issued to your Google account. Never place API keys inside Flutter code or commit `.env` to Git. *(Without this key, the rest of the app and 1-on-1 messaging continue working normally, while AI chat displays a configuration notice.)*
+2. **Exact location / website:**
+   - Google AI Studio: https://aistudio.google.com/app/apikey
+   - Local backend env file: `karigor_backend/.env`
 3. **Exact steps:**
-   - If your PostgreSQL `karigor_khoj` database still contains legacy Node.js tables (`users`, `karigor_profiles`, `job_requests`, `reviews`), back it up first before applying Django migrations (or target a clean DB name such as `karigor_khoj_v2`):
-     ```powershell
-     pg_dump -U postgres -d karigor_khoj -f karigor_khoj_backup.sql
-     ```
-   - Open `karigor_backend/.env`, add/uncomment `DB_ENGINE=postgresql`, and update `DATABASE_URL` with your real PostgreSQL credentials:
+   - Generate an API key in Google AI Studio.
+   - Open `karigor_backend/.env` (run `.\setup.ps1` or `./setup.sh` first if `GEMINI_API_KEY` is not yet listed) and set:
      ```env
-     DB_ENGINE=postgresql
-     DATABASE_URL=postgresql://postgres:YOUR_REAL_PASSWORD@localhost:5432/karigor_khoj
+     GEMINI_API_KEY=your_gemini_api_key_here
+     GEMINI_MODEL=gemini-2.5-flash
      ```
-   - Re-run `.\setup.ps1` (or `./setup.sh`) so Django creates the database (if `psql` is available) and runs all migrations automatically.
-4. **Expected result:** `manage.py check` and `manage.py migrate` complete against PostgreSQL with all tables, indexes, and 12 seeded service categories created.
-
----
-
-### 5. Physical Device Testing & OS Runtime Permissions (Cannot Be Automated)
-1. **Why it is necessary:** `ApiService.baseUrl` routes Android Emulator traffic to `http://10.0.2.2:8000/api` and Desktop/Web traffic to `http://localhost:8000/api` automatically, but a physical Android/iOS phone on Wi-Fi cannot reach `localhost` or `10.0.2.2`. Device OS privacy prompts (GPS and Photos) also require interactive user consent on device.
-2. **Exact locations / files:**
-   - Flutter launch flags (`karigor_khoj/`)
-   - OS Firewall settings (port `8000`)
-   - iOS bundle metadata if building for physical iPhone/iPad (`karigor_khoj/ios/Runner/Info.plist`)
-3. **Exact steps:**
-   - **Connect a physical phone on the same Wi-Fi:**
-     - Ensure your backend listens on all interfaces (`-b 0.0.0.0 -p 8000` with `daphne`) and allow inbound TCP port `8000` in Windows Defender Firewall / macOS Firewall.
-     - Find your PC's local Wi-Fi IPv4 address (e.g., `192.168.1.25`) and launch Flutter with:
-       ```bash
-       cd karigor_khoj
-       flutter run --dart-define=API_BASE_URL=http://YOUR_PC_LAN_IP:8000/api
+   - Start (or restart) the ASGI server with Daphne (required so both HTTP REST APIs and Phase 5 WebSockets are served; do not use `manage.py runserver` when testing WebSockets):
+     - **Windows (PowerShell):**
+       ```powershell
+       cd karigor_backend
+       .\venv\Scripts\daphne.exe -b 0.0.0.0 -p 8000 config.asgi:application
        ```
-     - Confirm `DJANGO_ALLOWED_HOSTS` in `karigor_backend/.env` permits your PC LAN IP (default includes `localhost,127.0.0.1,10.0.2.2,*` when `DJANGO_DEBUG=True`).
-   - **Accept runtime device permissions:** Grant **Location** and **Photos / Camera** permissions when prompted on first GPS lookup or image upload (Android permissions are already declared in `karigor_khoj/android/app/src/main/AndroidManifest.xml`).
-   - **If building for iOS hardware:** Open `karigor_khoj/ios/Runner/Info.plist` (or Xcode **Signing & Capabilities**) and add `NSLocationWhenInUseUsageDescription`, `NSPhotoLibraryUsageDescription`, and `NSCameraUsageDescription` strings before archiving/running on a physical iPhone.
-4. **Expected result:** A physical phone registers, completes OTP login, queries GPS-nearby Karigors, uploads images, and exchanges real-time WebSocket messages with your local backend.
+     - **Linux / macOS:**
+       ```bash
+       cd karigor_backend
+       ./venv/bin/daphne -b 0.0.0.0 -p 8000 config.asgi:application
+       ```
+4. **Expected result:** `GET http://localhost:8000/api/ai/status/` (with a Bearer JWT token) returns `{"configured": true, "model": "gemini-2.5-flash"}`, and **Karigor AI Chat** persists and returns live Gemini responses.
 
----
-
-### 6. Production Deployment Settings & Scaling (Production Servers Only)
-1. **Why it is necessary:** Production hostnames, TLS/HTTPS (`wss://`), CORS origins, and multi-worker Redis WebSocket brokers are environment-specific infrastructure credentials. *(Note: Firebase Cloud Messaging push transport is not wired in Phases 1–5 — only `DeviceRegistration.fcm_token` storage and DB/WebSocket notifications are active — so no Firebase Console setup is required yet.)*
-2. **Exact location:** Production server environment variables (`karigor_backend/.env`) and reverse proxy config (Nginx/Caddy/cloud load balancer).
+#### 2. Physical Device Network & OS Runtime Permissions (Only When Testing on Physical Phones)
+1. **Why it is necessary:** `ApiService.baseUrl` routes Android Emulator traffic to `http://10.0.2.2:8000/api` and Web/Desktop traffic to `http://localhost:8000/api` automatically, whereas a physical Android/iOS device on Wi-Fi requires your PC's LAN IP, local firewall permission, and interactive OS permission approval.
+2. **Exact locations / files:**
+   - Flutter run flag (`karigor_khoj/`)
+   - OS Firewall (TCP port `8000`)
+   - iOS bundle permissions (`karigor_khoj/ios/Runner/Info.plist`, only if building for physical iPhone/iPad)
 3. **Exact steps:**
-   - Set `DJANGO_DEBUG=False`, a unique production `DJANGO_SECRET_KEY`, explicit `DJANGO_ALLOWED_HOSTS`, explicit `CORS_ALLOWED_ORIGINS`, and your production PostgreSQL `DATABASE_URL`.
-   - Terminate TLS at your reverse proxy and forward WebSocket upgrade headers (`Upgrade`, `Connection`) to Daphne for `wss://`.
-   - If running **multiple** Daphne/ASGI worker processes, install `channels-redis` and set `REDIS_URL=redis://127.0.0.1:6379/0` in `karigor_backend/.env` so WebSocket broadcasts reach all workers.
-4. **Expected result:** Django and Channels run securely in production over `https://` and `wss://`.
+   - Allow inbound TCP port `8000` in Windows Defender Firewall / macOS Firewall and confirm `daphne` is bound to `0.0.0.0:8000`.
+   - Find your PC's Wi-Fi IPv4 address (e.g. `192.168.1.25`) and run Flutter with:
+     ```bash
+     cd karigor_khoj
+     flutter run --dart-define=API_BASE_URL=http://YOUR_PC_LAN_IP:8000/api
+     ```
+   - Grant **Location** and **Photos / Camera** permissions when prompted on the device (`AndroidManifest.xml` already declares `INTERNET`, `ACCESS_FINE_LOCATION`, `ACCESS_COARSE_LOCATION`, and `usesCleartextTraffic`). If building for iOS hardware, add `NSLocationWhenInUseUsageDescription`, `NSPhotoLibraryUsageDescription`, and `NSCameraUsageDescription` in `karigor_khoj/ios/Runner/Info.plist`.
+4. **Expected result:** Physical devices authenticate, upload photos, fetch GPS-nearby Karigors, and exchange real-time WebSocket chat messages with your local backend.
+
+#### 3. Optional Production Multi-Worker Real-Time Scaling (Redis — Production Only)
+1. **Why it is necessary:** Local development uses `InMemoryChannelLayer`, which works out of the box without external services. When deploying multiple ASGI workers behind an HTTPS/WSS reverse proxy, a shared Redis channel layer is required so WebSocket broadcasts reach all workers. *(Note: Firebase Cloud Messaging push dispatch is not wired in Phases 1–5; only DB and WebSocket notifications are active.)*
+2. **Exact location:** Production server environment (`karigor_backend/.env`) and reverse proxy config (forwarding `Upgrade` and `Connection` headers for `wss://`).
+3. **Exact steps:** Install `channels-redis` and set `REDIS_URL=redis://127.0.0.1:6379/0` in `karigor_backend/.env`.
+4. **Expected result:** WebSocket chat and inbox events broadcast cleanly across all ASGI workers.
