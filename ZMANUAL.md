@@ -256,3 +256,78 @@ No additional manual setup required for Phase 4.
      .\venv\Scripts\python.exe manage.py check --deploy
      ```
    - Confirm zero `security.W004/W008/W009/W012/W016/W018` warnings, `https://api.yourdomain.com/` returns HTTP 200 health JSON, and `wss://api.yourdomain.com/ws/inbox/?token=<jwt>` connects cleanly.
+
+---
+
+## Phase 9: Production Deployment & Release
+
+**Status:** Provider-Independent Release & Deployment Configuration Completed *(Not Yet Deployed to a Live Server)*
+
+- **Automatically Prepared in Phase 9:**
+  - Hardened `karigor_backend/config/settings.py` (no wildcard `ALLOWED_HOSTS` when `DJANGO_DEBUG=False`, `DJANGO_CSRF_TRUSTED_ORIGINS`, `EMAIL_TIMEOUT`, `CONN_HEALTH_CHECKS` + optional `DB_SSLMODE`, and rotating structured file logging to `karigor_backend/logs/karigor.log` without logging secrets).
+  - Added `GET /api/health/` database readiness probe (`config/urls.py`).
+  - Added provider-neutral production automation: `karigor_backend/.env.production.example`, `karigor_backend/requirements-prod.txt`, `karigor_backend/Dockerfile`, `karigor_backend/.dockerignore`, `karigor_backend/docker-entrypoint.sh`, `docker-compose.prod.yml`, `deploy/Caddyfile`, `deploy/nginx.conf`, `scripts/deploy_prod.sh`, `scripts/backup_postgres.sh`, and `scripts/restore_postgres.sh`.
+  - Updated Flutter & Android for HTTPS-only release builds (`android/app/src/main/AndroidManifest.xml` with `usesCleartextTraffic="false"` and user-facing label `Karigor Khoj`, debug/profile manifests preserving local emulator HTTP dev, `applicationId="com.karigorkhoj.app"`, `key.properties` Gradle release signing hook + `key.properties.example`, `.gitignore` exclusions for `.jks`/`.keystore`/`key.properties`, and `--dart-define=API_BASE_URL` / `WS_BASE_URL` release guard in `lib/services/api_service.dart`).
+
+### Unavoidable Manual Tasks Before Going Live
+
+#### 1. Domain, Hosting Server, DNS & HTTPS Reverse Proxy
+1. **Why it is necessary:** Purchasing a domain name, provisioning a server/VPS (e.g., Ubuntu VM, DigitalOcean, Hetzner, AWS EC2, or Railway/Render), and pointing DNS `A`/`AAAA` records to your server IP require real ownership and account billing/DNS control.
+2. **Exact location:** Your Domain Registrar DNS dashboard & VPS/Cloud server terminal.
+3. **Exact steps:**
+   - Create an `A` record for `api.yourdomain.com` pointing to your server's public IPv4 address (wait for DNS propagation).
+   - Ensure firewall ports `80` (HTTP Let's Encrypt ACME challenge & redirect) and `443` (HTTPS/WSS) are open; keep PostgreSQL (`5432`) and Redis (`6379`) closed to the public internet.
+   - Start with `API_DOMAIN=api.yourdomain.com` using `docker-compose.prod.yml` (Caddy automatically provisions Let's Encrypt TLS certificates) or configure Certbot + `deploy/nginx.conf`.
+4. **Expected result:** `https://api.yourdomain.com/api/health/` serves valid TLS with HTTP `200`.
+5. **Verification procedure:**
+   ```bash
+   curl -fsS https://api.yourdomain.com/api/health/
+   ```
+
+#### 2. Production Environment Variables (`karigor_backend/.env`) — Secret Key, PostgreSQL, Redis, SMTP & Gemini
+1. **Why it is necessary:** Real cryptographic keys, database passwords, SMTP credentials, and Gemini API keys must never be generated with static defaults or stored in Git.
+2. **Exact location:** Server file `karigor_backend/.env` (created from `karigor_backend/.env.production.example`).
+3. **Exact steps:**
+   - Copy template: `cp karigor_backend/.env.production.example karigor_backend/.env`
+   - Generate a 64+ character secret key: `python3 -c "import secrets; print(secrets.token_urlsafe(64))"` and set `DJANGO_SECRET_KEY=...`.
+   - Set `DJANGO_DEBUG=False`, `DJANGO_ALLOWED_HOSTS=api.yourdomain.com`, `CORS_ALLOWED_ORIGINS=https://app.yourdomain.com`, `DJANGO_CSRF_TRUSTED_ORIGINS=https://api.yourdomain.com,https://app.yourdomain.com`.
+   - Set real `DB_NAME`, `DB_USER`, `DB_PASSWORD`, `DATABASE_URL`, and `REDIS_URL=redis://redis:6379/0`.
+   - Set real `EMAIL_HOST_USER`, `EMAIL_HOST_PASSWORD`, `DEFAULT_FROM_EMAIL` for OTP delivery.
+   - Set `GEMINI_API_KEY=...` from Google AI Studio (`https://aistudio.google.com/app/apikey`).
+4. **Required environment variables:** `DJANGO_SECRET_KEY`, `DJANGO_DEBUG=False`, `DJANGO_ALLOWED_HOSTS`, `DJANGO_CSRF_TRUSTED_ORIGINS`, `DB_ENGINE=postgresql`, `DATABASE_URL`, `DB_PASSWORD`, `REDIS_URL`, `EMAIL_HOST_USER`, `EMAIL_HOST_PASSWORD`, `GEMINI_API_KEY`.
+5. **Expected result:** Django passes deployment security checks and connects to PostgreSQL, Redis, SMTP, and Gemini securely.
+6. **Verification procedure:**
+   ```bash
+   cd karigor_backend
+   python3 manage.py check --deploy
+   python3 manage.py migrate
+   python3 manage.py collectstatic --noinput
+   ```
+
+#### 3. Generate Real Android Release Keystore & `key.properties`
+1. **Why it is necessary:** Google Play and Android release distribution require your private upload keystore; generating a dummy/shared keystore inside the repo would be insecure and rejected/non-transferable on Play Store.
+2. **Exact location:** Local release build machine: `karigor_khoj/android/upload-keystore.jks` and `karigor_khoj/android/key.properties` (from `karigor_khoj/android/key.properties.example`). Both are git-ignored — **back them up offline safely; losing your Play signing key prevents future updates**.
+3. **Exact steps:**
+   - Generate your upload keystore (Java JDK `keytool`):
+     ```powershell
+     cd karigor_khoj\android
+     keytool -genkey -v -keystore upload-keystore.jks -keyalg RSA -keysize 2048 -validity 10000 -alias upload
+     ```
+   - Copy `karigor_khoj/android/key.properties.example` to `karigor_khoj/android/key.properties` and enter your chosen passwords (`storeFile=upload-keystore.jks`, `keyAlias=upload`, `storePassword=...`, `keyPassword=...`).
+   - Build signed release artifacts pointing to your live HTTPS API:
+     ```powershell
+     cd karigor_khoj
+     flutter build apk --release --dart-define=API_BASE_URL=https://api.yourdomain.com/api
+     flutter build appbundle --release --dart-define=API_BASE_URL=https://api.yourdomain.com/api
+     ```
+4. **Expected result:** Signed `build/app/outputs/flutter-apk/app-release.apk` and `build/app/outputs/bundle/release/app-release.aab` connecting strictly over HTTPS/WSS.
+5. **Verification procedure:** Install `app-release.apk` on a physical Android device and test registration/OTP, profile edit, image upload, service request creation, WebSocket chat, Gemini AI, and location detection against `https://api.yourdomain.com/api`.
+
+#### 4. Google Play Console Setup & Scheduled Server Backups (If Publishing / Hosting Live)
+1. **Why it is necessary:** Store listing, app signing enrollment, privacy policy declaration (location/camera access), and automated off-server backup cron schedules require your developer account and server cron configuration.
+2. **Exact location:** Google Play Console (`https://play.google.com/console`) and server `crontab`.
+3. **Exact steps:**
+   - In Play Console, create the app matching package ID `com.karigorkhoj.app` (or override with `-PAPP_ID=...`), complete Data Safety & privacy disclosures, and upload `app-release.aab` to Internal Testing first.
+   - On the server, schedule daily backups via cron (`crontab -e`):
+     `0 3 * * * cd /path/to/32Project && ./scripts/backup_postgres.sh /var/backups/karigor_khoj`
+4. **Expected result:** App bundle passes Play Console pre-launch checks and daily `.dump` backups verify via `./scripts/restore_postgres.sh` on staging.

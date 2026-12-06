@@ -59,16 +59,33 @@ class LoginOutcome {
 
 class ApiService {
   static const String _envBaseUrl = String.fromEnvironment('API_BASE_URL');
+  static const String _envWsBaseUrl = String.fromEnvironment('WS_BASE_URL');
 
   @visibleForTesting
   static String? baseUrlOverride;
 
+  static String _stripTrailingSlash(String url) {
+    var trimmed = url.trim();
+    while (trimmed.endsWith('/')) {
+      trimmed = trimmed.substring(0, trimmed.length - 1);
+    }
+    return trimmed;
+  }
+
+  static bool get isReleaseBaseUrlConfigured =>
+      !kReleaseMode || _envBaseUrl.trim().isNotEmpty;
+
   static String get baseUrl {
     if (baseUrlOverride != null && baseUrlOverride!.isNotEmpty) {
-      return baseUrlOverride!;
+      return _stripTrailingSlash(baseUrlOverride!);
     }
-    if (_envBaseUrl.isNotEmpty) {
-      return _envBaseUrl;
+    if (_envBaseUrl.trim().isNotEmpty) {
+      return _stripTrailingSlash(_envBaseUrl);
+    }
+    if (kReleaseMode) {
+      throw StateError(
+        'API_BASE_URL must be configured for release builds (--dart-define=API_BASE_URL=https://api.yourdomain.com/api).',
+      );
     }
     if (kIsWeb) {
       return 'http://localhost:8000/api';
@@ -1369,9 +1386,25 @@ class ApiService {
 
   static Uri? buildWebSocketUri(String wsPath) {
     if (_accessToken == null || _accessToken!.isEmpty) return null;
+    if (kReleaseMode &&
+        _envWsBaseUrl.trim().isEmpty &&
+        _envBaseUrl.trim().isEmpty &&
+        (baseUrlOverride == null || baseUrlOverride!.isEmpty)) {
+      return null;
+    }
+    final cleanPath = wsPath.startsWith('/') ? wsPath : '/$wsPath';
+    if (_envWsBaseUrl.trim().isNotEmpty) {
+      final wsUri = Uri.parse(_stripTrailingSlash(_envWsBaseUrl));
+      return Uri(
+        scheme: wsUri.scheme,
+        host: wsUri.host,
+        port: wsUri.hasPort ? wsUri.port : null,
+        path: cleanPath,
+        queryParameters: {'token': _accessToken!},
+      );
+    }
     final apiUri = Uri.parse(baseUrl);
     final wsScheme = apiUri.scheme == 'https' ? 'wss' : 'ws';
-    final cleanPath = wsPath.startsWith('/') ? wsPath : '/$wsPath';
     return Uri(
       scheme: wsScheme,
       host: apiUri.host,

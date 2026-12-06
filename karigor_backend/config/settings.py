@@ -47,7 +47,7 @@ def _build_database_config() -> dict:
                     parsed = urlparse(database_url)
                     db_user = unquote(parsed.username or '')
                     db_password = unquote(parsed.password or '')
-                return {
+                db_cfg = {
                     'ENGINE': 'django.db.backends.postgresql',
                     'NAME': parsed.path.lstrip('/') or os.getenv('DB_NAME', 'karigor_khoj'),
                     'USER': db_user or os.getenv('DB_USER', 'postgres'),
@@ -55,9 +55,14 @@ def _build_database_config() -> dict:
                     'HOST': parsed.hostname or os.getenv('DB_HOST', 'localhost'),
                     'PORT': str(parsed.port or os.getenv('DB_PORT', '5432')),
                     'CONN_MAX_AGE': int(os.getenv('DB_CONN_MAX_AGE', '60')),
+                    'CONN_HEALTH_CHECKS': True,
                 }
+                sslmode = os.getenv('DB_SSLMODE', '').strip()
+                if sslmode:
+                    db_cfg['OPTIONS'] = {'sslmode': sslmode}
+                return db_cfg
 
-        return {
+        db_cfg = {
             'ENGINE': 'django.db.backends.postgresql',
             'NAME': os.getenv('DB_NAME', 'karigor_khoj'),
             'USER': os.getenv('DB_USER', 'postgres'),
@@ -65,7 +70,12 @@ def _build_database_config() -> dict:
             'HOST': os.getenv('DB_HOST', 'localhost'),
             'PORT': os.getenv('DB_PORT', '5432'),
             'CONN_MAX_AGE': int(os.getenv('DB_CONN_MAX_AGE', '60')),
+            'CONN_HEALTH_CHECKS': True,
         }
+        sslmode = os.getenv('DB_SSLMODE', '').strip()
+        if sslmode:
+            db_cfg['OPTIONS'] = {'sslmode': sslmode}
+        return db_cfg
 
     return {
         'ENGINE': 'django.db.backends.sqlite3',
@@ -81,8 +91,14 @@ SECRET_KEY = os.getenv('DJANGO_SECRET_KEY') or os.getenv(
 
 DEBUG = _get_bool('DJANGO_DEBUG', True)
 
-_allowed_hosts = os.getenv('DJANGO_ALLOWED_HOSTS', 'localhost,127.0.0.1,10.0.2.2,*')
+_default_hosts = 'localhost,127.0.0.1,10.0.2.2,*' if DEBUG else 'localhost,127.0.0.1,10.0.2.2'
+_allowed_hosts = os.getenv('DJANGO_ALLOWED_HOSTS', _default_hosts)
 ALLOWED_HOSTS = [h.strip() for h in _allowed_hosts.split(',') if h.strip()]
+if not DEBUG and '*' in ALLOWED_HOSTS:
+    ALLOWED_HOSTS = [h for h in ALLOWED_HOSTS if h != '*'] or ['localhost', '127.0.0.1']
+
+_csrf_origins = os.getenv('DJANGO_CSRF_TRUSTED_ORIGINS', '')
+CSRF_TRUSTED_ORIGINS = [o.strip() for o in _csrf_origins.split(',') if o.strip()]
 
 INSTALLED_APPS = [
     'django.contrib.admin',
@@ -226,6 +242,7 @@ EMAIL_PORT = int(os.getenv('EMAIL_PORT', '587'))
 EMAIL_USE_TLS = _get_bool('EMAIL_USE_TLS', True)
 EMAIL_HOST_USER = _smtp_user
 EMAIL_HOST_PASSWORD = _smtp_pass
+EMAIL_TIMEOUT = int(os.getenv('EMAIL_TIMEOUT', '15'))
 DEFAULT_FROM_EMAIL = os.getenv('DEFAULT_FROM_EMAIL', _smtp_user or 'noreply@karigorkhoj.local')
 
 OTP_EXPIRY_MINUTES = int(os.getenv('OTP_EXPIRY_MINUTES', '10'))
@@ -268,3 +285,53 @@ if not DEBUG:
     SECURE_HSTS_PRELOAD = _get_bool('DJANGO_SECURE_HSTS_PRELOAD', False)
     if _get_bool('DJANGO_USE_X_FORWARDED_PROTO', True):
         SECURE_PROXY_SSL_HEADER = ('HTTP_X_FORWARDED_PROTO', 'https')
+
+# Structured Logging (never logs secrets, passwords, or API keys)
+LOG_DIR = Path(os.getenv('DJANGO_LOG_DIR', str(BASE_DIR / 'logs')))
+LOG_DIR.mkdir(parents=True, exist_ok=True)
+LOG_LEVEL = os.getenv('DJANGO_LOG_LEVEL', 'INFO' if not DEBUG else 'WARNING').upper()
+
+LOGGING = {
+    'version': 1,
+    'disable_existing_loggers': False,
+    'formatters': {
+        'structured': {
+            'format': '%(asctime)s [%(levelname)s] %(name)s: %(message)s',
+        },
+    },
+    'handlers': {
+        'console': {
+            'class': 'logging.StreamHandler',
+            'formatter': 'structured',
+        },
+        'file': {
+            'class': 'logging.handlers.RotatingFileHandler',
+            'filename': str(LOG_DIR / 'karigor.log'),
+            'maxBytes': 5 * 1024 * 1024,
+            'backupCount': 5,
+            'encoding': 'utf-8',
+            'formatter': 'structured',
+        },
+    },
+    'root': {
+        'handlers': ['console', 'file'],
+        'level': LOG_LEVEL,
+    },
+    'loggers': {
+        'django': {
+            'handlers': ['console', 'file'],
+            'level': LOG_LEVEL,
+            'propagate': False,
+        },
+        'django.request': {
+            'handlers': ['console', 'file'],
+            'level': 'WARNING',
+            'propagate': False,
+        },
+        'channels': {
+            'handlers': ['console', 'file'],
+            'level': LOG_LEVEL,
+            'propagate': False,
+        },
+    },
+}

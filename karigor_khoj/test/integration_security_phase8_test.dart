@@ -186,4 +186,16 @@ void main() {
     await tester.pumpAndSettle();
     expect(result, isTrue);
   });
+
+  test('ApiService normalizes trailing slashes and converts https to wss URIs', () {
+    ApiService.baseUrlOverride = 'https://api.example.com/api/';
+    ApiService.setTokens(access: 'jwt-prod-token');
+    expect(ApiService.baseUrl, 'https://api.example.com/api');
+    final ws = ApiService.buildWebSocketUri('/ws/inbox/');
+    expect(ws, isNotNull);
+    expect(ws!.scheme, 'wss');
+    expect(ws.host, 'api.example.com');
+    expect(ws.path, '/ws/inbox/');
+    expect(ws.queryParameters['token'], 'jwt-prod-token');
+  });
 }

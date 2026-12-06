@@ -356,3 +356,17 @@ class AccountsAPITests(APITestCase):
 
         dup_phone = self.client.patch('/api/auth/me', {'phone': '01711112222'}, format='json')
         self.assertEqual(dup_phone.status_code, status.HTTP_400_BAD_REQUEST)
+
+    def test_health_endpoints_return_ok_without_exposing_secrets(self):
+        root = self.client.get('/')
+        self.assertEqual(root.status_code, status.HTTP_200_OK)
+        self.assertEqual(root.json().get('status'), 'ok')
+
+        health = self.client.get('/api/health/')
+        self.assertEqual(health.status_code, status.HTTP_200_OK)
+        data = health.json()
+        self.assertEqual(data.get('status'), 'ok')
+        self.assertEqual(data.get('database'), 'ok')
+        body_str = str(data).lower()
+        for sensitive in ('secret', 'password', 'gemini', 'database_url'):
+            self.assertNotIn(sensitive, body_str)

@@ -17,11 +17,20 @@ karigor_backend/**/__pycache__/
 karigor_backend/*.py[cod]
 karigor_backend/db.sqlite3
 karigor_backend/staticfiles/
+karigor_backend/media/
+karigor_backend/logs/
+
+# Android Release Signing Credentials (never commit)
+karigor_khoj/android/key.properties
+*.jks
+*.keystore
+*.p12
 
 # Environment & Secrets
 .env
 .env.*
 !.env.example
+!.env.production.example
 **/secrets.json
 
 # IDE

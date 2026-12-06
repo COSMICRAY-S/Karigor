@@ -1,0 +1,23 @@
+{$API_DOMAIN} {
+    encode gzip
+
+    # Serve collected Django static files without directory browsing
+    handle_path /static/* {
+        root * /srv/static
+        file_server
+    }
+
+    # Serve uploaded media without directory browsing
+    handle_path /media/* {
+        root * /srv/media
+        file_server
+    }
+
+    # Proxy HTTP REST API and WSS WebSockets to Django Daphne ASGI
+    handle {
+        reverse_proxy backend:8000 {
+            header_up X-Forwarded-Proto {scheme}
+            header_up X-Real-IP {remote_host}
+        }
+    }
+}

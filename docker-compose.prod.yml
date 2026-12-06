@@ -1,0 +1,85 @@
+services:
+  db:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: ${DB_NAME:-karigor_khoj}
+      POSTGRES_USER: ${DB_USER:-karigor_user}
+      POSTGRES_PASSWORD: ${DB_PASSWORD:?Set DB_PASSWORD in environment or .env}
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${DB_USER:-karigor_user} -d ${DB_NAME:-karigor_khoj}"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    networks:
+      - karigor_internal
+
+  redis:
+    image: redis:7-alpine
+    restart: unless-stopped
+    command: ["redis-server", "--appendonly", "yes", "--maxmemory", "256mb", "--maxmemory-policy", "allkeys-lru"]
+    volumes:
+      - redis_data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    networks:
+      - karigor_internal
+
+  backend:
+    build:
+      context: ./karigor_backend
+      dockerfile: Dockerfile
+    restart: unless-stopped
+    env_file:
+      - ./karigor_backend/.env
+    depends_on:
+      db:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    volumes:
+      - static_data:/app/staticfiles
+      - media_data:/app/media
+      - logs_data:/app/logs
+    expose:
+      - "8000"
+    networks:
+      - karigor_internal
+
+  proxy:
+    image: caddy:2-alpine
+    restart: unless-stopped
+    depends_on:
+      backend:
+        condition: service_healthy
+    ports:
+      - "80:80"
+      - "443:443"
+    environment:
+      API_DOMAIN: ${API_DOMAIN:?Set API_DOMAIN (e.g. api.yourdomain.com)}
+    volumes:
+      - ./deploy/Caddyfile:/etc/caddy/Caddyfile:ro
+      - static_data:/srv/static:ro
+      - media_data:/srv/media:ro
+      - caddy_data:/data
+      - caddy_config:/config
+    networks:
+      - karigor_internal
+
+volumes:
+  postgres_data:
+  redis_data:
+  static_data:
+  media_data:
+  logs_data:
+  caddy_data:
+  caddy_config:
+
+networks:
+  karigor_internal:
+    driver: bridge

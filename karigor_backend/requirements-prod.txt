@@ -1,0 +1,2 @@
+-r requirements.txt
+channels-redis>=4.2.0,<5.0.0
