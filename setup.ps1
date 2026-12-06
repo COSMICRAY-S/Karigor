@@ -33,7 +33,7 @@ if (-not (Test-Path $VenvPython)) {
 }
 
 # 3. Install Python dependencies (skip network if already satisfied)
-& $VenvPython -c "import django, rest_framework, rest_framework_simplejwt, corsheaders, django_filters, psycopg, dotenv, PIL, drf_spectacular" 2>$null
+& $VenvPython -c "import django, rest_framework, rest_framework_simplejwt, corsheaders, django_filters, psycopg, dotenv, PIL, drf_spectacular, google.genai, channels, daphne" 2>$null
 if ($LASTEXITCODE -ne 0) {
     Write-Host '[2/6] Installing backend dependencies...' -ForegroundColor Yellow
     & $VenvPython -m pip install -r (Join-Path $BackendDir 'requirements.txt') --quiet

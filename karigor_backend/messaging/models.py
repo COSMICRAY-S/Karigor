@@ -1,4 +1,4 @@
-"""Models for 1-on-1 Seeker-Karigor conversations and messages."""
+"""Models for 1-on-1 Seeker-Karigor conversations and persistent messages."""
 
 from django.conf import settings
 from django.db import models
@@ -18,6 +18,20 @@ class Conversation(TimeStampedModel):
         settings.AUTH_USER_MODEL,
         on_delete=models.CASCADE,
         related_name='karigor_conversations',
+    )
+    service_request = models.ForeignKey(
+        'bookings.ServiceRequest',
+        null=True,
+        blank=True,
+        on_delete=models.SET_NULL,
+        related_name='conversations',
+    )
+    booking = models.ForeignKey(
+        'bookings.Booking',
+        null=True,
+        blank=True,
+        on_delete=models.SET_NULL,
+        related_name='conversations',
     )
     booking_request = models.ForeignKey(
         'bookings.BookingRequest',
@@ -52,7 +66,7 @@ class Conversation(TimeStampedModel):
 
 
 class Message(TimeStampedModel):
-    """Individual message inside a Conversation."""
+    """Individual persistent message inside a Conversation."""
 
     conversation = models.ForeignKey(
         Conversation,
@@ -65,6 +79,7 @@ class Message(TimeStampedModel):
         related_name='sent_messages',
     )
     text = models.TextField()
+    client_message_id = models.CharField(max_length=64, blank=True, default='', db_index=True)
     is_read = models.BooleanField(default=False, db_index=True)
     read_at = models.DateTimeField(null=True, blank=True)
 
@@ -74,6 +89,13 @@ class Message(TimeStampedModel):
         indexes = [
             models.Index(fields=['conversation', 'created_at'], name='idx_msg_conv_created'),
             models.Index(fields=['conversation', 'is_read'], name='idx_msg_conv_read'),
+        ]
+        constraints = [
+            models.UniqueConstraint(
+                fields=['conversation', 'sender', 'client_message_id'],
+                condition=~models.Q(client_message_id=''),
+                name='uniq_msg_client_dedup',
+            ),
         ]
 
     def __str__(self) -> str:

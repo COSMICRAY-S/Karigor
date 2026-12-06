@@ -186,3 +186,24 @@ flutter run
 - `POST /api/service-applications/<id>/reject/` — Owner rejects a pending applicant.
 - `POST /api/service-applications/<id>/cancel/` — Karigor withdraws their own pending application.
 - `GET /api/bookings/`, `GET /api/bookings/<id>/`, `POST /api/bookings/<id>/{start,complete,cancel,review}/` — Participant booking tracking and verified review submission.
+
+---
+
+## Phase 5: Persistent Chat System & Google Gemini AI Integration
+
+### 1. Seeker–Karigor Messaging (REST + WebSockets + Polling Fallback)
+- `GET /api/conversations/` — List authenticated user's conversations with `last_message_text`, `last_message_at`, linked `service_request` / `booking`, and `unread_count`.
+- `GET /api/conversations/unread-count/` — Total unread message count across all conversations.
+- `POST /api/conversations/start/` — Create or reuse conversation (`karigor_id` / `seeker_id` / `participant_id`, plus optional `service_request`, `booking`, `booking_request`).
+- `GET /api/conversations/<id>/messages/?ordering=-created_at&page=1&page_size=25` or `?after_id=<id>` — Paginated history (older message loading) and incremental polling sync.
+- `POST /api/conversations/<id>/messages/` — Send persistent message (supports idempotent `client_message_id`) and trigger Channels broadcast + notification.
+- `POST /api/conversations/<id>/mark-read/` — Mark incoming messages read and broadcast read receipt.
+- WebSockets (via ASGI Daphne): `ws/conversations/<conversation_id>/?token=<jwt>` and `ws/inbox/?token=<jwt>`. Run ASGI locally with:
+  `.\venv\Scripts\daphne.exe -b 0.0.0.0 -p 8000 config.asgi:application`
+
+### 2. Google Gemini AI Assistant (`google-genai`)
+- Backend-only integration via `GEMINI_API_KEY` and configurable `GEMINI_MODEL` (default `gemini-2.5-flash`) in `karigor_backend/.env`.
+- `GET /api/ai/status/` — Check whether Gemini is configured (`configured`, `model`).
+- `GET/POST /api/ai/conversations/` & `GET/PATCH/DELETE /api/ai/conversations/<id>/` — Create, list, continue, or delete persistent AI conversations (user-isolated).
+- `POST /api/ai/conversations/<id>/{archive,unarchive}/` — Archive/unarchive AI conversations.
+- `GET/POST /api/ai/conversations/<id>/messages/` & `POST /api/ai/assist` — Send English/Bangla prompts to Gemini with stored conversation context, rate limiting, live provider recommendations, safety tips, and service-request drafting hints.

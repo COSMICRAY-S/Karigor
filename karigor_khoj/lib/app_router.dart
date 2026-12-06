@@ -10,6 +10,7 @@ import 'screens/seeker/search_screen.dart';
 import 'screens/seeker/provider_detail_screen.dart';
 import 'screens/seeker/all_karigors_screen.dart';
 import 'screens/seeker/karigor_ai_chat_screen.dart';
+import 'screens/chat/conversations_list_screen.dart';
 import 'screens/karigor/karigor_home_screen.dart';
 import 'screens/karigor/karigor_profile_screen.dart';
 import 'screens/marketplace/booking_detail_screen.dart';
@@ -46,7 +47,10 @@ class AppRouter {
         final cat = settings.arguments as String?;
         return MaterialPageRoute(builder: (_) => AllKarigorsScreen(initialCategory: cat));
       case '/ai-chat':
-        return MaterialPageRoute(builder: (_) => const KarigorAiChatScreen());
+        final aiConvId = settings.arguments as int?;
+        return MaterialPageRoute(builder: (_) => KarigorAiChatScreen(initialConversationId: aiConvId));
+      case '/conversations':
+        return MaterialPageRoute(builder: (_) => const ConversationsListScreen());
       case '/provider-detail':
         final providerId = settings.arguments as int? ?? 0;
         return MaterialPageRoute(builder: (_) => ProviderDetailScreen(providerId: providerId));

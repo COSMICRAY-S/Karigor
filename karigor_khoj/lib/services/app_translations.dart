@@ -245,6 +245,20 @@ class AppTranslations {
       'open_feed_title': 'Open Service Requests',
       'search_requests_hint': 'Search open jobs by skill, category, or area...',
       'per_hour': 'hr',
+
+      // Phase 5: Persistent Messaging & Gemini AI
+      'conversations_title': 'Messages',
+      'no_conversations': 'No conversations yet. Message a Karigor or open chat from a booking.',
+      'load_older_messages': 'Load older messages',
+      'sending_failed_tap_retry': 'Failed to send. Tap to retry.',
+      'new_ai_chat': 'New AI Chat',
+      'ai_history_title': 'AI Chat History',
+      'no_ai_history': 'No saved AI conversations yet.',
+      'draft_request_from_ai': 'Create Service Request',
+      'ai_input_hint': 'Describe your problem in Bangla or English...',
+      'ai_welcome_msg': 'Hello! I am Karigor Khoj AI (powered by Gemini). Tell me what repair or service problem you have in English or Bangla — I can diagnose it, share safety tips, suggest matching Karigors, and help draft your service request.',
+      'ai_not_configured': 'Gemini AI is not configured on the server yet. Please contact the administrator.',
+      'delete_chat_confirm': 'Delete this AI conversation permanently?',
     },
     'bn': {
       // General & Branding
@@ -491,6 +505,20 @@ class AppTranslations {
       'open_feed_title': 'খোলা সেবা অনুরোধসমূহ',
       'search_requests_hint': 'দক্ষতা, পেশা বা এলাকা দিয়ে কাজ খুঁজুন...',
       'per_hour': 'ঘণ্টা',
+
+      // Phase 5: Persistent Messaging & Gemini AI
+      'conversations_title': 'মেসেজসমূহ',
+      'no_conversations': 'এখনো কোনো কথোপকথন নেই। কারিগরের প্রোফাইল বা বুকিং থেকে চ্যাট শুরু করুন।',
+      'load_older_messages': 'পুরোনো মেসেজ লোড করুন',
+      'sending_failed_tap_retry': 'পাঠানো যায়নি। পুনরায় চেষ্টা করতে ট্যাপ করুন।',
+      'new_ai_chat': 'নতুন AI চ্যাট',
+      'ai_history_title': 'AI চ্যাট ইতিহাস',
+      'no_ai_history': 'এখনো কোনো AI চ্যাট সংরক্ষিত নেই।',
+      'draft_request_from_ai': 'সেবা অনুরোধ তৈরি করুন',
+      'ai_input_hint': 'বাংলা বা ইংরেজিতে আপনার সমস্যার কথা লিখুন...',
+      'ai_welcome_msg': 'আসসালামু আলাইকুম! আমি আপনার কারিগর খোঁজ AI সহকারী (Gemini চালিত)। বাংলা বা ইংরেজিতে আপনার সমস্যার কথা বলুন — আমি সমস্যার ধরন, জরুরি নিরাপত্তা পরামর্শ, উপযুক্ত কারিগর এবং সেবা অনুরোধ লিখতে সাহায্য করবো।',
+      'ai_not_configured': 'সার্ভারে Gemini AI কী এখনো কনফিগার করা হয়নি।',
+      'delete_chat_confirm': 'আপনি কি এই AI কথোপকথনটি স্থায়ীভাবে মুছে ফেলতে চান?',
     },
   };
 

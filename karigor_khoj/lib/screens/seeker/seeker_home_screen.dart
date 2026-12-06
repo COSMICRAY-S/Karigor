@@ -35,6 +35,7 @@ class _SeekerHomeScreenState extends State<SeekerHomeScreen> {
   List<ServiceRequestModel> _serviceRequests = [];
   List<DirectBookingRequestModel> _directRequests = [];
   List<BookingModel> _bookings = [];
+  int _unreadMessages = 0;
   bool _isLoadingRequests = false;
   String? _requestsError;
 
@@ -62,16 +63,19 @@ class _SeekerHomeScreenState extends State<SeekerHomeScreen> {
       final srFuture = ApiService.getServiceRequests(mine: true, isArchived: false, pageSize: 30);
       final brFuture = ApiService.getBookingRequests();
       final bkFuture = ApiService.getBookings();
+      final unreadFuture = ApiService.getUnreadMessagesCount();
 
       final srRes = await srFuture;
       final brRes = await brFuture;
       final bkRes = await bkFuture;
+      final unread = await unreadFuture;
 
       if (!mounted) return;
       setState(() {
         _serviceRequests = srRes.results;
         _directRequests = brRes.where((b) => b.seekerId == auth.currentUser!.id).toList();
         _bookings = bkRes;
+        _unreadMessages = unread;
         _isLoadingRequests = false;
       });
     } catch (e) {
@@ -163,8 +167,19 @@ class _SeekerHomeScreenState extends State<SeekerHomeScreen> {
                 Row(
                   mainAxisSize: MainAxisSize.min,
                   children: [
+                    IconButton(
+                      icon: Badge(
+                        isLabelVisible: _unreadMessages > 0,
+                        label: Text('$_unreadMessages'),
+                        child: const Icon(Icons.chat_bubble_outline, color: AppColors.slate),
+                      ),
+                      onPressed: () async {
+                        await Navigator.pushNamed(context, '/conversations');
+                        _loadBackendData();
+                      },
+                    ),
                     const LanguageSwitchButton(isDark: false),
-                    const SizedBox(width: 8),
+                    const SizedBox(width: 6),
                     InkWell(
                       onTap: () => Navigator.pushNamed(context, '/edit-profile'),
                       child: ProfileAvatar(
@@ -722,6 +737,23 @@ class _SeekerHomeScreenState extends State<SeekerHomeScreen> {
             ),
             child: Column(
               children: [
+                ListTile(
+                  leading: const Icon(Icons.chat_bubble_outline, color: AppColors.slate),
+                  title: Text(lang.t('conversations_title')),
+                  trailing: _unreadMessages > 0
+                      ? CircleAvatar(
+                          radius: 11,
+                          backgroundColor: AppColors.terracotta,
+                          child: Text('$_unreadMessages',
+                              style: const TextStyle(color: Colors.white, fontSize: 11)),
+                        )
+                      : const Icon(Icons.arrow_forward_ios, size: 14),
+                  onTap: () async {
+                    await Navigator.pushNamed(context, '/conversations');
+                    _loadBackendData();
+                  },
+                ),
+                const Divider(height: 1),
                 ListTile(
                   leading: const Icon(Icons.storefront_outlined, color: AppColors.terracotta),
                   title: Text(lang.t('browse_marketplace')),

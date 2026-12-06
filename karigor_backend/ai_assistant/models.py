@@ -21,7 +21,9 @@ class AIConversation(TimeStampedModel):
     )
     title = models.CharField(max_length=200, blank=True, default='Karigor AI Chat')
     language = models.CharField(max_length=5, choices=LANG_CHOICES, default='en')
+    model_name = models.CharField(max_length=80, blank=True, default='')
     is_archived = models.BooleanField(default=False, db_index=True)
+    archived_at = models.DateTimeField(null=True, blank=True)
 
     class Meta:
         db_table = 'ai_conversations'
@@ -58,6 +60,9 @@ class AIMessage(TimeStampedModel):
     )
     extracted_budget = models.DecimalField(max_digits=10, decimal_places=2, null=True, blank=True)
     safety_tip = models.TextField(blank=True, default='')
+    model_used = models.CharField(max_length=80, blank=True, default='')
+    suggested_request_title = models.CharField(max_length=200, blank=True, default='')
+    suggested_request_description = models.TextField(blank=True, default='')
     recommended_provider_ids = models.JSONField(default=list, blank=True)
 
     class Meta:

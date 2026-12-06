@@ -1,16 +1,26 @@
-"""AI intent detection, budget extraction, safety tips, and live DB provider matching."""
+"""Google Gemini AI service using official google-genai SDK with persistent history & reliability."""
 
-import re
+from datetime import timedelta
 from decimal import Decimal
+import logging
+import re
+import time
 
+from django.conf import settings
 from django.db import transaction
-from rest_framework.exceptions import ValidationError
+from django.utils import timezone
+from google import genai
+from google.genai import errors as genai_errors
+from google.genai import types
+from rest_framework import status as http_status
+from rest_framework.exceptions import APIException, Throttled, ValidationError
 
 from profiles.models import KarigorProfile, ServiceCategory
 from profiles.services import CATEGORY_ALIASES, ProfileService
 
 from .models import AIConversation, AIMessage
 
+logger = logging.getLogger(__name__)
 BN_DIGITS = str.maketrans('০১২৩৪৫৬৭৮৯', '0123456789')
 
 SAFETY_TIPS = {
@@ -41,8 +51,24 @@ SAFETY_TIPS = {
 }
 
 
+class GeminiServiceUnavailable(APIException):
+    status_code = http_status.HTTP_503_SERVICE_UNAVAILABLE
+    default_detail = 'Gemini AI service is currently unavailable.'
+    default_code = 'gemini_unavailable'
+
+
+class GeminiQuotaExceeded(APIException):
+    status_code = http_status.HTTP_429_TOO_MANY_REQUESTS
+    default_detail = 'AI quota limit exceeded. Please try again later.'
+    default_code = 'gemini_quota_exceeded'
+
+
 class AIAssistantService:
-    """Server-side multilingual intent analysis backed by live KarigorProfile queries."""
+    """Server-side Gemini AI integration backed by live KarigorProfile queries and persistent history."""
+
+    @staticmethod
+    def is_configured() -> bool:
+        return bool(getattr(settings, 'GEMINI_API_KEY', '').strip())
 
     @staticmethod
     def extract_budget(text: str) -> Decimal | None:
@@ -65,8 +91,145 @@ class AIAssistantService:
                     return cat
         return ProfileService.resolve_category(text)
 
+    @staticmethod
+    def _build_system_instruction(
+        *,
+        lang: str,
+        category: ServiceCategory | None,
+        matched: list[KarigorProfile],
+    ) -> str:
+        categories = list(
+            ServiceCategory.objects.filter(is_active=True).values_list('name_en', 'name_bn')
+        )
+        cat_text = ', '.join(f'{en} ({bn})' for en, bn in categories) or 'Plumber, Electrician, Gas Line'
+
+        matched_summary = 'No matched providers passed.'
+        if category and matched:
+            provider_lines = [
+                f'- {kp.user.name} ({kp.service_category}, rating {kp.rating}, area: {kp.area or kp.city or "Local"})'
+                for kp in matched
+            ]
+            matched_summary = (
+                f'Detected category: {category.name_en} ({category.name_bn}). '
+                f'Online Karigors found in marketplace ({len(matched)}):\n' + '\n'.join(provider_lines)
+            )
+        elif category:
+            matched_summary = (
+                f'Detected category: {category.name_en} ({category.name_bn}), '
+                'but no matching Karigors are currently online.'
+            )
+
+        return (
+            'You are Karigor Khoj AI, the helpful assistant for a local home-service marketplace in Bangladesh.\n'
+            'Your role:\n'
+            '1. Help users diagnose household/repair problems safely and give immediate safety precautions.\n'
+            '2. Recommend the right Karigor trade/category from: ' + cat_text + '.\n'
+            '3. Help users draft or improve a clear Service Request title and description when asked.\n'
+            '4. Reply in the same language as the user (Bangla if the user writes in Bangla or Banglish, English if English; '
+            f'default user UI preference is "{lang}").\n'
+            'Strict rules:\n'
+            '- NEVER claim that a booking has been made or that a Karigor has been hired or dispatched.\n'
+            '- NEVER reveal private user data (phone numbers, emails, passwords, API keys, or other users\' chats).\n'
+            '- Keep responses concise, structured, practical, and friendly.\n'
+            f'Live Marketplace Context:\n{matched_summary}'
+        )
+
+    @staticmethod
+    def _enforce_rate_limit(user) -> None:
+        max_per_min = max(1, int(getattr(settings, 'AI_RATE_LIMIT_PER_MINUTE', 20)))
+        cutoff = timezone.now() - timedelta(minutes=1)
+        recent_count = AIMessage.objects.filter(
+            conversation__user=user,
+            sender_type='user',
+            created_at__gte=cutoff,
+        ).count()
+        if recent_count >= max_per_min:
+            raise Throttled(
+                detail='Too many AI requests. Please wait a minute before sending another message.'
+            )
+
     @classmethod
-    @transaction.atomic
+    def _call_gemini(
+        cls,
+        *,
+        model_name: str,
+        system_instruction: str,
+        contents: list[types.Content],
+    ) -> str:
+        api_key = getattr(settings, 'GEMINI_API_KEY', '').strip()
+        if not api_key:
+            raise GeminiServiceUnavailable(
+                detail={
+                    'error_code': 'gemini_not_configured',
+                    'error': 'Google Gemini API is not configured on the server. Set GEMINI_API_KEY in karigor_backend/.env.',
+                }
+            )
+
+        timeout_ms = int(getattr(settings, 'GEMINI_TIMEOUT_MS', 25000))
+        client = genai.Client(
+            api_key=api_key,
+            http_options=types.HttpOptions(timeout=timeout_ms),
+        )
+        config = types.GenerateContentConfig(
+            system_instruction=system_instruction,
+            temperature=0.4,
+            max_output_tokens=700,
+        )
+
+        last_exc: Exception | None = None
+        for attempt in range(2):
+            try:
+                response = client.models.generate_content(
+                    model=model_name,
+                    contents=contents,
+                    config=config,
+                )
+                text = (getattr(response, 'text', None) or '').strip()
+                if not text:
+                    raise GeminiServiceUnavailable(
+                        detail={
+                            'error_code': 'gemini_empty_response',
+                            'error': 'Gemini returned an empty response. Please rephrase and try again.',
+                        }
+                    )
+                return text
+            except genai_errors.ClientError as exc:
+                code = getattr(exc, 'code', None)
+                logger.warning('Gemini ClientError (status=%s)', code)
+                if code == 429:
+                    raise GeminiQuotaExceeded(
+                        detail={
+                            'error_code': 'gemini_quota_exceeded',
+                            'error': 'Gemini API quota limit reached. Please try again later.',
+                        }
+                    ) from exc
+                raise GeminiServiceUnavailable(
+                    detail={
+                        'error_code': 'gemini_client_error',
+                        'error': 'Gemini AI could not process the request. Check GEMINI_API_KEY / GEMINI_MODEL configuration.',
+                    }
+                ) from exc
+            except (genai_errors.ServerError, TimeoutError, ConnectionError) as exc:
+                last_exc = exc
+                logger.warning('Transient Gemini error on attempt %d: %s', attempt + 1, type(exc).__name__)
+                if attempt == 0:
+                    time.sleep(0.6)
+                    continue
+            except GeminiServiceUnavailable:
+                raise
+            except Exception as exc:
+                last_exc = exc
+                logger.warning('Unexpected Gemini SDK error: %s', type(exc).__name__)
+                break
+
+        raise GeminiServiceUnavailable(
+            detail={
+                'error_code': 'gemini_request_failed',
+                'error': 'Temporary failure communicating with Gemini AI. Please retry shortly.',
+            }
+        ) from last_exc
+
+    @classmethod
     def process_user_prompt(
         cls,
         *,
@@ -77,31 +240,21 @@ class AIAssistantService:
         radius_km: float = 20.0,
     ) -> tuple[AIMessage, AIMessage, list[KarigorProfile]]:
         cleaned = prompt_text.strip()
+        max_chars = int(getattr(settings, 'AI_MAX_PROMPT_CHARS', 2000))
         if not cleaned:
-            raise ValidationError({'content': 'বার্তা খালি হতে পারবে না'})
+            raise ValidationError({'content': 'Message content cannot be empty.'})
+        if len(cleaned) > max_chars:
+            raise ValidationError({'content': f'Message exceeds {max_chars} character limit.'})
+
+        cls._enforce_rate_limit(conversation.user)
 
         category = cls.detect_category(cleaned)
         budget = cls.extract_budget(cleaned)
-
-        user_msg = AIMessage.objects.create(
-            conversation=conversation,
-            sender_type='user',
-            content=cleaned,
-            detected_category=category,
-            extracted_budget=budget,
-        )
-
         lang = conversation.language or getattr(conversation.user, 'preferred_language', 'en')
+
         matched: list[KarigorProfile] = []
         safety_tip = ''
-
-        if category is None:
-            reply_text = (
-                'দুঃখিত, ঠিক কোন ধরনের কারিগর দরকার বুঝতে পারিনি। যেমন: "প্লাম্বার লাগবে" বা "electrician needed" লিখে জানান।'
-                if lang == 'bn'
-                else 'Sorry, I could not identify the trade needed. Try e.g. "I need a plumber" or "gas line leak".'
-            )
-        else:
+        if category is not None:
             qs = (
                 KarigorProfile.objects.select_related('user', 'primary_category')
                 .prefetch_related('karigor_skills__skill', 'user__profile_images')
@@ -116,40 +269,65 @@ class AIAssistantService:
                 radius_km=radius_km if (lat is not None and lng is not None) else None,
                 sort='distance' if (lat is not None and lng is not None) else 'rating',
             )[:5]
-
             tip_entry = SAFETY_TIPS.get(category.slug)
             if tip_entry:
                 safety_tip = tip_entry.get(lang, tip_entry['en'])
 
-            if matched:
-                if lang == 'bn':
-                    budget_str = f' (বাজেট ৳{int(budget)})' if budget is not None else ''
-                    reply_text = f'আপনার জন্য {len(matched)} জন অনলাইন {category.name_bn} কারিগর পাওয়া গেছে{budget_str}:'
-                else:
-                    budget_str = f' within budget ৳{int(budget)}' if budget is not None else ''
-                    reply_text = f'Found {len(matched)} online {category.name_en} provider(s){budget_str}:'
-            else:
-                reply_text = (
-                    f'এই মুহূর্তে কোনো {category.name_bn} কারিগর অনলাইনে নেই, তবে একটি সার্ভিস রিকোয়েস্ট পোস্ট করতে পারেন।'
-                    if lang == 'bn'
-                    else f'No {category.name_en} providers are online right now, but you can post a service request.'
-                )
+        # Build multi-turn context from existing stored history before appending current prompt
+        history_msgs = list(conversation.messages.order_by('-created_at')[:12])
+        history_msgs.reverse()
 
-        assistant_msg = AIMessage.objects.create(
-            conversation=conversation,
-            sender_type='assistant',
-            content=reply_text,
-            detected_category=category,
-            extracted_budget=budget,
-            safety_tip=safety_tip,
-            recommended_provider_ids=[kp.user_id for kp in matched],
+        contents: list[types.Content] = []
+        for msg in history_msgs:
+            role = 'user' if msg.sender_type == 'user' else 'model'
+            contents.append(types.Content(role=role, parts=[types.Part.from_text(text=msg.content)]))
+        contents.append(types.Content(role='user', parts=[types.Part.from_text(text=cleaned)]))
+
+        model_name = getattr(settings, 'GEMINI_MODEL', 'gemini-2.5-flash') or 'gemini-2.5-flash'
+        system_instruction = cls._build_system_instruction(
+            lang=lang, category=category, matched=matched
         )
 
-        # Update conversation title on first prompt if generic
-        if conversation.title == 'Karigor AI Chat':
-            conversation.title = cleaned[:80]
-            conversation.save(update_fields=['title', 'updated_at'])
-        else:
-            conversation.save(update_fields=['updated_at'])
+        reply_text = cls._call_gemini(
+            model_name=model_name,
+            system_instruction=system_instruction,
+            contents=contents,
+        )
+
+        suggested_title = ''
+        suggested_desc = ''
+        if category is not None:
+            suggested_title = (
+                f'{category.name_bn} সেবা প্রয়োজন' if lang == 'bn' else f'{category.name_en} Service Needed'
+            )
+            suggested_desc = cleaned[:500]
+
+        with transaction.atomic():
+            user_msg = AIMessage.objects.create(
+                conversation=conversation,
+                sender_type='user',
+                content=cleaned,
+                detected_category=category,
+                extracted_budget=budget,
+            )
+            assistant_msg = AIMessage.objects.create(
+                conversation=conversation,
+                sender_type='assistant',
+                content=reply_text,
+                detected_category=category,
+                extracted_budget=budget,
+                safety_tip=safety_tip,
+                model_used=model_name,
+                suggested_request_title=suggested_title,
+                suggested_request_description=suggested_desc,
+                recommended_provider_ids=[kp.user_id for kp in matched],
+            )
+
+            update_fields = ['model_name', 'updated_at']
+            conversation.model_name = model_name
+            if conversation.title in ('', 'Karigor AI Chat', 'New AI Chat'):
+                conversation.title = cleaned[:80]
+                update_fields.append('title')
+            conversation.save(update_fields=update_fields)
 
         return user_msg, assistant_msg, matched

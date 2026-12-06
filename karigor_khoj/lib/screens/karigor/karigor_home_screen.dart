@@ -35,6 +35,7 @@ class _KarigorHomeScreenState extends State<KarigorHomeScreen> {
   List<DirectBookingRequestModel> _directRequests = [];
   List<BookingModel> _bookings = [];
   List<dynamic> _reviews = [];
+  int _unreadMessages = 0;
 
   @override
   void initState() {
@@ -74,6 +75,7 @@ class _KarigorHomeScreenState extends State<KarigorHomeScreen> {
       final brFuture = ApiService.getBookingRequests();
       final bkFuture = ApiService.getBookings();
       final revFuture = ApiService.getProviderReviews(user.id);
+      final unreadFuture = ApiService.getUnreadMessagesCount();
 
       final cats = await catsFuture;
       final prof = await profFuture;
@@ -82,6 +84,7 @@ class _KarigorHomeScreenState extends State<KarigorHomeScreen> {
       final brs = await brFuture;
       final bks = await bkFuture;
       final revs = await revFuture;
+      final unread = await unreadFuture;
 
       if (!mounted) return;
       setState(() {
@@ -93,6 +96,7 @@ class _KarigorHomeScreenState extends State<KarigorHomeScreen> {
         _directRequests = brs.where((b) => b.karigorId == user.id).toList();
         _bookings = bks;
         _reviews = revs;
+        _unreadMessages = unread;
         _isLoading = false;
       });
     } catch (e) {
@@ -175,8 +179,23 @@ class _KarigorHomeScreenState extends State<KarigorHomeScreen> {
                 Row(
                   mainAxisSize: MainAxisSize.min,
                   children: [
+                    IconButton(
+                      icon: Badge(
+                        isLabelVisible: _unreadMessages > 0,
+                        label: Text('$_unreadMessages'),
+                        child: const Icon(Icons.chat_bubble_outline, color: AppColors.slate),
+                      ),
+                      onPressed: () async {
+                        await Navigator.pushNamed(context, '/conversations');
+                        _loadAllData();
+                      },
+                    ),
+                    IconButton(
+                      icon: const Icon(Icons.auto_awesome_outlined, color: AppColors.terracotta),
+                      onPressed: () => Navigator.pushNamed(context, '/ai-chat'),
+                    ),
                     const LanguageSwitchButton(isDark: false),
-                    const SizedBox(width: 8),
+                    const SizedBox(width: 6),
                     InkWell(
                       onTap: () => Navigator.pushNamed(context, '/edit-profile').then((_) => _loadAllData()),
                       child: ProfileAvatar(
@@ -694,6 +713,30 @@ class _KarigorHomeScreenState extends State<KarigorHomeScreen> {
             ),
             child: Column(
               children: [
+                ListTile(
+                  leading: const Icon(Icons.chat_bubble_outline, color: AppColors.slate),
+                  title: Text(lang.t('conversations_title')),
+                  trailing: _unreadMessages > 0
+                      ? CircleAvatar(
+                          radius: 11,
+                          backgroundColor: AppColors.terracotta,
+                          child: Text('$_unreadMessages',
+                              style: const TextStyle(color: Colors.white, fontSize: 11)),
+                        )
+                      : const Icon(Icons.arrow_forward_ios, size: 14),
+                  onTap: () async {
+                    await Navigator.pushNamed(context, '/conversations');
+                    _loadAllData();
+                  },
+                ),
+                const Divider(height: 1),
+                ListTile(
+                  leading: const Icon(Icons.auto_awesome_outlined, color: AppColors.terracotta),
+                  title: Text(lang.t('ai_banner_title')),
+                  trailing: const Icon(Icons.arrow_forward_ios, size: 14),
+                  onTap: () => Navigator.pushNamed(context, '/ai-chat'),
+                ),
+                const Divider(height: 1),
                 ListTile(
                   leading: const Icon(Icons.storefront_outlined, color: AppColors.terracotta),
                   title: Text(lang.t('browse_marketplace')),

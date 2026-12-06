@@ -1,7 +1,10 @@
-"""API views for persistent AI conversations and live provider recommendations."""
+"""API views for persistent Gemini AI conversations, history, and configuration status."""
 
+from django.conf import settings
+from django.utils import timezone
 from rest_framework import permissions, status, viewsets
 from rest_framework.decorators import action
+from rest_framework.exceptions import ValidationError
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
@@ -25,7 +28,7 @@ def _parse_geo(request):
 
 
 class AIConversationViewSet(viewsets.ModelViewSet):
-    """Manage user-owned AI assistant conversations and messages."""
+    """Manage user-owned AI assistant conversations, archive state, and Gemini prompts."""
 
     serializer_class = AIConversationSerializer
     permission_classes = [permissions.IsAuthenticated, IsOwner]
@@ -34,23 +37,58 @@ class AIConversationViewSet(viewsets.ModelViewSet):
     ordering_fields = ['updated_at', 'created_at']
 
     def get_queryset(self):
-        return AIConversation.objects.filter(user=self.request.user)
+        return AIConversation.objects.filter(user=self.request.user).prefetch_related('messages')
 
     def perform_create(self, serializer):
         lang = serializer.validated_data.get(
             'language', getattr(self.request.user, 'preferred_language', 'en')
         )
-        serializer.save(user=self.request.user, language=lang)
+        serializer.save(
+            user=self.request.user,
+            language=lang,
+            model_name=getattr(settings, 'GEMINI_MODEL', 'gemini-2.5-flash'),
+        )
+
+    @action(detail=True, methods=['post'])
+    def archive(self, request, pk=None):
+        conv = self.get_object()
+        conv.is_archived = True
+        conv.archived_at = timezone.now()
+        conv.save(update_fields=['is_archived', 'archived_at', 'updated_at'])
+        return Response(self.get_serializer(conv).data)
+
+    @action(detail=True, methods=['post'])
+    def unarchive(self, request, pk=None):
+        conv = self.get_object()
+        conv.is_archived = False
+        conv.archived_at = None
+        conv.save(update_fields=['is_archived', 'archived_at', 'updated_at'])
+        return Response(self.get_serializer(conv).data)
 
     @action(detail=True, methods=['get', 'post'], url_path='messages')
     def messages(self, request, pk=None):
         conv = self.get_object()
         if request.method == 'GET':
-            qs = conv.messages.select_related('detected_category').order_by('created_at')
+            qs = conv.messages.select_related('detected_category')
+            before_id = request.query_params.get('before_id')
+            if before_id:
+                try:
+                    qs = qs.filter(id__lt=int(before_id))
+                except (TypeError, ValueError):
+                    raise ValidationError({'before_id': 'before_id must be an integer.'})
+
+            ordering = request.query_params.get('ordering', '').strip()
+            if ordering in ('-created_at', 'created_at'):
+                qs = qs.order_by(ordering, '-id' if ordering.startswith('-') else 'id')
+            else:
+                qs = qs.order_by('created_at', 'id')
+
             page = self.paginate_queryset(qs)
             if page is not None:
-                return self.get_paginated_response(AIMessageSerializer(page, many=True).data)
-            return Response(AIMessageSerializer(qs, many=True).data)
+                return self.get_paginated_response(
+                    AIMessageSerializer(page, many=True, context={'request': request}).data
+                )
+            return Response(AIMessageSerializer(qs, many=True, context={'request': request}).data)
 
         lat, lng = _parse_geo(request)
         user_msg, assistant_msg, matched = AIAssistantService.process_user_prompt(
@@ -62,8 +100,11 @@ class AIConversationViewSet(viewsets.ModelViewSet):
         return Response(
             {
                 'conversation_id': conv.id,
-                'user_message': AIMessageSerializer(user_msg).data,
-                'assistant_message': AIMessageSerializer(assistant_msg).data,
+                'conversation': self.get_serializer(conv).data,
+                'user_message': AIMessageSerializer(user_msg, context={'request': request}).data,
+                'assistant_message': AIMessageSerializer(
+                    assistant_msg, context={'request': request}
+                ).data,
                 'matched_providers': ProviderPublicSerializer(
                     matched, many=True, context={'request': request}
                 ).data,
@@ -73,7 +114,7 @@ class AIConversationViewSet(viewsets.ModelViewSet):
 
 
 class AIAssistView(APIView):
-    """POST /api/ai/assist — one-shot or continuing AI prompt endpoint."""
+    """POST /api/ai/assist — one-shot or continuing Gemini AI prompt endpoint."""
 
     permission_classes = [permissions.IsAuthenticated]
 
@@ -91,23 +132,43 @@ class AIAssistView(APIView):
                 user=request.user,
                 language=request.data.get('language')
                 or getattr(request.user, 'preferred_language', 'en'),
+                model_name=getattr(settings, 'GEMINI_MODEL', 'gemini-2.5-flash'),
             )
 
         lat, lng = _parse_geo(request)
         user_msg, assistant_msg, matched = AIAssistantService.process_user_prompt(
             conversation=conv,
-            prompt_text=str(request.data.get('content') or request.data.get('prompt') or ''),
+            prompt_text=str(
+                request.data.get('content') or request.data.get('prompt') or request.data.get('text') or ''
+            ),
             lat=lat,
             lng=lng,
         )
         return Response(
             {
                 'conversation_id': conv.id,
-                'user_message': AIMessageSerializer(user_msg).data,
-                'assistant_message': AIMessageSerializer(assistant_msg).data,
+                'conversation': AIConversationSerializer(conv, context={'request': request}).data,
+                'user_message': AIMessageSerializer(user_msg, context={'request': request}).data,
+                'assistant_message': AIMessageSerializer(
+                    assistant_msg, context={'request': request}
+                ).data,
                 'matched_providers': ProviderPublicSerializer(
                     matched, many=True, context={'request': request}
                 ).data,
             },
             status=status.HTTP_201_CREATED,
+        )
+
+
+class AIStatusView(APIView):
+    """GET /api/ai/status — reports whether Gemini AI is configured without leaking any key."""
+
+    permission_classes = [permissions.IsAuthenticated]
+
+    def get(self, request):
+        return Response(
+            {
+                'configured': AIAssistantService.is_configured(),
+                'model': getattr(settings, 'GEMINI_MODEL', 'gemini-2.5-flash'),
+            }
         )

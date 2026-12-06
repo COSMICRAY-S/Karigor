@@ -512,6 +512,8 @@ class _ServiceRequestDetailScreenState extends State<ServiceRequestDetailScreen>
                                 participantAvatarUrl:
                                     isOwner ? req.selectedKarigorAvatarUrl : req.seekerAvatarUrl,
                                 initialConversationId: req.conversationId,
+                                serviceRequestId: req.id,
+                                bookingId: req.activeBookingId,
                               ),
                             ),
                           ),
@@ -774,6 +776,20 @@ class _ServiceRequestDetailScreenState extends State<ServiceRequestDetailScreen>
               TextButton(
                 onPressed: () => Navigator.pushNamed(context, '/provider-detail', arguments: app.karigorId),
                 child: Text(lang.isEnglish ? 'Profile' : 'প্রোফাইল'),
+              ),
+              IconButton(
+                icon: const Icon(Icons.chat_bubble_outline, size: 18, color: AppColors.slate),
+                onPressed: () => Navigator.push(
+                  context,
+                  MaterialPageRoute(
+                    builder: (_) => KarigorDirectChatScreen(
+                      participantId: app.karigorId,
+                      participantName: app.karigorName,
+                      participantAvatarUrl: app.karigorAvatarUrl,
+                      serviceRequestId: req.id,
+                    ),
+                  ),
+                ),
               ),
               if (canSelect) ...[
                 const Spacer(),

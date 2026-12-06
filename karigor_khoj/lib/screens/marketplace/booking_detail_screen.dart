@@ -289,6 +289,8 @@ class _BookingDetailScreenState extends State<BookingDetailScreen> {
                           participantName: peerName,
                           participantAvatarUrl: peerAvatar,
                           initialConversationId: bk.conversationId,
+                          serviceRequestId: bk.serviceRequestId,
+                          bookingId: bk.id,
                         ),
                       ),
                     ),

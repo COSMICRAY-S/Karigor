@@ -109,3 +109,41 @@ No additional manual setup required for Phase 4.
   - All new database tables and constraints (`ServiceRequestImage`, `ServiceApplication`, updated `ServiceRequest` and `Booking` fields/partial unique constraints) are created automatically via Django migration `bookings/migrations/0002_serviceapplication_servicerequestimage_and_more.py` when running `setup.ps1`, `setup.sh`, or `python manage.py migrate`.
   - No new third-party Python or Flutter package dependencies were added in Phase 4.
   - Concurrency locking (`transaction.atomic()`, `select_for_update()`, conditional `UPDATE`, and DB unique constraint `uniq_sr_single_accepted_app`) and media storage for optional `ServiceRequestImage` uploads work automatically under the existing local/PostgreSQL configuration.
+
+---
+
+## Phase 5: Persistent Chat System & Google Gemini AI Integration
+
+**Status:** Completed
+
+- **Automated in Phase 5:**
+  - Installed and configured `google-genai` (official Google GenAI Python SDK), `channels`, `daphne`, and Flutter `web_socket_channel`.
+  - Applied migrations `messaging/0002_conversation_booking_conversation_service_request_and_more.py` and `ai_assistant/0002_aiconversation_archived_at_aiconversation_model_name_and_more.py`.
+  - Local WebSockets work without Redis using `channels.layers.InMemoryChannelLayer`, and Flutter automatically falls back to HTTP `after_id` polling whenever WebSocket connections are unavailable.
+  - Updated `setup.ps1`, `setup.sh`, `karigor_backend/requirements.txt`, and `karigor_backend/.env.example`.
+
+### Unavoidable Manual Tasks (Required Only to Enable Live Gemini AI Responses)
+
+#### 1. Add Your Google Gemini API Key (`GEMINI_API_KEY`) to `karigor_backend/.env`
+1. **Why it is necessary:** Calling Google's Gemini models from the Django backend requires a private API key issued to your Google account. Never place API keys inside Flutter code or commit `.env` to Git. (Without this key, the rest of the app and 1-on-1 messaging continue working normally, while AI chat displays a configuration notice.)
+2. **Exact location / website:**
+   - Google AI Studio: https://aistudio.google.com/app/apikey
+   - Local backend env file: `karigor_backend/.env`
+3. **Exact steps:**
+   - Generate an API key in Google AI Studio.
+   - Open `karigor_backend/.env` and set:
+     ```env
+     GEMINI_API_KEY=your_gemini_api_key_here
+     GEMINI_MODEL=gemini-2.5-flash
+     ```
+   - Start (or restart) the Django/Daphne backend server:
+     ```powershell
+     cd karigor_backend
+     .\venv\Scripts\daphne.exe -b 0.0.0.0 -p 8000 config.asgi:application
+     ```
+4. **Verification:**
+   - Call `GET http://localhost:8000/api/ai/status/` with a Bearer JWT token and verify `{"configured": true, "model": "gemini-2.5-flash"}`, or open **Karigor AI Chat** in the app and send a message.
+
+#### 2. Optional Production Multi-Worker Real-Time Scaling (Redis — Not Required Locally)
+1. **Why it is necessary:** Local development uses `InMemoryChannelLayer`, which works out of the box without external services. If deploying multiple ASGI workers in production, a shared Redis channel layer is needed so WebSocket broadcasts reach all workers.
+2. **Steps (production only):** Install `channels-redis` and set `REDIS_URL=redis://localhost:6379/0` in `karigor_backend/.env`.

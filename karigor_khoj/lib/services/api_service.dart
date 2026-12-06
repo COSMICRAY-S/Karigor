@@ -3,6 +3,7 @@ import 'dart:io';
 import 'package:flutter/foundation.dart';
 import 'package:http/http.dart' as http;
 import '../models/booking_model.dart';
+import '../models/chat_model.dart';
 import '../models/provider_model.dart';
 import '../models/service_request_model.dart';
 import '../models/user_model.dart';
@@ -1162,13 +1163,87 @@ class ApiService {
     throw Exception(_extractErrorMessage(response, 'Failed to $action booking request'));
   }
 
-  // ─── CONVERSATIONS (PARTICIPANT CHAT) ──────────────────────────────────────
+  // ─── CONVERSATIONS (PARTICIPANT CHAT + WEBSOCKET + POLLING) ───────────────
+
+  static Uri? buildWebSocketUri(String wsPath) {
+    if (_accessToken == null || _accessToken!.isEmpty) return null;
+    final apiUri = Uri.parse(baseUrl);
+    final wsScheme = apiUri.scheme == 'https' ? 'wss' : 'ws';
+    final cleanPath = wsPath.startsWith('/') ? wsPath : '/$wsPath';
+    return Uri(
+      scheme: wsScheme,
+      host: apiUri.host,
+      port: apiUri.hasPort ? apiUri.port : null,
+      path: cleanPath,
+      queryParameters: {'token': _accessToken!},
+    );
+  }
+
+  static Future<PagedResult<ConversationModel>> getConversations({
+    int page = 1,
+    int pageSize = 30,
+  }) async {
+    final uri = Uri.parse('$baseUrl/conversations/?page=$page&page_size=$pageSize');
+    final response = await _authorizedSend(() => http.get(uri, headers: _headers(auth: true)));
+    if (response.statusCode == 200) {
+      final decoded = jsonDecode(response.body);
+      if (decoded is Map<String, dynamic>) {
+        final raw = decoded['results'] as List? ?? [];
+        final items = raw
+            .whereType<Map<String, dynamic>>()
+            .map(ConversationModel.fromJson)
+            .toList();
+        return PagedResult<ConversationModel>(
+          count: decoded['count'] is int ? decoded['count'] : items.length,
+          hasNext: decoded['next'] != null,
+          hasPrevious: decoded['previous'] != null,
+          results: items,
+        );
+      }
+      final items = (decoded as List)
+          .whereType<Map<String, dynamic>>()
+          .map(ConversationModel.fromJson)
+          .toList();
+      return PagedResult<ConversationModel>(
+        count: items.length,
+        hasNext: false,
+        hasPrevious: false,
+        results: items,
+      );
+    }
+    throw Exception(_extractErrorMessage(response, 'Failed to load conversations'));
+  }
+
+  static Future<int> getUnreadMessagesCount() async {
+    final response = await _authorizedSend(
+      () => http.get(Uri.parse('$baseUrl/conversations/unread-count/'), headers: _headers(auth: true)),
+    );
+    if (response.statusCode == 200) {
+      final data = jsonDecode(response.body) as Map<String, dynamic>;
+      return data['unread_count'] is int
+          ? data['unread_count']
+          : int.tryParse('${data['unread_count']}') ?? 0;
+    }
+    return 0;
+  }
+
+  static Future<void> markConversationRead(int conversationId) async {
+    await _authorizedSend(
+      () => http.post(
+        Uri.parse('$baseUrl/conversations/$conversationId/mark-read/'),
+        headers: _headers(auth: true),
+        body: jsonEncode({}),
+      ),
+    );
+  }
 
   static Future<Map<String, dynamic>> startConversation({
     int? karigorId,
     int? seekerId,
     int? participantId,
     int? bookingRequestId,
+    int? serviceRequestId,
+    int? bookingId,
   }) async {
     final response = await _authorizedSend(
       () => http.post(
@@ -1179,6 +1254,8 @@ class ApiService {
           if (seekerId != null) 'seeker_id': seekerId,
           if (participantId != null) 'participant_id': participantId,
           if (bookingRequestId != null) 'booking_request': bookingRequestId,
+          if (serviceRequestId != null) 'service_request': serviceRequestId,
+          if (bookingId != null) 'booking': bookingId,
         }),
       ),
     );
@@ -1186,6 +1263,63 @@ class ApiService {
       return jsonDecode(response.body) as Map<String, dynamic>;
     }
     throw Exception(_extractErrorMessage(response, 'Failed to start conversation'));
+  }
+
+  static Future<PagedResult<DirectMessageModel>> getConversationMessagesPaged(
+    int conversationId, {
+    int page = 1,
+    int pageSize = 25,
+  }) async {
+    final uri = Uri.parse(
+      '$baseUrl/conversations/$conversationId/messages/?ordering=-created_at&page=$page&page_size=$pageSize',
+    );
+    final response = await _authorizedSend(() => http.get(uri, headers: _headers(auth: true)));
+    if (response.statusCode == 200) {
+      final decoded = jsonDecode(response.body);
+      if (decoded is Map<String, dynamic>) {
+        final raw = decoded['results'] as List? ?? [];
+        final items = raw
+            .whereType<Map<String, dynamic>>()
+            .map(DirectMessageModel.fromJson)
+            .toList()
+            .reversed
+            .toList();
+        return PagedResult<DirectMessageModel>(
+          count: decoded['count'] is int ? decoded['count'] : items.length,
+          hasNext: decoded['next'] != null,
+          hasPrevious: decoded['previous'] != null,
+          results: items,
+        );
+      }
+      final items = (decoded as List)
+          .whereType<Map<String, dynamic>>()
+          .map(DirectMessageModel.fromJson)
+          .toList();
+      return PagedResult<DirectMessageModel>(
+        count: items.length,
+        hasNext: false,
+        hasPrevious: false,
+        results: items,
+      );
+    }
+    throw Exception(_extractErrorMessage(response, 'Failed to load messages'));
+  }
+
+  static Future<List<DirectMessageModel>> getNewConversationMessages(
+    int conversationId,
+    int afterId,
+  ) async {
+    final uri = Uri.parse('$baseUrl/conversations/$conversationId/messages/?after_id=$afterId');
+    final response = await _authorizedSend(() => http.get(uri, headers: _headers(auth: true)));
+    if (response.statusCode == 200) {
+      final decoded = jsonDecode(response.body);
+      final list = decoded is List ? decoded : (decoded['results'] as List? ?? []);
+      return list
+          .whereType<Map<String, dynamic>>()
+          .map(DirectMessageModel.fromJson)
+          .toList();
+    }
+    throw Exception(_extractErrorMessage(response, 'Failed to poll messages'));
   }
 
   static Future<List<Map<String, dynamic>>> getConversationMessages(int conversationId) async {
@@ -1205,19 +1339,186 @@ class ApiService {
 
   static Future<Map<String, dynamic>> sendConversationMessage(
     int conversationId,
-    String text,
-  ) async {
+    String text, {
+    String? clientMessageId,
+  }) async {
     final response = await _authorizedSend(
       () => http.post(
         Uri.parse('$baseUrl/conversations/$conversationId/messages/'),
         headers: _headers(auth: true),
-        body: jsonEncode({'text': text.trim()}),
+        body: jsonEncode({
+          'text': text.trim(),
+          if (clientMessageId != null && clientMessageId.isNotEmpty)
+            'client_message_id': clientMessageId,
+        }),
       ),
     );
     if (response.statusCode == 201) {
       return jsonDecode(response.body) as Map<String, dynamic>;
     }
     throw Exception(_extractErrorMessage(response, 'Failed to send message'));
+  }
+
+  // ─── GEMINI AI ASSISTANT (PERSISTENT BACKEND HISTORY) ────────────────────
+
+  static Future<Map<String, dynamic>> getAiStatus() async {
+    final response = await _authorizedSend(
+      () => http.get(Uri.parse('$baseUrl/ai/status/'), headers: _headers(auth: true)),
+    );
+    if (response.statusCode == 200) {
+      return jsonDecode(response.body) as Map<String, dynamic>;
+    }
+    throw Exception(_extractErrorMessage(response, 'Failed to check AI status'));
+  }
+
+  static Future<PagedResult<AIConversationModel>> getAiConversations({
+    bool isArchived = false,
+    int page = 1,
+    int pageSize = 30,
+  }) async {
+    final uri = Uri.parse(
+      '$baseUrl/ai/conversations/?is_archived=$isArchived&page=$page&page_size=$pageSize',
+    );
+    final response = await _authorizedSend(() => http.get(uri, headers: _headers(auth: true)));
+    if (response.statusCode == 200) {
+      final decoded = jsonDecode(response.body);
+      if (decoded is Map<String, dynamic>) {
+        final raw = decoded['results'] as List? ?? [];
+        final items = raw
+            .whereType<Map<String, dynamic>>()
+            .map(AIConversationModel.fromJson)
+            .toList();
+        return PagedResult<AIConversationModel>(
+          count: decoded['count'] is int ? decoded['count'] : items.length,
+          hasNext: decoded['next'] != null,
+          hasPrevious: decoded['previous'] != null,
+          results: items,
+        );
+      }
+      final items = (decoded as List)
+          .whereType<Map<String, dynamic>>()
+          .map(AIConversationModel.fromJson)
+          .toList();
+      return PagedResult<AIConversationModel>(
+        count: items.length,
+        hasNext: false,
+        hasPrevious: false,
+        results: items,
+      );
+    }
+    throw Exception(_extractErrorMessage(response, 'Failed to load AI conversations'));
+  }
+
+  static Future<AIConversationModel> createAiConversation({
+    String title = 'Karigor AI Chat',
+    String language = 'en',
+  }) async {
+    final response = await _authorizedSend(
+      () => http.post(
+        Uri.parse('$baseUrl/ai/conversations/'),
+        headers: _headers(auth: true),
+        body: jsonEncode({'title': title, 'language': language}),
+      ),
+    );
+    if (response.statusCode == 201) {
+      return AIConversationModel.fromJson(jsonDecode(response.body) as Map<String, dynamic>);
+    }
+    throw Exception(_extractErrorMessage(response, 'Failed to create AI conversation'));
+  }
+
+  static Future<AIConversationModel> archiveAiConversation(int id, {bool archived = true}) async {
+    final action = archived ? 'archive' : 'unarchive';
+    final response = await _authorizedSend(
+      () => http.post(
+        Uri.parse('$baseUrl/ai/conversations/$id/$action/'),
+        headers: _headers(auth: true),
+        body: jsonEncode({}),
+      ),
+    );
+    if (response.statusCode == 200) {
+      return AIConversationModel.fromJson(jsonDecode(response.body) as Map<String, dynamic>);
+    }
+    throw Exception(_extractErrorMessage(response, 'Failed to update AI conversation'));
+  }
+
+  static Future<void> deleteAiConversation(int id) async {
+    final response = await _authorizedSend(
+      () => http.delete(
+        Uri.parse('$baseUrl/ai/conversations/$id/'),
+        headers: _headers(auth: true),
+      ),
+    );
+    if (response.statusCode != 204 && response.statusCode != 200) {
+      throw Exception(_extractErrorMessage(response, 'Failed to delete AI conversation'));
+    }
+  }
+
+  static Future<PagedResult<AIMessageModel>> getAiMessages(
+    int conversationId, {
+    int page = 1,
+    int pageSize = 50,
+  }) async {
+    final uri = Uri.parse(
+      '$baseUrl/ai/conversations/$conversationId/messages/?page=$page&page_size=$pageSize',
+    );
+    final response = await _authorizedSend(() => http.get(uri, headers: _headers(auth: true)));
+    if (response.statusCode == 200) {
+      final decoded = jsonDecode(response.body);
+      if (decoded is Map<String, dynamic>) {
+        final raw = decoded['results'] as List? ?? [];
+        final items = raw
+            .whereType<Map<String, dynamic>>()
+            .map((e) => AIMessageModel.fromJson(e))
+            .toList();
+        return PagedResult<AIMessageModel>(
+          count: decoded['count'] is int ? decoded['count'] : items.length,
+          hasNext: decoded['next'] != null,
+          hasPrevious: decoded['previous'] != null,
+          results: items,
+        );
+      }
+      final items = (decoded as List)
+          .whereType<Map<String, dynamic>>()
+          .map((e) => AIMessageModel.fromJson(e))
+          .toList();
+      return PagedResult<AIMessageModel>(
+        count: items.length,
+        hasNext: false,
+        hasPrevious: false,
+        results: items,
+      );
+    }
+    throw Exception(_extractErrorMessage(response, 'Failed to load AI history'));
+  }
+
+  static Future<Map<String, dynamic>> sendAiPrompt({
+    int? conversationId,
+    required String content,
+    String? language,
+    double? lat,
+    double? lng,
+  }) async {
+    final uri = conversationId != null
+        ? Uri.parse('$baseUrl/ai/conversations/$conversationId/messages/')
+        : Uri.parse('$baseUrl/ai/assist');
+
+    final response = await _authorizedSend(
+      () => http.post(
+        uri,
+        headers: _headers(auth: true),
+        body: jsonEncode({
+          'content': content.trim(),
+          if (conversationId != null) 'conversation_id': conversationId,
+          if (language != null) 'language': language,
+          if (lat != null) 'lat': lat,
+          if (lng != null) 'lng': lng,
+        }),
+      ),
+    );
+    if (response.statusCode == 201 || response.statusCode == 200) {
+      return jsonDecode(response.body) as Map<String, dynamic>;
+    }
+    throw Exception(_extractErrorMessage(response, 'AI assistant request failed'));
   }
 
   // ─── JOBS (LEGACY WRAPPERS) ────────────────────────────────────────────────

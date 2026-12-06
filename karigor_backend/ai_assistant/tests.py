@@ -1,11 +1,21 @@
-"""Tests for AI assistant conversations, intent/budget parsing, and live provider matching."""
+"""Tests for Phase 5 Gemini AI integration, persistent AI history, isolation, and reliability."""
+
+from types import SimpleNamespace
+from unittest.mock import MagicMock, patch
 
 from django.test import override_settings
+from google.genai import errors as genai_errors
 from rest_framework import status
 from rest_framework.test import APITestCase
 
-from ai_assistant.models import AIMessage
+from ai_assistant.models import AIConversation, AIMessage
 from profiles.tests import _register_and_verify
+
+
+def _mock_genai_client(reply_text: str = 'I can help with that gas leak. Please shut off the valve first.'):
+    client = MagicMock()
+    client.models.generate_content.return_value = SimpleNamespace(text=reply_text)
+    return client
 
 
 @override_settings(DEBUG=True, EMAIL_BACKEND='django.core.mail.backends.locmem.EmailBackend')
@@ -13,6 +23,9 @@ class AIAssistantAPITests(APITestCase):
     def setUp(self):
         self.seeker = _register_and_verify(
             self.client, name='Seeker AI', email='ai@example.com', role='seeker', device_id='sai'
+        )
+        self.other = _register_and_verify(
+            self.client, name='Other User', email='otherai@example.com', role='seeker', device_id='oai'
         )
         self.karigor = _register_and_verify(
             self.client, name='Gas Expert', email='gas@example.com', role='karigor', device_id='kai'
@@ -24,16 +37,133 @@ class AIAssistantAPITests(APITestCase):
             format='json',
         )
 
-    def test_ai_assist_detects_banglish_intent_budget_and_matches_live_provider(self):
+    @override_settings(GEMINI_API_KEY='')
+    def test_missing_gemini_api_key_returns_clear_error_without_fake_response(self):
         self.client.credentials(HTTP_AUTHORIZATION=f'Bearer {self.seeker["access"]}')
         res = self.client.post(
             '/api/ai/assist',
-            {'prompt': 'gas line e problem hocche, budget 800 tk', 'language': 'bn'},
+            {'prompt': 'gas line problem'},
             format='json',
         )
-        self.assertEqual(res.status_code, status.HTTP_201_CREATED)
-        self.assertEqual(res.data['assistant_message']['detected_category_slug'], 'gas')
-        self.assertEqual(res.data['assistant_message']['extracted_budget'], '800.00')
-        self.assertEqual(len(res.data['matched_providers']), 1)
-        self.assertEqual(res.data['matched_providers'][0]['id'], self.karigor['user']['id'])
-        self.assertEqual(AIMessage.objects.count(), 2)
+        self.assertEqual(res.status_code, status.HTTP_503_SERVICE_UNAVAILABLE)
+        self.assertEqual(res.data['error_code'], 'gemini_not_configured')
+        self.assertEqual(AIMessage.objects.count(), 0)
+
+        st = self.client.get('/api/ai/status/')
+        self.assertEqual(st.status_code, status.HTTP_200_OK)
+        self.assertFalse(st.data['configured'])
+
+    @override_settings(GEMINI_API_KEY='test-gemini-key', GEMINI_MODEL='gemini-2.5-flash')
+    @patch('ai_assistant.services.genai.Client')
+    def test_gemini_conversation_persistence_continuation_archive_delete_and_isolation(self, mock_client_cls):
+        mock_client = _mock_genai_client('আপনার গ্যাস লাইন সমস্যার জন্য প্রথমে চুলা ও মেইন ভালভ বন্ধ করুন।')
+        mock_client_cls.return_value = mock_client
+
+        self.client.credentials(HTTP_AUTHORIZATION=f'Bearer {self.seeker["access"]}')
+
+        # Create explicit AI conversation
+        conv_res = self.client.post(
+            '/api/ai/conversations/',
+            {'title': 'Gas Issue Help', 'language': 'bn'},
+            format='json',
+        )
+        self.assertEqual(conv_res.status_code, status.HTTP_201_CREATED)
+        conv_id = conv_res.data['id']
+
+        # Turn 1
+        res1 = self.client.post(
+            f'/api/ai/conversations/{conv_id}/messages/',
+            {'content': 'gas line e problem hocche, budget 800 tk'},
+            format='json',
+        )
+        self.assertEqual(res1.status_code, status.HTTP_201_CREATED)
+        self.assertEqual(res1.data['assistant_message']['detected_category_slug'], 'gas')
+        self.assertEqual(res1.data['assistant_message']['extracted_budget'], '800.00')
+        self.assertEqual(res1.data['assistant_message']['model_used'], 'gemini-2.5-flash')
+        self.assertEqual(len(res1.data['matched_providers']), 1)
+        self.assertEqual(res1.data['matched_providers'][0]['id'], self.karigor['user']['id'])
+        self.assertEqual(AIMessage.objects.filter(conversation_id=conv_id).count(), 2)
+
+        # Turn 2: continuing conversation passes prior turns to Gemini
+        mock_client.models.generate_content.return_value = SimpleNamespace(
+            text='অনুরোধে ঠিকানা ও গন্ধের ধরন লিখে পোস্ট করুন।'
+        )
+        res2 = self.client.post(
+            '/api/ai/assist',
+            {'conversation_id': conv_id, 'prompt': 'How should I write my service request?'},
+            format='json',
+        )
+        self.assertEqual(res2.status_code, status.HTTP_201_CREATED)
+        self.assertEqual(AIMessage.objects.filter(conversation_id=conv_id).count(), 4)
+        _, call_kwargs = mock_client.models.generate_content.call_args
+        # 2 prior turns + 1 current turn = 3 Content entries
+        self.assertEqual(len(call_kwargs['contents']), 3)
+
+        # Other user cannot read, send, archive, or delete this AI conversation
+        self.client.credentials(HTTP_AUTHORIZATION=f'Bearer {self.other["access"]}')
+        self.assertEqual(
+            self.client.get(f'/api/ai/conversations/{conv_id}/messages/').status_code,
+            status.HTTP_404_NOT_FOUND,
+        )
+        self.assertEqual(
+            self.client.delete(f'/api/ai/conversations/{conv_id}/').status_code,
+            status.HTTP_404_NOT_FOUND,
+        )
+
+        # Logout and login -> AI conversations & messages still intact
+        self.client.credentials(HTTP_AUTHORIZATION=f'Bearer {self.seeker["access"]}')
+        self.client.post('/api/auth/logout', {'refresh': self.seeker['refresh']}, format='json')
+        relogin = self.client.post(
+            '/api/auth/login',
+            {'identifier': 'ai@example.com', 'password': 'pass1234', 'device_id': 'sai'},
+            format='json',
+        )
+        self.client.credentials(HTTP_AUTHORIZATION=f'Bearer {relogin.data["access"]}')
+
+        listed = self.client.get('/api/ai/conversations/')
+        self.assertEqual(listed.data['count'], 1)
+        msgs = self.client.get(f'/api/ai/conversations/{conv_id}/messages/')
+        self.assertEqual(msgs.data['count'], 4)
+
+        # Archive & unarchive & delete
+        arch = self.client.post(f'/api/ai/conversations/{conv_id}/archive/', {}, format='json')
+        self.assertTrue(arch.data['is_archived'])
+        unarch = self.client.post(f'/api/ai/conversations/{conv_id}/unarchive/', {}, format='json')
+        self.assertFalse(unarch.data['is_archived'])
+
+        deleted = self.client.delete(f'/api/ai/conversations/{conv_id}/')
+        self.assertEqual(deleted.status_code, status.HTTP_204_NO_CONTENT)
+        self.assertFalse(AIConversation.objects.filter(pk=conv_id).exists())
+
+    @override_settings(GEMINI_API_KEY='test-gemini-key', AI_MAX_PROMPT_CHARS=20, AI_RATE_LIMIT_PER_MINUTE=1)
+    @patch('ai_assistant.services.genai.Client')
+    def test_validation_rate_limiting_and_gemini_failures(self, mock_client_cls):
+        self.client.credentials(HTTP_AUTHORIZATION=f'Bearer {self.seeker["access"]}')
+
+        # Empty prompt -> 400
+        self.assertEqual(
+            self.client.post('/api/ai/assist', {'prompt': '   '}, format='json').status_code,
+            status.HTTP_400_BAD_REQUEST,
+        )
+        # Too long -> 400
+        self.assertEqual(
+            self.client.post('/api/ai/assist', {'prompt': 'x' * 25}, format='json').status_code,
+            status.HTTP_400_BAD_REQUEST,
+        )
+
+        # Gemini ServerError -> 503 and does not save fake response
+        client = MagicMock()
+        client.models.generate_content.side_effect = genai_errors.ServerError(503, {'message': 'unavailable'}, None)
+        mock_client_cls.return_value = client
+        err_res = self.client.post('/api/ai/assist', {'prompt': 'Need plumber'}, format='json')
+        self.assertEqual(err_res.status_code, status.HTTP_503_SERVICE_UNAVAILABLE)
+        self.assertEqual(AIMessage.objects.count(), 0)
+
+        # Rate limit check after 1 successful request
+        client.models.generate_content.side_effect = None
+        client.models.generate_content.return_value = SimpleNamespace(text='Turn off water valve.')
+        ok_res = self.client.post('/api/ai/assist', {'prompt': 'Water leak'}, format='json')
+        self.assertEqual(ok_res.status_code, status.HTTP_201_CREATED)
+
+        throttled = self.client.post('/api/ai/assist', {'prompt': 'Again'}, format='json')
+        self.assertEqual(throttled.status_code, status.HTTP_429_TOO_MANY_REQUESTS)

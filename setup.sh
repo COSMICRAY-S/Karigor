@@ -25,7 +25,7 @@ else
 fi
 
 # 3. Install Python dependencies (skip network if already satisfied)
-if ! "$VENV_PYTHON" -c "import django, rest_framework, rest_framework_simplejwt, corsheaders, django_filters, psycopg, dotenv, PIL, drf_spectacular" >/dev/null 2>&1; then
+if ! "$VENV_PYTHON" -c "import django, rest_framework, rest_framework_simplejwt, corsheaders, django_filters, psycopg, dotenv, PIL, drf_spectacular, google.genai, channels, daphne" >/dev/null 2>&1; then
   echo "[2/6] Installing backend dependencies..."
   "$VENV_PYTHON" -m pip install -r "$BACKEND_DIR/requirements.txt" --quiet
 else
