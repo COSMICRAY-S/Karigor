@@ -384,7 +384,7 @@ class _ServiceRequestDetailScreenState extends State<ServiceRequestDetailScreen>
                         if (req.isArchived) ...[
                           const SizedBox(width: 8),
                           Chip(
-                            label: Text(lang.isEnglish ? 'ARCHIVED' : 'আর্কাইভ', style: const TextStyle(fontSize: 10)),
+                            label: Text(lang.t('archived_badge'), style: const TextStyle(fontSize: 10)),
                             visualDensity: VisualDensity.compact,
                           ),
                         ],
@@ -622,7 +622,7 @@ class _ServiceRequestDetailScreenState extends State<ServiceRequestDetailScreen>
                       Row(
                         children: [
                           Text(
-                            lang.isEnglish ? 'Your Application' : 'আপনার আবেদন',
+                            lang.t('your_application_label'),
                             style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 14),
                           ),
                           const Spacer(),
@@ -775,7 +775,7 @@ class _ServiceRequestDetailScreenState extends State<ServiceRequestDetailScreen>
             children: [
               TextButton(
                 onPressed: () => Navigator.pushNamed(context, '/provider-detail', arguments: app.karigorId),
-                child: Text(lang.isEnglish ? 'Profile' : 'প্রোফাইল'),
+                child: Text(lang.t('profile_btn')),
               ),
               IconButton(
                 icon: const Icon(Icons.chat_bubble_outline, size: 18, color: AppColors.slate),

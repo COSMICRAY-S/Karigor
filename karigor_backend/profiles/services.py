@@ -6,6 +6,7 @@ from django.db.models import Q
 
 from core.utils import haversine_km
 
+from .bangladesh_locations import normalize_admin_location
 from .models import (
     KarigorProfile,
     KarigorSkill,
@@ -91,39 +92,96 @@ class ProfileService:
         cls,
         user,
         *,
-        latitude: float,
-        longitude: float,
+        latitude: float | None = None,
+        longitude: float | None = None,
         role_context: str = 'shared',
+        division: str = '',
+        district: str = '',
+        upazila: str = '',
         address: str = '',
         city: str = '',
         area: str = '',
         label: str = 'Current',
+        is_gps_enabled: bool | None = None,
+        location_source: str | None = None,
     ) -> UserLocation:
+        norm_div, norm_dist, norm_up = normalize_admin_location(
+            division=division,
+            district=district,
+            upazila=upazila,
+        )
+        clean_city = city.strip() or norm_dist
+        clean_area = area.strip()
+        clean_addr = address.strip()
+        has_coords = latitude is not None and longitude is not None
+        gps_flag = is_gps_enabled if is_gps_enabled is not None else has_coords
+        source_val = location_source or ('gps' if has_coords else 'manual')
+
         UserLocation.objects.filter(user=user, is_current=True).update(is_current=False)
         loc = UserLocation.objects.create(
             user=user,
             role_context=role_context,
+            division=norm_div,
+            district=norm_dist,
+            upazila=norm_up,
             latitude=latitude,
             longitude=longitude,
-            address=address.strip(),
-            city=city.strip(),
-            area=area.strip(),
+            address=clean_addr,
+            city=clean_city,
+            area=clean_area,
             label=label.strip() or 'Current',
+            is_gps_enabled=gps_flag,
+            location_source=source_val,
             is_current=True,
         )
 
+        # Sync non-empty administrative fields back to active user profile(s)
+        for attr in ('karigor_profile', 'seeker_profile'):
+            if hasattr(user, attr):
+                prof = getattr(user, attr)
+                changed = []
+                if norm_div:
+                    prof.division = norm_div
+                    changed.append('division')
+                if norm_dist:
+                    prof.district = norm_dist
+                    changed.append('district')
+                if norm_up or (norm_dist and 'upazila' not in changed):
+                    prof.upazila = norm_up
+                    changed.append('upazila')
+                if clean_city:
+                    prof.city = clean_city
+                    changed.append('city')
+                if clean_area:
+                    prof.area = clean_area
+                    changed.append('area')
+                if clean_addr:
+                    prof.address_line = clean_addr
+                    changed.append('address_line')
+                if attr == 'karigor_profile' and has_coords:
+                    prof.latitude = latitude
+                    prof.longitude = longitude
+                    changed.extend(['latitude', 'longitude'])
+                if changed:
+                    prof.save(update_fields=list(dict.fromkeys(changed + ['updated_at'])))
+
+        return loc
+
+    @staticmethod
+    @transaction.atomic
+    def clear_user_gps_coordinates(user) -> UserLocation | None:
+        loc = UserLocation.objects.filter(user=user, is_current=True).order_by('-created_at').first()
+        if loc:
+            loc.latitude = None
+            loc.longitude = None
+            loc.is_gps_enabled = False
+            loc.location_source = 'manual'
+            loc.save(update_fields=['latitude', 'longitude', 'is_gps_enabled', 'location_source', 'updated_at'])
         if hasattr(user, 'karigor_profile'):
             kp = user.karigor_profile
-            kp.latitude = latitude
-            kp.longitude = longitude
-            if address and not kp.address_line:
-                kp.address_line = address.strip()
-            if city and not kp.city:
-                kp.city = city.strip()
-            if area and not kp.area:
-                kp.area = area.strip()
-            kp.save(update_fields=['latitude', 'longitude', 'address_line', 'city', 'area', 'updated_at'])
-
+            kp.latitude = None
+            kp.longitude = None
+            kp.save(update_fields=['latitude', 'longitude', 'updated_at'])
         return loc
 
     @staticmethod
@@ -204,6 +262,10 @@ class ProfileService:
         search: str | None = None,
         skill: str | None = None,
         location: str | None = None,
+        division: str | None = None,
+        district: str | None = None,
+        upazila: str | None = None,
+        area: str | None = None,
         is_online: str | None = None,
         is_verified: str | None = None,
         min_rating: str | None = None,
@@ -255,10 +317,27 @@ class ProfileService:
         if location and location.strip():
             loc_str = location.strip()
             queryset = queryset.filter(
-                Q(city__icontains=loc_str)
+                Q(division__icontains=loc_str)
+                | Q(district__icontains=loc_str)
+                | Q(upazila__icontains=loc_str)
+                | Q(city__icontains=loc_str)
                 | Q(area__icontains=loc_str)
                 | Q(address_line__icontains=loc_str)
             )
+
+        if division and division.strip():
+            queryset = queryset.filter(division__iexact=division.strip())
+
+        if district and district.strip():
+            dist_str = district.strip()
+            queryset = queryset.filter(Q(district__iexact=dist_str) | Q(city__iexact=dist_str))
+
+        if upazila and upazila.strip():
+            up_str = upazila.strip()
+            queryset = queryset.filter(Q(upazila__iexact=up_str) | Q(area__icontains=up_str))
+
+        if area and area.strip():
+            queryset = queryset.filter(area__icontains=area.strip())
 
         if is_online is not None and is_online.lower() in ('true', '1', 'false', '0'):
             queryset = queryset.filter(is_online=is_online.lower() in ('true', '1'))
@@ -302,23 +381,30 @@ class ProfileService:
             if has_location and kp.latitude is not None and kp.longitude is not None:
                 kp._computed_distance = haversine_km(lat, lng, kp.latitude, kp.longitude)
             else:
-                kp._computed_distance = 0.0
+                kp._computed_distance = None
 
         if has_location and radius_km is not None:
-            providers = [kp for kp in providers if kp._computed_distance <= radius_km]
+            providers = [
+                kp
+                for kp in providers
+                if kp._computed_distance is not None and kp._computed_distance <= radius_km
+            ]
+
+        def _dist_key(kp):
+            return (kp._computed_distance is None, kp._computed_distance if kp._computed_distance is not None else 0.0)
 
         sort_key = (sort or 'status').lower()
         if sort_key == 'distance':
-            providers.sort(key=lambda kp: (kp._computed_distance, -float(kp.rating)))
+            providers.sort(key=lambda kp: (*_dist_key(kp), -float(kp.rating)))
         elif sort_key == 'rating':
-            providers.sort(key=lambda kp: (-float(kp.rating), -int(kp.review_count), kp._computed_distance))
+            providers.sort(key=lambda kp: (-float(kp.rating), -int(kp.review_count), *_dist_key(kp)))
         elif sort_key == 'hourly_rate':
-            providers.sort(key=lambda kp: (float(kp.hourly_rate), kp._computed_distance))
+            providers.sort(key=lambda kp: (float(kp.hourly_rate), *_dist_key(kp)))
         elif sort_key == 'hourly_rate_desc':
             providers.sort(key=lambda kp: (-float(kp.hourly_rate), -float(kp.rating)))
         elif sort_key == 'experience':
             providers.sort(key=lambda kp: (-int(kp.experience_years), -float(kp.rating)))
         else:
-            providers.sort(key=lambda kp: (-int(kp.is_online), kp._computed_distance, -float(kp.rating)))
+            providers.sort(key=lambda kp: (-int(kp.is_online), *_dist_key(kp), -float(kp.rating)))
 
         return providers

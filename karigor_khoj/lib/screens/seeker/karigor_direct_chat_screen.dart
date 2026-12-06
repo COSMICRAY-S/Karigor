@@ -473,7 +473,7 @@ class _KarigorDirectChatScreenState extends State<KarigorDirectChatScreen> {
                   child: TextField(
                     controller: _textController,
                     decoration: InputDecoration(
-                      hintText: lang.isEnglish ? 'Write a message...' : 'মেসেজ লিখুন...',
+                      hintText: lang.t('write_message_hint'),
                       filled: true,
                       fillColor: AppColors.clayBg,
                       contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),

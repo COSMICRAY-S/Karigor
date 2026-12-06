@@ -161,7 +161,7 @@ class _RequestJobModalState extends State<RequestJobModal> {
               ),
               const SizedBox(height: 16),
               Text(
-                lang.isEnglish ? 'Send Booking Request' : 'কাজের অনুরোধ পাঠান',
+                lang.t('send_booking_request_title'),
                 style: const TextStyle(
                   fontSize: 18,
                   fontWeight: FontWeight.bold,
@@ -185,9 +185,7 @@ class _RequestJobModalState extends State<RequestJobModal> {
                 controller: _descController,
                 maxLines: 3,
                 decoration: InputDecoration(
-                  hintText: lang.isEnglish
-                      ? 'Describe the issue or required service...'
-                      : 'আপনার সমস্যাটি বিস্তারিত লিখুন...',
+                  hintText: lang.t('request_desc_label'),
                 ),
               ),
               const SizedBox(height: 14),
@@ -200,7 +198,7 @@ class _RequestJobModalState extends State<RequestJobModal> {
                 controller: _locController,
                 decoration: InputDecoration(
                   prefixIcon: const Icon(Icons.location_on_outlined, color: AppColors.inkSoft),
-                  hintText: lang.isEnglish ? 'e.g. Mirpur 10, Dhaka' : 'যেমন: মিরপুর ১০, ঢাকা',
+                  hintText: lang.t('location_example_hint'),
                 ),
               ),
               const SizedBox(height: 14),

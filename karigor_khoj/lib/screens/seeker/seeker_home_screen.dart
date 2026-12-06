@@ -1,13 +1,14 @@
 import 'package:flutter/material.dart';
-import 'package:geolocator/geolocator.dart';
 import 'package:provider/provider.dart';
 import '../../models/booking_model.dart';
+import '../../models/location_model.dart';
 import '../../models/provider_model.dart';
 import '../../models/service_request_model.dart';
 import '../../services/api_service.dart';
 import '../../services/auth_provider.dart';
 import '../../services/karigor_repository.dart';
 import '../../services/language_provider.dart';
+import '../../services/location_helper.dart';
 import '../../theme/app_theme.dart';
 import '../../widgets/language_switch_button.dart';
 import '../../widgets/profile_avatar.dart';
@@ -28,6 +29,9 @@ class _SeekerHomeScreenState extends State<SeekerHomeScreen> {
 
   double? _seekerLat;
   double? _seekerLng;
+  String? _savedDivision;
+  String? _savedDistrict;
+  String? _savedUpazila;
   bool _isGettingLocation = false;
   String _locationDisplay = '';
   String _locationSub = '';
@@ -43,14 +47,37 @@ class _SeekerHomeScreenState extends State<SeekerHomeScreen> {
   void initState() {
     super.initState();
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      _detectLocation();
+      _syncSavedLocationFromUser();
       _loadBackendData();
+    });
+  }
+
+  void _syncSavedLocationFromUser() {
+    final locMap = context.read<AuthProvider>().currentUser?.currentLocation;
+    if (locMap == null) return;
+    final loc = UserLocationModel.fromJson(locMap);
+    if (!mounted) return;
+    setState(() {
+      _savedDivision = loc.division.isNotEmpty ? loc.division : null;
+      _savedDistrict = loc.district.isNotEmpty ? loc.district : null;
+      _savedUpazila = loc.upazila.isNotEmpty ? loc.upazila : null;
+      _seekerLat = loc.latitude;
+      _seekerLng = loc.longitude;
+      _locationDisplay = loc.shortDisplay.isNotEmpty ? loc.shortDisplay : loc.fullDisplay;
+      _locationSub = loc.hasCoordinates ? 'GPS' : '';
     });
   }
 
   Future<void> _loadBackendData() async {
     final auth = context.read<AuthProvider>();
-    await _repo.fetchFromBackend(lat: _seekerLat, lng: _seekerLng);
+    _syncSavedLocationFromUser();
+    await _repo.fetchFromBackend(
+      lat: _seekerLat,
+      lng: _seekerLng,
+      division: _savedDivision,
+      district: _savedDistrict,
+      upazila: _savedUpazila,
+    );
     if (!auth.isLoggedIn || auth.currentUser == null) return;
 
     if (mounted) {
@@ -88,49 +115,63 @@ class _SeekerHomeScreenState extends State<SeekerHomeScreen> {
   }
 
   Future<void> _detectLocation() async {
+    final auth = context.read<AuthProvider>();
+    final lang = context.read<LanguageProvider>();
+    final user = auth.currentUser;
+    if (user == null) return;
+
     setState(() => _isGettingLocation = true);
     try {
-      final serviceEnabled = await Geolocator.isLocationServiceEnabled();
-      if (!serviceEnabled) {
-        if (mounted) {
-          setState(() {
-            _isGettingLocation = false;
-            _locationDisplay = 'GPS Off';
-            _locationSub = 'Enable GPS for nearby sorting';
-          });
-        }
-        return;
-      }
-      var permission = await Geolocator.checkPermission();
-      if (permission == LocationPermission.denied) {
-        permission = await Geolocator.requestPermission();
-      }
-      if (permission == LocationPermission.denied || permission == LocationPermission.deniedForever) {
-        if (mounted) {
-          setState(() {
-            _isGettingLocation = false;
-            _locationDisplay = 'Location permission denied';
-          });
-        }
-        return;
-      }
-      final pos = await Geolocator.getCurrentPosition(desiredAccuracy: LocationAccuracy.high);
+      final candidate = await LocationHelper.autoDetectCandidate(lang);
       if (!mounted) return;
-      setState(() {
-        _seekerLat = pos.latitude;
-        _seekerLng = pos.longitude;
-        _isGettingLocation = false;
-        _locationDisplay = '${pos.latitude.toStringAsFixed(4)}, ${pos.longitude.toStringAsFixed(4)}';
-        _locationSub = 'GPS updated';
-      });
-      await _repo.fetchFromBackend(lat: pos.latitude, lng: pos.longitude);
-    } catch (_) {
-      if (mounted) {
-        setState(() {
-          _isGettingLocation = false;
-          _locationDisplay = 'Location unavailable';
-        });
+      setState(() => _isGettingLocation = false);
+
+      final decision = await LocationHelper.showConfirmLocationDialog(context, lang, candidate);
+      if (!mounted) return;
+
+      if (decision == DetectedLocationDecision.confirm) {
+        await ApiService.updateUserLocation(
+          division: candidate.division,
+          district: candidate.district,
+          upazila: candidate.upazila,
+          city: candidate.district,
+          area: candidate.area,
+          address: candidate.address,
+          latitude: candidate.latitude,
+          longitude: candidate.longitude,
+          roleContext: user.role,
+          locationSource: 'gps',
+        );
+        await auth.refreshUser();
+        _syncSavedLocationFromUser();
+        await _repo.fetchFromBackend(
+          lat: candidate.latitude,
+          lng: candidate.longitude,
+          division: candidate.division.isNotEmpty ? candidate.division : null,
+          district: candidate.district.isNotEmpty ? candidate.district : null,
+          upazila: candidate.upazila.isNotEmpty ? candidate.upazila : null,
+        );
+        if (mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(
+              content: Text(lang.t('location_saved_msg')),
+              backgroundColor: AppColors.success,
+            ),
+          );
+        }
+      } else if (decision == DetectedLocationDecision.editManually) {
+        await Navigator.pushNamed(context, '/location-settings');
+        await _loadBackendData();
       }
+    } catch (e) {
+      if (!mounted) return;
+      setState(() => _isGettingLocation = false);
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(e.toString().replaceAll('Exception: ', '')),
+          backgroundColor: AppColors.danger,
+        ),
+      );
     }
   }
 
@@ -194,7 +235,41 @@ class _SeekerHomeScreenState extends State<SeekerHomeScreen> {
                 ),
               ],
             ),
-            const SizedBox(height: 16),
+            const SizedBox(height: 10),
+
+            // Saved Location Selector Pill
+            InkWell(
+              onTap: () async {
+                await Navigator.pushNamed(context, '/location-settings');
+                await _loadBackendData();
+              },
+              borderRadius: BorderRadius.circular(12),
+              child: Container(
+                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                decoration: BoxDecoration(
+                  color: AppColors.sageBg,
+                  borderRadius: BorderRadius.circular(12),
+                  border: Border.all(color: AppColors.slateLight.withValues(alpha: 0.3)),
+                ),
+                child: Row(
+                  children: [
+                    const Icon(Icons.location_on, size: 17, color: AppColors.terracotta),
+                    const SizedBox(width: 6),
+                    Expanded(
+                      child: Text(
+                        _locationDisplay.isNotEmpty
+                            ? _locationDisplay
+                            : lang.t('select_location_prompt'),
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600, color: AppColors.ink),
+                      ),
+                    ),
+                    const Icon(Icons.edit_location_alt_outlined, size: 16, color: AppColors.slate),
+                  ],
+                ),
+              ),
+            ),
+            const SizedBox(height: 12),
 
             // Search Marketplace Bar
             InkWell(
@@ -252,9 +327,7 @@ class _SeekerHomeScreenState extends State<SeekerHomeScreen> {
                           ),
                         ),
                         Text(
-                          lang.isEnglish
-                              ? 'Describe your problem & let verified Karigors apply'
-                              : 'আপনার সমস্যার কথা লিখুন, দক্ষ কারিগররা আবেদন করবেন',
+                          lang.t('post_request_sub'),
                           style: const TextStyle(color: Colors.white70, fontSize: 12),
                         ),
                       ],
@@ -272,7 +345,7 @@ class _SeekerHomeScreenState extends State<SeekerHomeScreen> {
                         if (mounted) setState(() => _currentIndex = 2);
                       }
                     },
-                    child: Text(lang.isEnglish ? 'Post' : 'পোস্ট'),
+                    child: Text(lang.t('post_btn')),
                   ),
                 ],
               ),
@@ -716,13 +789,35 @@ class _SeekerHomeScreenState extends State<SeekerHomeScreen> {
                 ),
                 if (_locationSub.isNotEmpty) Text(_locationSub, style: const TextStyle(fontSize: 11.5, color: AppColors.inkSoft)),
                 const SizedBox(height: 10),
-                ElevatedButton.icon(
-                  style: ElevatedButton.styleFrom(backgroundColor: AppColors.slate, minimumSize: const Size.fromHeight(44)),
-                  icon: _isGettingLocation
-                      ? const SizedBox(width: 16, height: 16, child: CircularProgressIndicator(color: Colors.white, strokeWidth: 2))
-                      : const Icon(Icons.my_location, size: 18),
-                  label: Text(lang.t('update_gps_btn')),
-                  onPressed: _isGettingLocation ? null : _detectLocation,
+                Row(
+                  children: [
+                    Expanded(
+                      child: ElevatedButton.icon(
+                        style: ElevatedButton.styleFrom(
+                          backgroundColor: AppColors.slate,
+                          minimumSize: const Size.fromHeight(44),
+                        ),
+                        icon: _isGettingLocation
+                            ? const SizedBox(
+                                width: 16,
+                                height: 16,
+                                child: CircularProgressIndicator(color: Colors.white, strokeWidth: 2),
+                              )
+                            : const Icon(Icons.my_location, size: 18),
+                        label: Text(lang.t('auto_detect_btn')),
+                        onPressed: _isGettingLocation ? null : _detectLocation,
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    OutlinedButton.icon(
+                      onPressed: () async {
+                        await Navigator.pushNamed(context, '/location-settings');
+                        await _loadBackendData();
+                      },
+                      icon: const Icon(Icons.edit_location_alt_outlined, size: 18),
+                      label: Text(lang.t('location_settings_title')),
+                    ),
+                  ],
                 ),
               ],
             ),

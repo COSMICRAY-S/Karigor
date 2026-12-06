@@ -185,7 +185,7 @@ class _ProviderDetailScreenState extends State<ProviderDetailScreen> {
 
                   _buildDetailRow(
                     Icons.work_outline,
-                    lang.isEnglish ? 'Category' : 'পেশা',
+                    lang.t('category_label'),
                     lang.trCategory(p.category),
                   ),
                   if (p.experienceYears > 0) ...[
@@ -212,12 +212,12 @@ class _ProviderDetailScreenState extends State<ProviderDetailScreen> {
                       p.publicLocation,
                     ),
                   ],
-                  if (p.distance > 0) ...[
+                  if (p.distance != null) ...[
                     const SizedBox(height: 8),
                     _buildDetailRow(
                       Icons.near_me_outlined,
                       lang.t('sort_distance'),
-                      '${p.distance.toStringAsFixed(1)} ${lang.t('km_away')}',
+                      '${p.distance!.toStringAsFixed(1)} ${lang.t('km_away')}',
                     ),
                   ],
 
@@ -248,16 +248,14 @@ class _ProviderDetailScreenState extends State<ProviderDetailScreen> {
                   const Divider(height: 32, color: AppColors.line),
 
                   Text(
-                    lang.isEnglish ? 'About' : 'পরিচিতি',
+                    lang.t('about_label'),
                     style: const TextStyle(fontSize: 17, fontWeight: FontWeight.bold, color: AppColors.ink),
                   ),
                   const SizedBox(height: 8),
                   Text(
                     p.bio.isNotEmpty
                         ? p.bio
-                        : (lang.isEnglish
-                            ? 'Professional service provider on Karigor Khoj.'
-                            : 'কারিগর খোঁজ প্ল্যাটফর্মের পেশাদার কারিগর।'),
+                        : lang.t('default_provider_bio'),
                     style: const TextStyle(fontSize: 14, height: 1.5, color: AppColors.inkSoft),
                   ),
 
@@ -313,7 +311,7 @@ class _ProviderDetailScreenState extends State<ProviderDetailScreen> {
                         border: Border.all(color: AppColors.line),
                       ),
                       child: Text(
-                        lang.isEnglish ? 'No reviews yet.' : 'এখনো কোনো রিভিউ নেই।',
+                        lang.t('no_reviews_yet'),
                         style: const TextStyle(fontSize: 13, color: AppColors.inkSoft),
                       ),
                     )

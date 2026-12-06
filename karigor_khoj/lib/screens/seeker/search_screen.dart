@@ -4,6 +4,7 @@ import '../../models/provider_model.dart';
 import '../../services/api_service.dart';
 import '../../services/language_provider.dart';
 import '../../theme/app_theme.dart';
+import '../../widgets/bangladesh_location_selector.dart';
 import '../../widgets/provider_card.dart';
 
 class SearchScreen extends StatefulWidget {
@@ -17,13 +18,18 @@ class _SearchScreenState extends State<SearchScreen> {
   final _searchController = TextEditingController();
   List<ProviderModel> _results = [];
   String _sort = 'rating';
+  String? _filterDivision;
+  String? _filterDistrict;
+  String? _filterUpazila;
   bool _isLoading = false;
   bool _hasSearched = false;
   String? _error;
 
   Future<void> _search(String query) async {
     final trimmed = query.trim();
-    if (trimmed.isEmpty) return;
+    if (trimmed.isEmpty && _filterDivision == null && _filterDistrict == null && _filterUpazila == null) {
+      return;
+    }
     setState(() {
       _isLoading = true;
       _hasSearched = true;
@@ -32,7 +38,10 @@ class _SearchScreenState extends State<SearchScreen> {
 
     try {
       final paged = await ApiService.getProvidersPaged(
-        search: trimmed,
+        search: trimmed.isNotEmpty ? trimmed : null,
+        division: _filterDivision,
+        district: _filterDistrict,
+        upazila: _filterUpazila,
         sort: _sort,
         page: 1,
         pageSize: 30,
@@ -49,6 +58,79 @@ class _SearchScreenState extends State<SearchScreen> {
         _isLoading = false;
       });
     }
+  }
+
+  Future<void> _openLocationFilter() async {
+    final lang = context.read<LanguageProvider>();
+    String? tempDiv = _filterDivision;
+    String? tempDist = _filterDistrict;
+    String? tempUp = _filterUpazila;
+
+    await showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setModalState) => Padding(
+          padding: EdgeInsets.fromLTRB(20, 20, 20, MediaQuery.of(ctx).viewInsets.bottom + 24),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Text(lang.t('filter_by_location_title'),
+                  style: const TextStyle(fontSize: 16, fontWeight: FontWeight.bold)),
+              const SizedBox(height: 12),
+              BangladeshLocationSelector(
+                division: tempDiv,
+                district: tempDist,
+                upazila: tempUp,
+                showAddressField: false,
+                allowClearAll: true,
+                onDivisionChanged: (v) => setModalState(() => tempDiv = v),
+                onDistrictChanged: (v) => setModalState(() => tempDist = v),
+                onUpazilaChanged: (v) => setModalState(() => tempUp = v),
+              ),
+              const SizedBox(height: 14),
+              Row(
+                children: [
+                  Expanded(
+                    child: OutlinedButton(
+                      onPressed: () {
+                        Navigator.pop(ctx);
+                        setState(() {
+                          _filterDivision = null;
+                          _filterDistrict = null;
+                          _filterUpazila = null;
+                        });
+                        if (_searchController.text.trim().isNotEmpty) {
+                          _search(_searchController.text);
+                        }
+                      },
+                      child: Text(lang.t('clear_filters_btn')),
+                    ),
+                  ),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    flex: 2,
+                    child: ElevatedButton(
+                      onPressed: () {
+                        Navigator.pop(ctx);
+                        setState(() {
+                          _filterDivision = tempDiv;
+                          _filterDistrict = tempDist;
+                          _filterUpazila = tempUp;
+                        });
+                        _search(_searchController.text);
+                      },
+                      child: Text(lang.t('apply_filter_btn')),
+                    ),
+                  ),
+                ],
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
   }
 
   @override
@@ -83,6 +165,16 @@ class _SearchScreenState extends State<SearchScreen> {
           onSubmitted: _search,
         ),
         actions: [
+          IconButton(
+            icon: Icon(
+              Icons.location_on_outlined,
+              color: (_filterDivision != null || _filterDistrict != null)
+                  ? AppColors.terracotta
+                  : AppColors.slate,
+            ),
+            tooltip: lang.t('filter_by_location_title'),
+            onPressed: _openLocationFilter,
+          ),
           IconButton(
             icon: const Icon(Icons.search, color: AppColors.terracotta),
             onPressed: () => _search(_searchController.text),

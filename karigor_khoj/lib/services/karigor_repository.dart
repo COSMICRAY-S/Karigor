@@ -24,6 +24,10 @@ class KarigorRepository extends ChangeNotifier {
     double? lng,
     String? category,
     String? search,
+    String? division,
+    String? district,
+    String? upazila,
+    String? location,
     String? sort,
   }) async {
     _isLoading = true;
@@ -33,6 +37,10 @@ class KarigorRepository extends ChangeNotifier {
       final backendList = await ApiService.getProviders(
         category: category,
         search: search,
+        division: division,
+        district: district,
+        upazila: upazila,
+        location: location,
         lat: lat,
         lng: lng,
         sort: sort ?? _currentSort,
@@ -79,10 +87,10 @@ class KarigorRepository extends ChangeNotifier {
         if (a.isOnline != b.isOnline) {
           return b.isOnline ? 1 : -1;
         }
-        return a.distance.compareTo(b.distance);
+        return (a.distance ?? double.infinity).compareTo(b.distance ?? double.infinity);
       });
     } else if (s == 'distance') {
-      list.sort((a, b) => a.distance.compareTo(b.distance));
+      list.sort((a, b) => (a.distance ?? double.infinity).compareTo(b.distance ?? double.infinity));
     } else if (s == 'rating') {
       list.sort((a, b) => b.rating.compareTo(a.rating));
     }

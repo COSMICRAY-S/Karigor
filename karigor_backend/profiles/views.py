@@ -11,6 +11,11 @@ from rest_framework.views import APIView
 from core.pagination import paginate_or_list
 from core.permissions import IsOwner
 
+from .bangladesh_locations import (
+    ReverseGeocodeError,
+    get_administrative_tree,
+    reverse_geocode_coordinates,
+)
 from .models import (
     KarigorProfile,
     ProfileImage,
@@ -80,12 +85,51 @@ class KarigorProfileMeView(APIView):
         return Response(KarigorOwnerSerializer(kp, context={'request': request}).data)
 
 
+class AdministrativeLocationsView(APIView):
+    """GET /api/locations/administrative — public Bangladesh divisions, districts & upazilas."""
+
+    permission_classes = [permissions.AllowAny]
+
+    def get(self, request):
+        tree = get_administrative_tree(
+            division=request.query_params.get('division', ''),
+            district=request.query_params.get('district', ''),
+        )
+        return Response(tree)
+
+
+class ReverseGeocodeView(APIView):
+    """POST /api/locations/reverse-geocode — resolve coordinates without saving until user confirms."""
+
+    permission_classes = [permissions.IsAuthenticated]
+
+    def post(self, request):
+        lat_raw = request.data.get('latitude')
+        lng_raw = request.data.get('longitude')
+        if lat_raw is None or lng_raw is None:
+            raise ValidationError({'location': 'latitude and longitude are required.'})
+        try:
+            lat = float(lat_raw)
+            lng = float(lng_raw)
+        except (TypeError, ValueError):
+            raise ValidationError({'location': 'latitude and longitude must be valid numbers.'})
+
+        try:
+            resolved = reverse_geocode_coordinates(lat, lng)
+        except ReverseGeocodeError as exc:
+            return Response(
+                {'error': {'code': exc.code, 'message': str(exc)}, 'detail': str(exc)},
+                status=exc.status_code,
+            )
+        return Response(resolved, status=status.HTTP_200_OK)
+
+
 class UserLocationViewSet(viewsets.ModelViewSet):
-    """CRUD /api/locations/ — authenticated user's saved GPS locations."""
+    """CRUD /api/locations/ — authenticated user's saved manual or GPS locations."""
 
     serializer_class = UserLocationSerializer
     permission_classes = [permissions.IsAuthenticated, IsOwner]
-    filterset_fields = ['role_context', 'is_current']
+    filterset_fields = ['role_context', 'is_current', 'division', 'district', 'upazila']
     ordering_fields = ['created_at', 'is_current']
 
     def get_queryset(self):
@@ -97,15 +141,57 @@ class UserLocationViewSet(viewsets.ModelViewSet):
         data = serializer.validated_data
         loc = ProfileService.update_user_location(
             request.user,
-            latitude=data['latitude'],
-            longitude=data['longitude'],
+            latitude=data.get('latitude'),
+            longitude=data.get('longitude'),
             role_context=data.get('role_context', 'shared'),
+            division=data.get('division', ''),
+            district=data.get('district', ''),
+            upazila=data.get('upazila', ''),
             address=data.get('address', ''),
             city=data.get('city', ''),
             area=data.get('area', ''),
             label=data.get('label', 'Current'),
+            is_gps_enabled=data.get('is_gps_enabled'),
+            location_source=data.get('location_source'),
         )
         return Response(self.get_serializer(loc).data, status=status.HTTP_201_CREATED)
+
+    def perform_update(self, serializer):
+        loc = serializer.save()
+        if loc.is_current:
+            ProfileService.update_user_location(
+                self.request.user,
+                latitude=loc.latitude,
+                longitude=loc.longitude,
+                role_context=loc.role_context,
+                division=loc.division,
+                district=loc.district,
+                upazila=loc.upazila,
+                address=loc.address,
+                city=loc.city,
+                area=loc.area,
+                label=loc.label,
+                is_gps_enabled=loc.is_gps_enabled,
+                location_source=loc.location_source,
+            )
+
+    @action(detail=False, methods=['get'], url_path='current')
+    def current(self, request):
+        loc = self.get_queryset().filter(is_current=True).order_by('-created_at').first()
+        if not loc:
+            return Response({'location': None}, status=status.HTTP_200_OK)
+        return Response({'location': self.get_serializer(loc).data}, status=status.HTTP_200_OK)
+
+    @action(detail=False, methods=['post'], url_path='clear-gps')
+    def clear_gps(self, request):
+        loc = ProfileService.clear_user_gps_coordinates(request.user)
+        return Response(
+            {
+                'message': 'GPS coordinates cleared while keeping administrative location.',
+                'location': self.get_serializer(loc).data if loc else None,
+            },
+            status=status.HTTP_200_OK,
+        )
 
 
 class ProfileImageViewSet(viewsets.ModelViewSet):
@@ -170,6 +256,8 @@ class ProviderListView(generics.ListAPIView):
                 radius = float(radius_raw) if radius_raw is not None else 5.0
             except (TypeError, ValueError):
                 raise ValidationError({'location': 'Invalid lat/lng/radius query parameters.'})
+            if not (-90.0 <= lat <= 90.0) or not (-180.0 <= lng <= 180.0) or radius <= 0 or radius > 500:
+                raise ValidationError({'location': 'Coordinates or radius out of allowed range.'})
 
         providers = ProfileService.filter_and_sort_providers(
             self.get_queryset(),
@@ -177,6 +265,10 @@ class ProviderListView(generics.ListAPIView):
             search=request.query_params.get('search') or request.query_params.get('q'),
             skill=request.query_params.get('skill'),
             location=request.query_params.get('location'),
+            division=request.query_params.get('division'),
+            district=request.query_params.get('district'),
+            upazila=request.query_params.get('upazila'),
+            area=request.query_params.get('area'),
             is_online=request.query_params.get('is_online'),
             is_verified=request.query_params.get('is_verified'),
             min_rating=request.query_params.get('min_rating'),
@@ -268,6 +360,8 @@ class ProviderLocationUpdateView(APIView):
             lng = float(lng_raw)
         except (TypeError, ValueError):
             raise ValidationError({'location': 'latitude and longitude must be numbers.'})
+        if not (-90.0 <= lat <= 90.0) or not (-180.0 <= lng <= 180.0):
+            raise ValidationError({'location': 'latitude and longitude out of valid range.'})
 
         _assert_karigor_ownership(request, request.data.get('provider_id'))
         loc = ProfileService.update_user_location(
@@ -275,9 +369,13 @@ class ProviderLocationUpdateView(APIView):
             latitude=lat,
             longitude=lng,
             role_context='karigor',
+            division=str(request.data.get('division', '')),
+            district=str(request.data.get('district', '')),
+            upazila=str(request.data.get('upazila', '')),
             address=str(request.data.get('address', '')),
             city=str(request.data.get('city', '')),
             area=str(request.data.get('area', '')),
+            location_source=str(request.data.get('location_source', 'gps')),
         )
         return Response({
             'message': 'অবস্থান সফলভাবে আপডেট করা হয়েছে',

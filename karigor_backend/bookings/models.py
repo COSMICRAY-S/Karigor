@@ -57,6 +57,9 @@ class ServiceRequest(TimeStampedModel):
     title = models.CharField(max_length=200, blank=True, default='')
     description = models.TextField()
     address = models.CharField(max_length=255, blank=True, default='')
+    division = models.CharField(max_length=80, blank=True, default='', db_index=True)
+    district = models.CharField(max_length=80, blank=True, default='', db_index=True)
+    upazila = models.CharField(max_length=100, blank=True, default='', db_index=True)
     city = models.CharField(max_length=100, blank=True, default='')
     area = models.CharField(max_length=100, blank=True, default='')
     latitude = models.FloatField(null=True, blank=True)
@@ -81,6 +84,7 @@ class ServiceRequest(TimeStampedModel):
             models.Index(fields=['seeker', 'status'], name='idx_sr_seeker_status'),
             models.Index(fields=['category', 'status'], name='idx_sr_cat_status'),
             models.Index(fields=['is_archived', 'status', '-created_at'], name='idx_sr_arch_status'),
+            models.Index(fields=['division', 'district', 'upazila'], name='idx_sr_admin_loc'),
         ]
         constraints = [
             models.CheckConstraint(

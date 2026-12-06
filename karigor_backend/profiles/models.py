@@ -56,6 +56,9 @@ class BaseProfile(TimeStampedModel):
     display_name = models.CharField(max_length=255, blank=True, default='')
     bio = models.TextField(blank=True, default='')
     address_line = models.CharField(max_length=255, blank=True, default='')
+    division = models.CharField(max_length=80, blank=True, default='', db_index=True)
+    district = models.CharField(max_length=80, blank=True, default='', db_index=True)
+    upazila = models.CharField(max_length=100, blank=True, default='', db_index=True)
     city = models.CharField(max_length=100, blank=True, default='')
     area = models.CharField(max_length=100, blank=True, default='')
     is_profile_complete = models.BooleanField(default=False)
@@ -149,6 +152,7 @@ class KarigorProfile(BaseProfile):
         indexes = [
             models.Index(fields=['is_online', 'service_category'], name='idx_kp_online_cat'),
             models.Index(fields=['latitude', 'longitude'], name='idx_kp_coords'),
+            models.Index(fields=['district', 'upazila'], name='idx_kp_dist_upazila'),
             models.Index(fields=['-rating', '-is_online'], name='idx_kp_rating_online'),
         ]
         constraints = [
@@ -211,6 +215,10 @@ class UserLocation(TimeStampedModel):
         ('seeker', 'Seeker'),
         ('karigor', 'Karigor'),
     )
+    SOURCE_CHOICES = (
+        ('manual', 'Manual'),
+        ('gps', 'GPS Auto-Detect'),
+    )
 
     user = models.ForeignKey(
         settings.AUTH_USER_MODEL,
@@ -219,11 +227,20 @@ class UserLocation(TimeStampedModel):
     )
     role_context = models.CharField(max_length=20, choices=ROLE_CONTEXT_CHOICES, default='shared')
     label = models.CharField(max_length=80, blank=True, default='Current')
+    division = models.CharField(max_length=80, blank=True, default='', db_index=True)
+    district = models.CharField(max_length=80, blank=True, default='', db_index=True)
+    upazila = models.CharField(max_length=100, blank=True, default='', db_index=True)
     address = models.CharField(max_length=255, blank=True, default='')
     city = models.CharField(max_length=100, blank=True, default='')
     area = models.CharField(max_length=100, blank=True, default='')
-    latitude = models.FloatField(validators=[MinValueValidator(-90), MaxValueValidator(90)])
-    longitude = models.FloatField(validators=[MinValueValidator(-180), MaxValueValidator(180)])
+    latitude = models.FloatField(
+        null=True, blank=True, validators=[MinValueValidator(-90), MaxValueValidator(90)]
+    )
+    longitude = models.FloatField(
+        null=True, blank=True, validators=[MinValueValidator(-180), MaxValueValidator(180)]
+    )
+    is_gps_enabled = models.BooleanField(default=False)
+    location_source = models.CharField(max_length=20, choices=SOURCE_CHOICES, default='manual')
     is_current = models.BooleanField(default=True, db_index=True)
 
     class Meta:

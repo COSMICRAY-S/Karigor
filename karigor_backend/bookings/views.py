@@ -1,6 +1,7 @@
 """API views for service requests, applications, booking requests, bookings, reviews, and legacy /api/jobs."""
 
 from decimal import Decimal
+import math
 
 from django.db.models import Q
 from django.shortcuts import get_object_or_404
@@ -13,6 +14,7 @@ from rest_framework.views import APIView
 
 from accounts.models import User
 from core.pagination import paginate_or_list
+from core.utils import haversine_km
 from profiles.services import ProfileService
 
 from .models import (
@@ -127,8 +129,31 @@ class ServiceRequestViewSet(viewsets.ModelViewSet):
         if location and location.strip():
             loc = location.strip()
             queryset = queryset.filter(
-                Q(address__icontains=loc) | Q(city__icontains=loc) | Q(area__icontains=loc)
+                Q(division__icontains=loc)
+                | Q(district__icontains=loc)
+                | Q(upazila__icontains=loc)
+                | Q(address__icontains=loc)
+                | Q(city__icontains=loc)
+                | Q(area__icontains=loc)
             )
+
+        division = params.get('division')
+        if division and division.strip():
+            queryset = queryset.filter(division__iexact=division.strip())
+
+        district = params.get('district')
+        if district and district.strip():
+            d = district.strip()
+            queryset = queryset.filter(Q(district__iexact=d) | Q(city__iexact=d))
+
+        upazila = params.get('upazila')
+        if upazila and upazila.strip():
+            u = upazila.strip()
+            queryset = queryset.filter(Q(upazila__iexact=u) | Q(area__icontains=u))
+
+        area = params.get('area')
+        if area and area.strip():
+            queryset = queryset.filter(area__icontains=area.strip())
 
         min_budget = params.get('min_budget')
         if min_budget:
@@ -138,6 +163,56 @@ class ServiceRequestViewSet(viewsets.ModelViewSet):
                 pass
 
         return queryset
+
+    def list(self, request, *args, **kwargs):
+        queryset = self.filter_queryset(self.get_queryset())
+        lat_raw = request.query_params.get('lat')
+        lng_raw = request.query_params.get('lng')
+        radius_raw = request.query_params.get('radius')
+
+        if lat_raw is not None and lng_raw is not None:
+            try:
+                lat = float(lat_raw)
+                lng = float(lng_raw)
+                radius = float(radius_raw) if radius_raw is not None else None
+            except (TypeError, ValueError):
+                raise ValidationError({'location': 'Invalid lat/lng/radius query parameters.'})
+            if not (-90.0 <= lat <= 90.0) or not (-180.0 <= lng <= 180.0):
+                raise ValidationError({'location': 'Coordinates out of valid range.'})
+            if radius is not None:
+                if radius <= 0 or radius > 500:
+                    raise ValidationError({'location': 'Radius must be between 0 and 500 km.'})
+                lat_delta = radius / 111.0
+                cos_lat = max(0.01, abs(math.cos(math.radians(lat))))
+                lng_delta = radius / (111.0 * cos_lat)
+                queryset = queryset.filter(
+                    latitude__isnull=False,
+                    longitude__isnull=False,
+                    latitude__range=(lat - lat_delta, lat + lat_delta),
+                    longitude__range=(lng - lng_delta, lng + lng_delta),
+                )
+
+            items = list(queryset)
+            for sr in items:
+                if sr.latitude is not None and sr.longitude is not None:
+                    sr._computed_distance = haversine_km(lat, lng, sr.latitude, sr.longitude)
+                else:
+                    sr._computed_distance = None
+
+            if radius is not None:
+                items = [
+                    sr for sr in items if sr._computed_distance is not None and sr._computed_distance <= radius
+                ]
+            if (request.query_params.get('sort') or '').lower() == 'distance':
+                items.sort(
+                    key=lambda sr: (
+                        sr._computed_distance is None,
+                        sr._computed_distance if sr._computed_distance is not None else 0.0,
+                    )
+                )
+            return paginate_or_list(self, items, self.get_serializer_class())
+
+        return super().list(request, *args, **kwargs)
 
     def retrieve(self, request, *args, **kwargs):
         sr = self.get_object()
@@ -164,6 +239,9 @@ class ServiceRequestViewSet(viewsets.ModelViewSet):
             required_skill_name=data.get('required_skill_name', ''),
             target_karigor=data.get('target_karigor'),
             address=address,
+            division=data.get('division', ''),
+            district=data.get('district', ''),
+            upazila=data.get('upazila', ''),
             city=data.get('city', ''),
             area=data.get('area', ''),
             latitude=data.get('latitude'),

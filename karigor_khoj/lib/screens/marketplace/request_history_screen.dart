@@ -79,7 +79,7 @@ class _RequestHistoryScreenState extends State<RequestHistoryScreen> {
                 ),
                 const SizedBox(width: 8),
                 ChoiceChip(
-                  label: Text(lang.isEnglish ? 'Archived' : 'আর্কাইভ'),
+                  label: Text(lang.t('archived_label')),
                   selected: _showArchived,
                   onSelected: (_) {
                     setState(() => _showArchived = true);

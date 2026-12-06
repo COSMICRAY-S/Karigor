@@ -1,9 +1,12 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
+import '../../models/location_model.dart';
 import '../../models/provider_model.dart';
 import '../../services/api_service.dart';
+import '../../services/auth_provider.dart';
 import '../../services/language_provider.dart';
 import '../../theme/app_theme.dart';
+import '../../widgets/bangladesh_location_selector.dart';
 import '../../widgets/provider_card.dart';
 
 class AllKarigorsScreen extends StatefulWidget {
@@ -25,6 +28,12 @@ class _AllKarigorsScreenState extends State<AllKarigorsScreen> {
   final _locationCtrl = TextEditingController();
 
   String? _selectedCategory;
+  String? _filterDivision;
+  String? _filterDistrict;
+  String? _filterUpazila;
+  bool _useNearbyGps = false;
+  double? _lat;
+  double? _lng;
   String _currentSort = 'status';
   bool _onlineOnly = false;
 
@@ -60,6 +69,121 @@ class _AllKarigorsScreenState extends State<AllKarigorsScreen> {
     } catch (_) {}
   }
 
+  Future<void> _openLocationFilterSheet() async {
+    final lang = context.read<LanguageProvider>();
+    final userLocMap = context.read<AuthProvider>().currentUser?.currentLocation;
+    final savedLoc = userLocMap != null ? UserLocationModel.fromJson(userLocMap) : null;
+
+    String? tempDiv = _filterDivision;
+    String? tempDist = _filterDistrict;
+    String? tempUp = _filterUpazila;
+    bool tempNearby = _useNearbyGps;
+
+    await showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setModalState) => Padding(
+          padding: EdgeInsets.fromLTRB(20, 20, 20, MediaQuery.of(ctx).viewInsets.bottom + 24),
+          child: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Text(
+                  lang.t('filter_by_location_title'),
+                  style: const TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
+                ),
+                const SizedBox(height: 12),
+                if (savedLoc != null && !savedLoc.isEmpty)
+                  OutlinedButton.icon(
+                    onPressed: () {
+                      setModalState(() {
+                        if (savedLoc.division.isNotEmpty) tempDiv = savedLoc.division;
+                        if (savedLoc.district.isNotEmpty) tempDist = savedLoc.district;
+                        if (savedLoc.upazila.isNotEmpty) tempUp = savedLoc.upazila;
+                        if (savedLoc.hasCoordinates) {
+                          _lat = savedLoc.latitude;
+                          _lng = savedLoc.longitude;
+                          tempNearby = true;
+                        }
+                      });
+                    },
+                    icon: const Icon(Icons.bookmark_added_outlined),
+                    label: Text(lang.t('use_my_location_btn')),
+                  ),
+                const SizedBox(height: 12),
+                BangladeshLocationSelector(
+                  division: tempDiv,
+                  district: tempDist,
+                  upazila: tempUp,
+                  showAddressField: false,
+                  allowClearAll: true,
+                  onDivisionChanged: (v) => setModalState(() => tempDiv = v),
+                  onDistrictChanged: (v) => setModalState(() => tempDist = v),
+                  onUpazilaChanged: (v) => setModalState(() => tempUp = v),
+                ),
+                if (savedLoc?.hasCoordinates == true) ...[
+                  const SizedBox(height: 8),
+                  SwitchListTile(
+                    contentPadding: EdgeInsets.zero,
+                    title: Text(lang.t('nearby_gps_toggle')),
+                    value: tempNearby,
+                    onChanged: (v) {
+                      setModalState(() {
+                        tempNearby = v;
+                        _lat = savedLoc!.latitude;
+                        _lng = savedLoc.longitude;
+                      });
+                    },
+                  ),
+                ],
+                const SizedBox(height: 14),
+                Row(
+                  children: [
+                    Expanded(
+                      child: OutlinedButton(
+                        onPressed: () {
+                          Navigator.pop(ctx);
+                          setState(() {
+                            _filterDivision = null;
+                            _filterDistrict = null;
+                            _filterUpazila = null;
+                            _useNearbyGps = false;
+                          });
+                          _fetchProviders(reset: true);
+                        },
+                        child: Text(lang.t('clear_filters_btn')),
+                      ),
+                    ),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      flex: 2,
+                      child: ElevatedButton(
+                        onPressed: () {
+                          Navigator.pop(ctx);
+                          setState(() {
+                            _filterDivision = tempDiv;
+                            _filterDistrict = tempDist;
+                            _filterUpazila = tempUp;
+                            _useNearbyGps = tempNearby && _lat != null && _lng != null;
+                            if (_useNearbyGps) _currentSort = 'distance';
+                          });
+                          _fetchProviders(reset: true);
+                        },
+                        child: Text(lang.t('apply_filter_btn')),
+                      ),
+                    ),
+                  ],
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
   Future<void> _fetchProviders({required bool reset}) async {
     if (reset) {
       setState(() {
@@ -78,6 +202,11 @@ class _AllKarigorsScreenState extends State<AllKarigorsScreen> {
         search: _searchCtrl.text,
         category: _selectedCategory,
         location: _locationCtrl.text,
+        division: _filterDivision,
+        district: _filterDistrict,
+        upazila: _filterUpazila,
+        lat: _useNearbyGps ? _lat : null,
+        lng: _useNearbyGps ? _lng : null,
         isOnline: _onlineOnly ? true : null,
         sort: _currentSort,
         page: targetPage,
@@ -205,12 +334,75 @@ class _AllKarigorsScreenState extends State<AllKarigorsScreen> {
                     ),
                     const SizedBox(width: 4),
                     IconButton(
-                      icon: const Icon(Icons.tune, color: AppColors.terracotta),
-                      tooltip: lang.t('retry'),
-                      onPressed: () => _fetchProviders(reset: true),
+                      icon: Icon(
+                        Icons.tune,
+                        color: (_filterDivision != null ||
+                                _filterDistrict != null ||
+                                _filterUpazila != null ||
+                                _useNearbyGps)
+                            ? AppColors.terracotta
+                            : AppColors.slate,
+                      ),
+                      tooltip: lang.t('filter_by_location_title'),
+                      onPressed: _openLocationFilterSheet,
                     ),
                   ],
                 ),
+                if (_filterDistrict != null || _filterUpazila != null || _filterDivision != null || _useNearbyGps)
+                  Padding(
+                    padding: const EdgeInsets.only(top: 6),
+                    child: Align(
+                      alignment: Alignment.centerLeft,
+                      child: Wrap(
+                        spacing: 6,
+                        runSpacing: 4,
+                        children: [
+                          if (_filterDivision != null)
+                            Chip(
+                              label: Text(_filterDivision!, style: const TextStyle(fontSize: 11)),
+                              onDeleted: () {
+                                setState(() {
+                                  _filterDivision = null;
+                                  _filterDistrict = null;
+                                  _filterUpazila = null;
+                                });
+                                _fetchProviders(reset: true);
+                              },
+                            ),
+                          if (_filterDistrict != null)
+                            Chip(
+                              label: Text(_filterDistrict!, style: const TextStyle(fontSize: 11)),
+                              onDeleted: () {
+                                setState(() {
+                                  _filterDistrict = null;
+                                  _filterUpazila = null;
+                                });
+                                _fetchProviders(reset: true);
+                              },
+                            ),
+                          if (_filterUpazila != null)
+                            Chip(
+                              label: Text(_filterUpazila!, style: const TextStyle(fontSize: 11)),
+                              onDeleted: () {
+                                setState(() => _filterUpazila = null);
+                                _fetchProviders(reset: true);
+                              },
+                            ),
+                          if (_useNearbyGps)
+                            Chip(
+                              label: Text(lang.t('nearby_gps_toggle'), style: const TextStyle(fontSize: 11)),
+                              onDeleted: () {
+                                setState(() {
+                                  _useNearbyGps = false;
+                                  if (_currentSort == 'distance') _currentSort = 'status';
+                                });
+                                _fetchProviders(reset: true);
+                              },
+                            ),
+                        ],
+                      ),
+                    ),
+                  ),
               ],
             ),
           ),

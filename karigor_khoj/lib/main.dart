@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:provider/provider.dart';
 import 'app_router.dart';
 import 'services/auth_provider.dart';
@@ -32,6 +33,12 @@ class KarigorKhojApp extends StatelessWidget {
           return MaterialApp(
             title: lang.t('app_name'),
             locale: lang.currentLocale,
+            supportedLocales: const [Locale('en'), Locale('bn')],
+            localizationsDelegates: const [
+              GlobalMaterialLocalizations.delegate,
+              GlobalWidgetsLocalizations.delegate,
+              GlobalCupertinoLocalizations.delegate,
+            ],
             debugShowCheckedModeBanner: false,
             theme: AppTheme.lightTheme,
             onGenerateRoute: AppRouter.generateRoute,

@@ -1,12 +1,14 @@
 import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
-import 'package:geolocator/geolocator.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:provider/provider.dart';
+import '../../data/bangladesh_locations.dart';
 import '../../services/api_service.dart';
 import '../../services/auth_provider.dart';
 import '../../services/language_provider.dart';
+import '../../services/location_helper.dart';
 import '../../theme/app_theme.dart';
+import '../../widgets/bangladesh_location_selector.dart';
 import '../../widgets/profile_avatar.dart';
 
 class EditProfileScreen extends StatefulWidget {
@@ -38,6 +40,12 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
   int? _selectedCategoryId;
   final Set<int> _selectedSkillIds = {};
   List<Map<String, dynamic>> _portfolioImages = [];
+  String? _division;
+  String? _district;
+  String? _upazila;
+  double? _lat;
+  double? _lng;
+  bool _isDetectingGps = false;
 
   @override
   void initState() {
@@ -83,8 +91,18 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
         _phoneCtrl.text = data['phone']?.toString() ?? user.phone ?? '';
         _titleCtrl.text = data['professional_title']?.toString() ?? '';
         _addressCtrl.text = data['address_line']?.toString() ?? '';
+        _division = BangladeshLocations.findDivision(data['division']?.toString())?.nameEn ??
+            BangladeshLocations.divisionForDistrict(data['district']?.toString());
+        _district = BangladeshLocations.findDistrict(
+              data['district']?.toString(),
+              divisionName: _division,
+            )?.nameEn ??
+            BangladeshLocations.findDistrict(data['city']?.toString())?.nameEn;
+        _upazila = data['upazila']?.toString();
         _cityCtrl.text = data['city']?.toString() ?? '';
         _areaCtrl.text = data['area']?.toString() ?? '';
+        _lat = data['latitude'] != null ? double.tryParse('${data['latitude']}') : null;
+        _lng = data['longitude'] != null ? double.tryParse('${data['longitude']}') : null;
         _bioCtrl.text = data['bio']?.toString() ?? '';
         _expCtrl.text = '${data['experience_years'] ?? 0}';
         _rateCtrl.text = '${data['hourly_rate'] ?? 0}';
@@ -114,8 +132,18 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
         _nameCtrl.text = data['name']?.toString() ?? user.name;
         _phoneCtrl.text = data['phone']?.toString() ?? user.phone ?? '';
         _addressCtrl.text = data['address_line']?.toString() ?? '';
+        _division = BangladeshLocations.findDivision(data['division']?.toString())?.nameEn ??
+            BangladeshLocations.divisionForDistrict(data['district']?.toString());
+        _district = BangladeshLocations.findDistrict(
+              data['district']?.toString(),
+              divisionName: _division,
+            )?.nameEn ??
+            BangladeshLocations.findDistrict(data['city']?.toString())?.nameEn;
+        _upazila = data['upazila']?.toString();
         _cityCtrl.text = data['city']?.toString() ?? '';
         _areaCtrl.text = data['area']?.toString() ?? '';
+        _lat = data['latitude'] != null ? double.tryParse('${data['latitude']}') : null;
+        _lng = data['longitude'] != null ? double.tryParse('${data['longitude']}') : null;
         _bioCtrl.text = data['bio']?.toString() ?? '';
         _avatarUrl = data['avatar_url']?.toString() ?? user.primaryAvatarUrl;
       }
@@ -223,36 +251,68 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
 
   Future<void> _updateGpsLocation() async {
     final auth = context.read<AuthProvider>();
+    final lang = context.read<LanguageProvider>();
     final user = auth.currentUser;
     if (user == null) return;
+    setState(() => _isDetectingGps = true);
     try {
-      var permission = await Geolocator.checkPermission();
-      if (permission == LocationPermission.denied) {
-        permission = await Geolocator.requestPermission();
-      }
-      if (permission == LocationPermission.denied ||
-          permission == LocationPermission.deniedForever) {
-        throw Exception('Location permission denied');
-      }
-      final pos = await Geolocator.getCurrentPosition(desiredAccuracy: LocationAccuracy.high);
-      await ApiService.updateUserLocation(
-        latitude: pos.latitude,
-        longitude: pos.longitude,
-        roleContext: user.role,
-        address: _addressCtrl.text.trim(),
-        city: _cityCtrl.text.trim(),
-        area: _areaCtrl.text.trim(),
-      );
-      await auth.refreshUser();
+      final candidate = await LocationHelper.autoDetectCandidate(lang);
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('GPS location updated!'),
-          backgroundColor: AppColors.success,
-        ),
-      );
+      setState(() => _isDetectingGps = false);
+
+      final decision = await LocationHelper.showConfirmLocationDialog(context, lang, candidate);
+      if (!mounted) return;
+
+      if (decision == DetectedLocationDecision.confirm) {
+        await ApiService.updateUserLocation(
+          division: candidate.division,
+          district: candidate.district,
+          upazila: candidate.upazila,
+          city: candidate.district,
+          area: candidate.area,
+          address: candidate.address,
+          latitude: candidate.latitude,
+          longitude: candidate.longitude,
+          roleContext: user.role,
+          locationSource: 'gps',
+        );
+        await auth.refreshUser();
+        if (!mounted) return;
+        setState(() {
+          if (candidate.division.isNotEmpty) _division = candidate.division;
+          if (candidate.district.isNotEmpty) {
+            _district = candidate.district;
+            _cityCtrl.text = candidate.district;
+          }
+          if (candidate.upazila.isNotEmpty) _upazila = candidate.upazila;
+          if (candidate.area.isNotEmpty) _areaCtrl.text = candidate.area;
+          if (candidate.address.isNotEmpty) _addressCtrl.text = candidate.address;
+          _lat = candidate.latitude;
+          _lng = candidate.longitude;
+        });
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(lang.t('location_saved_msg')),
+            backgroundColor: AppColors.success,
+          ),
+        );
+      } else if (decision == DetectedLocationDecision.editManually) {
+        setState(() {
+          if (candidate.division.isNotEmpty) _division = candidate.division;
+          if (candidate.district.isNotEmpty) {
+            _district = candidate.district;
+            _cityCtrl.text = candidate.district;
+          }
+          if (candidate.upazila.isNotEmpty) _upazila = candidate.upazila;
+          if (candidate.area.isNotEmpty) _areaCtrl.text = candidate.area;
+          if (candidate.address.isNotEmpty) _addressCtrl.text = candidate.address;
+          _lat = candidate.latitude;
+          _lng = candidate.longitude;
+        });
+      }
     } catch (e) {
       if (!mounted) return;
+      setState(() => _isDetectingGps = false);
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
           content: Text(e.toString().replaceAll('Exception: ', '')),
@@ -278,7 +338,10 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
           if (_selectedCategoryId != null) 'primary_category': _selectedCategoryId,
           'bio': _bioCtrl.text.trim(),
           'address_line': _addressCtrl.text.trim(),
-          'city': _cityCtrl.text.trim(),
+          'division': _division ?? '',
+          'district': _district ?? '',
+          'upazila': _upazila ?? '',
+          'city': _cityCtrl.text.trim().isNotEmpty ? _cityCtrl.text.trim() : (_district ?? ''),
           'area': _areaCtrl.text.trim(),
           'experience_years': int.tryParse(_expCtrl.text.trim()) ?? 0,
           'hourly_rate': double.tryParse(_rateCtrl.text.trim()) ?? 0.0,
@@ -292,10 +355,28 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
           'phone': _phoneCtrl.text.trim(),
           'bio': _bioCtrl.text.trim(),
           'address_line': _addressCtrl.text.trim(),
-          'city': _cityCtrl.text.trim(),
+          'division': _division ?? '',
+          'district': _district ?? '',
+          'upazila': _upazila ?? '',
+          'city': _cityCtrl.text.trim().isNotEmpty ? _cityCtrl.text.trim() : (_district ?? ''),
           'area': _areaCtrl.text.trim(),
           'is_profile_complete': true,
         });
+      }
+
+      if ((_division ?? '').isNotEmpty || (_district ?? '').isNotEmpty || (_lat != null && _lng != null)) {
+        await ApiService.updateUserLocation(
+          division: _division ?? '',
+          district: _district ?? '',
+          upazila: _upazila ?? '',
+          city: _cityCtrl.text.trim().isNotEmpty ? _cityCtrl.text.trim() : (_district ?? ''),
+          area: _areaCtrl.text.trim(),
+          address: _addressCtrl.text.trim(),
+          latitude: _lat,
+          longitude: _lng,
+          roleContext: user.role,
+          locationSource: _lat != null ? 'gps' : 'manual',
+        );
       }
 
       await auth.refreshUser();
@@ -474,28 +555,19 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
                       }).toList(),
                     ),
                   ],
-                  const SizedBox(height: 12),
-                  TextField(
-                    controller: _addressCtrl,
-                    decoration: InputDecoration(labelText: lang.t('address_label')),
-                  ),
-                  const SizedBox(height: 12),
-                  Row(
-                    children: [
-                      Expanded(
-                        child: TextField(
-                          controller: _cityCtrl,
-                          decoration: InputDecoration(labelText: lang.t('city_label')),
-                        ),
-                      ),
-                      const SizedBox(width: 12),
-                      Expanded(
-                        child: TextField(
-                          controller: _areaCtrl,
-                          decoration: InputDecoration(labelText: lang.t('area_label')),
-                        ),
-                      ),
-                    ],
+                  const SizedBox(height: 16),
+                  BangladeshLocationSelector(
+                    division: _division,
+                    district: _district,
+                    upazila: _upazila,
+                    areaController: _areaCtrl,
+                    addressController: _addressCtrl,
+                    onDivisionChanged: (v) => setState(() => _division = v),
+                    onDistrictChanged: (v) => setState(() {
+                      _district = v;
+                      if (v != null && v.isNotEmpty) _cityCtrl.text = v;
+                    }),
+                    onUpazilaChanged: (v) => setState(() => _upazila = v),
                   ),
                   const SizedBox(height: 12),
                   TextField(
@@ -504,10 +576,31 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
                     decoration: InputDecoration(labelText: lang.t('bio_label')),
                   ),
                   const SizedBox(height: 14),
-                  OutlinedButton.icon(
-                    onPressed: _updateGpsLocation,
-                    icon: const Icon(Icons.my_location),
-                    label: Text(lang.t('update_gps_btn')),
+                  Row(
+                    children: [
+                      Expanded(
+                        child: OutlinedButton.icon(
+                          onPressed: _isDetectingGps ? null : _updateGpsLocation,
+                          icon: _isDetectingGps
+                              ? const SizedBox(
+                                  width: 16,
+                                  height: 16,
+                                  child: CircularProgressIndicator(strokeWidth: 2),
+                                )
+                              : const Icon(Icons.my_location),
+                          label: Text(lang.t('auto_detect_btn')),
+                        ),
+                      ),
+                      const SizedBox(width: 10),
+                      OutlinedButton.icon(
+                        onPressed: () async {
+                          await Navigator.pushNamed(context, '/location-settings');
+                          await _loadProfile();
+                        },
+                        icon: const Icon(Icons.tune),
+                        label: Text(lang.t('location_settings_title')),
+                      ),
+                    ],
                   ),
                   if (isKarigor) ...[
                     const SizedBox(height: 20),

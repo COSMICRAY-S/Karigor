@@ -492,26 +492,100 @@ class ApiService {
     return [];
   }
 
-  static Future<Map<String, dynamic>> updateUserLocation({
+  static Future<Map<String, dynamic>> getAdministrativeLocations({
+    String? division,
+    String? district,
+  }) async {
+    final params = <String, String>{};
+    if (division != null && division.trim().isNotEmpty) params['division'] = division.trim();
+    if (district != null && district.trim().isNotEmpty) params['district'] = district.trim();
+    final uri = Uri.parse('$baseUrl/locations/administrative/')
+        .replace(queryParameters: params.isEmpty ? null : params);
+    final response = await http.get(uri);
+    if (response.statusCode == 200) {
+      return jsonDecode(response.body) as Map<String, dynamic>;
+    }
+    throw Exception(_extractErrorMessage(response, 'Failed to load administrative locations'));
+  }
+
+  static Future<Map<String, dynamic>?> getCurrentLocation() async {
+    final response = await _authorizedSend(
+      () => http.get(Uri.parse('$baseUrl/locations/current/'), headers: _headers(auth: true)),
+    );
+    if (response.statusCode == 200) {
+      final decoded = jsonDecode(response.body) as Map<String, dynamic>;
+      return decoded['location'] is Map<String, dynamic>
+          ? decoded['location'] as Map<String, dynamic>
+          : null;
+    }
+    throw Exception(_extractErrorMessage(response, 'Failed to load saved location'));
+  }
+
+  static Future<Map<String, dynamic>> reverseGeocodeLocation({
     required double latitude,
     required double longitude,
+  }) async {
+    final response = await _authorizedSend(
+      () => http.post(
+        Uri.parse('$baseUrl/locations/reverse-geocode/'),
+        headers: _headers(auth: true),
+        body: jsonEncode({'latitude': latitude, 'longitude': longitude}),
+      ),
+    );
+    if (response.statusCode == 200) {
+      return jsonDecode(response.body) as Map<String, dynamic>;
+    }
+    throw Exception(_extractErrorMessage(response, 'Reverse geocoding failed'));
+  }
+
+  static Future<Map<String, dynamic>> clearGpsCoordinates() async {
+    final response = await _authorizedSend(
+      () => http.post(
+        Uri.parse('$baseUrl/locations/clear-gps/'),
+        headers: _headers(auth: true),
+      ),
+    );
+    if (response.statusCode == 200) {
+      return jsonDecode(response.body) as Map<String, dynamic>;
+    }
+    throw Exception(_extractErrorMessage(response, 'Failed to clear GPS coordinates'));
+  }
+
+  static Future<Map<String, dynamic>> updateUserLocation({
+    double? latitude,
+    double? longitude,
     String roleContext = 'shared',
+    String division = '',
+    String district = '',
+    String upazila = '',
     String address = '',
     String city = '',
     String area = '',
+    String locationSource = 'manual',
+    bool? isGpsEnabled,
   }) async {
+    final payload = <String, dynamic>{
+      'role_context': roleContext,
+      'division': division,
+      'district': district,
+      'upazila': upazila,
+      'address': address,
+      'city': city,
+      'area': area,
+      'location_source': locationSource,
+    };
+    if (latitude != null && longitude != null) {
+      payload['latitude'] = latitude;
+      payload['longitude'] = longitude;
+      payload['is_gps_enabled'] = isGpsEnabled ?? true;
+    } else {
+      payload['is_gps_enabled'] = isGpsEnabled ?? false;
+    }
     final response = await _authorizedSend(
       () => http.post(
         Uri.parse('$baseUrl/locations/'),
         headers: _headers(auth: true),
-        body: jsonEncode({
-          'latitude': latitude,
-          'longitude': longitude,
-          'role_context': roleContext,
-          'address': address,
-          'city': city,
-          'area': area,
-        }),
+        body: jsonEncode(payload),
       ),
     );
     if (response.statusCode == 201) {
@@ -578,6 +652,10 @@ class ApiService {
     String? category,
     String? skill,
     String? location,
+    String? division,
+    String? district,
+    String? upazila,
+    String? area,
     bool? isOnline,
     bool? isVerified,
     double? minRating,
@@ -605,6 +683,18 @@ class ApiService {
     }
     if (location != null && location.trim().isNotEmpty) {
       queryParams['location'] = location.trim();
+    }
+    if (division != null && division.trim().isNotEmpty) {
+      queryParams['division'] = division.trim();
+    }
+    if (district != null && district.trim().isNotEmpty) {
+      queryParams['district'] = district.trim();
+    }
+    if (upazila != null && upazila.trim().isNotEmpty) {
+      queryParams['upazila'] = upazila.trim();
+    }
+    if (area != null && area.trim().isNotEmpty) {
+      queryParams['area'] = area.trim();
     }
     if (isOnline != null) queryParams['is_online'] = isOnline.toString();
     if (isVerified != null) queryParams['is_verified'] = isVerified.toString();
@@ -647,6 +737,10 @@ class ApiService {
   static Future<List<ProviderModel>> getProviders({
     String? category,
     String? search,
+    String? division,
+    String? district,
+    String? upazila,
+    String? location,
     double? lat,
     double? lng,
     double radius = 15.0,
@@ -655,6 +749,10 @@ class ApiService {
     final paged = await getProvidersPaged(
       category: category,
       search: search,
+      division: division,
+      district: district,
+      upazila: upazila,
+      location: location,
       lat: lat,
       lng: lng,
       radius: radius,
@@ -742,7 +840,15 @@ class ApiService {
     String? category,
     String? skill,
     String? location,
+    String? division,
+    String? district,
+    String? upazila,
+    String? area,
     String? search,
+    double? lat,
+    double? lng,
+    double? radius,
+    String? sort,
     bool? isArchived,
     String? ordering,
     int page = 1,
@@ -757,7 +863,17 @@ class ApiService {
     if (category != null && category.isNotEmpty) params['category'] = category;
     if (skill != null && skill.isNotEmpty) params['skill'] = skill;
     if (location != null && location.isNotEmpty) params['location'] = location;
+    if (division != null && division.trim().isNotEmpty) params['division'] = division.trim();
+    if (district != null && district.trim().isNotEmpty) params['district'] = district.trim();
+    if (upazila != null && upazila.trim().isNotEmpty) params['upazila'] = upazila.trim();
+    if (area != null && area.trim().isNotEmpty) params['area'] = area.trim();
     if (search != null && search.isNotEmpty) params['search'] = search;
+    if (lat != null && lng != null) {
+      params['lat'] = lat.toString();
+      params['lng'] = lng.toString();
+      if (radius != null) params['radius'] = radius.toString();
+    }
+    if (sort != null && sort.isNotEmpty) params['sort'] = sort;
     if (isArchived != null) params['is_archived'] = isArchived.toString();
     if (ordering != null && ordering.isNotEmpty) params['ordering'] = ordering;
 
@@ -810,6 +926,9 @@ class ApiService {
     int? requiredSkillId,
     String requiredSkillName = '',
     String address = '',
+    String division = '',
+    String district = '',
+    String upazila = '',
     String city = '',
     String area = '',
     double? latitude,
@@ -827,6 +946,9 @@ class ApiService {
           if (requiredSkillId != null) 'required_skill': requiredSkillId,
           'required_skill_name': requiredSkillName.trim(),
           'address': address.trim(),
+          'division': division.trim(),
+          'district': district.trim(),
+          'upazila': upazila.trim(),
           'city': city.trim(),
           'area': area.trim(),
           if (latitude != null) 'latitude': latitude,
@@ -849,6 +971,9 @@ class ApiService {
     int? requiredSkillId,
     String? requiredSkillName,
     String? address,
+    String? division,
+    String? district,
+    String? upazila,
     String? city,
     String? area,
     double? latitude,
@@ -862,6 +987,9 @@ class ApiService {
     if (requiredSkillId != null) body['required_skill'] = requiredSkillId;
     if (requiredSkillName != null) body['required_skill_name'] = requiredSkillName.trim();
     if (address != null) body['address'] = address.trim();
+    if (division != null) body['division'] = division.trim();
+    if (district != null) body['district'] = district.trim();
+    if (upazila != null) body['upazila'] = upazila.trim();
     if (city != null) body['city'] = city.trim();
     if (area != null) body['area'] = area.trim();
     if (latitude != null) body['latitude'] = latitude;

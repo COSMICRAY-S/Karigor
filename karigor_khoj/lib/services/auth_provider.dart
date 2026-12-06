@@ -43,8 +43,16 @@ class AuthProvider extends ChangeNotifier {
 
   void attachLanguageProvider(LanguageProvider lang) {
     _languageProvider = lang;
+    lang.setBackendSyncCallback((code) async {
+      if (_currentUser == null) return;
+      final updated = await ApiService.updateMe(preferredLanguage: code);
+      _currentUser = _currentUser!.copyWith(preferredLanguage: updated.preferredLanguage);
+    });
     if (_currentUser != null) {
-      lang.onUserChanged(_currentUser!.id);
+      lang.onUserChanged(
+        _currentUser!.id,
+        backendLanguage: _currentUser!.preferredLanguage,
+      );
     }
   }
 
@@ -84,7 +92,10 @@ class AuthProvider extends ChangeNotifier {
     await prefs.setString('user_email', session.user.email ?? '');
     await prefs.setString('user_role', session.user.role);
 
-    await _languageProvider?.onUserChanged(session.user.id);
+    await _languageProvider?.onUserChanged(
+      session.user.id,
+      backendLanguage: session.user.preferredLanguage,
+    );
   }
 
   /// Restores user session securely on app restart by validating with /api/auth/me.
@@ -107,7 +118,10 @@ class AuthProvider extends ChangeNotifier {
     try {
       final user = await ApiService.getMe();
       _currentUser = user;
-      await _languageProvider?.onUserChanged(user.id);
+      await _languageProvider?.onUserChanged(
+        user.id,
+        backendLanguage: user.preferredLanguage,
+      );
       notifyListeners();
     } catch (_) {
       // Session invalid or expired

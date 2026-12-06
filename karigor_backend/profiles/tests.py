@@ -3,6 +3,7 @@
 import io
 import shutil
 import tempfile
+from unittest.mock import patch
 
 from django.core.files.uploadedfile import SimpleUploadedFile
 from django.test import override_settings
@@ -207,3 +208,198 @@ class ProfilesAPITests(APITestCase):
                 self.assertEqual(ProfileImage.objects.filter(profile_type='karigor_portfolio').count(), 1)
         finally:
             shutil.rmtree(tmp_media, ignore_errors=True)
+
+    def test_bangladesh_administrative_location_validation_and_tree(self):
+        tree = self.client.get('/api/locations/administrative/')
+        self.assertEqual(tree.status_code, status.HTTP_200_OK)
+        self.assertEqual(len(tree.data['divisions']), 8)
+        total_districts = sum(len(d['districts']) for d in tree.data['divisions'])
+        self.assertEqual(total_districts, 64)
+
+        sylhet = self.client.get('/api/locations/administrative/?district=Sylhet')
+        self.assertEqual(sylhet.status_code, status.HTTP_200_OK)
+        self.assertIn('Sylhet Sadar', sylhet.data['upazilas'])
+
+        self.client.credentials(HTTP_AUTHORIZATION=f'Bearer {self.s1["access"]}')
+        # Mismatched division & district rejected
+        bad_div = self.client.post(
+            '/api/locations/',
+            {'division': 'Dhaka', 'district': 'Sylhet', 'upazila': 'Sylhet Sadar'},
+            format='json',
+        )
+        self.assertEqual(bad_div.status_code, status.HTTP_400_BAD_REQUEST)
+
+        # Invalid upazila under Dhaka rejected
+        bad_up = self.client.post(
+            '/api/locations/',
+            {'division': 'Dhaka', 'district': 'Dhaka', 'upazila': 'NonExistentUpazila'},
+            format='json',
+        )
+        self.assertEqual(bad_up.status_code, status.HTTP_400_BAD_REQUEST)
+
+        # Manual save without GPS coordinates works cleanly
+        ok = self.client.post(
+            '/api/locations/',
+            {
+                'division': 'Dhaka',
+                'district': 'Dhaka',
+                'upazila': 'Mirpur',
+                'area': 'Mirpur 10',
+                'role_context': 'seeker',
+            },
+            format='json',
+        )
+        self.assertEqual(ok.status_code, status.HTTP_201_CREATED)
+        self.assertIsNone(ok.data['latitude'])
+        self.assertFalse(ok.data['is_gps_enabled'])
+        self.assertEqual(ok.data['location_source'], 'manual')
+
+    def test_location_ownership_privacy_and_clear_gps(self):
+        self.client.credentials(HTTP_AUTHORIZATION=f'Bearer {self.k1["access"]}')
+        created = self.client.post(
+            '/api/locations/',
+            {
+                'division': 'Chattogram',
+                'district': 'Chattogram',
+                'upazila': 'Halishahar',
+                'area': 'Block G',
+                'address': 'Secret House 99',
+                'latitude': 22.3569,
+                'longitude': 91.7832,
+                'role_context': 'karigor',
+            },
+            format='json',
+        )
+        self.assertEqual(created.status_code, status.HTTP_201_CREATED)
+        loc_id = created.data['id']
+
+        # Another user cannot view or modify k1's UserLocation
+        self.client.credentials(HTTP_AUTHORIZATION=f'Bearer {self.k2["access"]}')
+        other_get = self.client.get(f'/api/locations/{loc_id}/')
+        self.assertEqual(other_get.status_code, status.HTTP_404_NOT_FOUND)
+
+        # Public provider detail hides exact home address & coordinates
+        self.client.credentials()
+        pub = self.client.get(f'/api/providers/{self.k1["user"]["id"]}')
+        self.assertEqual(pub.status_code, status.HTTP_200_OK)
+        self.assertEqual(pub.data['division'], 'Chattogram')
+        self.assertEqual(pub.data['district'], 'Chattogram')
+        self.assertEqual(pub.data['upazila'], 'Halishahar')
+        self.assertNotIn('latitude', pub.data)
+        self.assertNotIn('longitude', pub.data)
+        self.assertNotIn('address_line', pub.data)
+        self.assertIsNone(pub.data['distance'])
+
+        # Clear GPS keeps administrative location
+        self.client.credentials(HTTP_AUTHORIZATION=f'Bearer {self.k1["access"]}')
+        cleared = self.client.post('/api/locations/clear-gps/', {}, format='json')
+        self.assertEqual(cleared.status_code, status.HTTP_200_OK)
+        self.assertIsNone(cleared.data['location']['latitude'])
+        self.assertEqual(cleared.data['location']['district'], 'Chattogram')
+
+    def test_reverse_geocode_and_location_filtering_with_and_without_gps(self):
+        self.client.credentials(HTTP_AUTHORIZATION=f'Bearer {self.s1["access"]}')
+        invalid = self.client.post(
+            '/api/locations/reverse-geocode/',
+            {'latitude': 999, 'longitude': 90.4},
+            format='json',
+        )
+        self.assertEqual(invalid.status_code, status.HTTP_400_BAD_REQUEST)
+
+        # Reverse geocode candidate returns mapped address WITHOUT auto-saving
+        before_count = UserLocation.objects.filter(user_id=self.s1['user']['id']).count()
+        with patch(
+            'profiles.bangladesh_locations.fetch_nominatim_reverse',
+            return_value={
+                'display_name': 'Mirpur 10, Dhaka, Bangladesh',
+                'address': {
+                    'state': 'Dhaka Division',
+                    'state_district': 'Dhaka District',
+                    'city_district': 'Mirpur',
+                    'suburb': 'Mirpur 10',
+                },
+            },
+        ):
+            res = self.client.post(
+                '/api/locations/reverse-geocode/',
+                {'latitude': 23.8069, 'longitude': 90.3687},
+                format='json',
+            )
+        self.assertEqual(res.status_code, status.HTTP_200_OK)
+        self.assertEqual(res.data['division'], 'Dhaka')
+        self.assertEqual(res.data['district'], 'Dhaka')
+        self.assertEqual(res.data['upazila'], 'Mirpur')
+        self.assertEqual(UserLocation.objects.filter(user_id=self.s1['user']['id']).count(), before_count)
+
+        # Error outside Bangladesh when geocoder unavailable returns 503 cleanly
+        with patch('profiles.bangladesh_locations.fetch_nominatim_reverse', side_effect=TimeoutError('timeout')):
+            err = self.client.post(
+                '/api/locations/reverse-geocode/',
+                {'latitude': 10.0, 'longitude': 10.0},
+                format='json',
+            )
+        self.assertEqual(err.status_code, status.HTTP_503_SERVICE_UNAVAILABLE)
+
+        # Filter providers and service requests by division/district/upazila without GPS
+        self.client.credentials(HTTP_AUTHORIZATION=f'Bearer {self.k1["access"]}')
+        self.client.post(
+            '/api/locations/',
+            {'division': 'Sylhet', 'district': 'Sylhet', 'upazila': 'Sylhet Sadar', 'area': 'Zindabazar'},
+            format='json',
+        )
+        self.client.credentials(HTTP_AUTHORIZATION=f'Bearer {self.k2["access"]}')
+        self.client.post(
+            '/api/locations/',
+            {'division': 'Dhaka', 'district': 'Gazipur', 'upazila': 'Tongi', 'area': 'Station Road'},
+            format='json',
+        )
+
+        # Create a ServiceRequest with private street address in Sylhet
+        self.client.credentials(HTTP_AUTHORIZATION=f'Bearer {self.s1["access"]}')
+        sr = self.client.post(
+            '/api/service-requests/',
+            {
+                'title': 'Fix ceiling fan',
+                'description': 'Fan stopped spinning',
+                'division': 'Sylhet',
+                'district': 'Sylhet',
+                'upazila': 'Sylhet Sadar',
+                'area': 'Zindabazar',
+                'address': 'Private House 42, Lane 3',
+                'latitude': 24.8949,
+                'longitude': 91.8687,
+                'budget_amount': '600',
+            },
+            format='json',
+        )
+        self.assertEqual(sr.status_code, status.HTTP_201_CREATED)
+        self.assertEqual(sr.data['address'], 'Private House 42, Lane 3')
+
+        # Non-participant Karigor filtering by district/upazila gets SR without private street address/coords
+        self.client.credentials(HTTP_AUTHORIZATION=f'Bearer {self.k1["access"]}')
+        filtered_sr = self.client.get('/api/service-requests/?district=Sylhet&upazila=Sylhet%20Sadar')
+        self.assertEqual(filtered_sr.status_code, status.HTTP_200_OK)
+        self.assertEqual(len(filtered_sr.data['results']), 1)
+        self.assertEqual(filtered_sr.data['results'][0]['district'], 'Sylhet')
+        self.assertEqual(filtered_sr.data['results'][0]['address'], '')
+        self.assertIsNone(filtered_sr.data['results'][0]['latitude'])
+
+        # Provider directory administrative filter works without GPS
+        self.client.credentials()
+        sylhet_karigors = self.client.get('/api/providers?division=Sylhet&district=Sylhet&upazila=Sylhet%20Sadar')
+        self.assertEqual(len(sylhet_karigors.data), 1)
+        self.assertEqual(sylhet_karigors.data[0]['id'], self.k1['user']['id'])
+        self.assertIsNone(sylhet_karigors.data[0]['distance'])
+
+    def test_backend_preferred_language_persistence_across_sessions(self):
+        self.client.credentials(HTTP_AUTHORIZATION=f'Bearer {self.s1["access"]}')
+        upd = self.client.patch('/api/auth/me', {'preferred_language': 'bn'}, format='json')
+        self.assertEqual(upd.status_code, status.HTTP_200_OK)
+        self.assertEqual(upd.data['preferred_language'], 'bn')
+        # User name must remain untouched
+        self.assertEqual(upd.data['name'], 'Rafi Seeker')
+
+        me = self.client.get('/api/auth/me')
+        self.assertEqual(me.status_code, status.HTTP_200_OK)
+        self.assertEqual(me.data['preferred_language'], 'bn')
+        self.assertEqual(me.data['name'], 'Rafi Seeker')

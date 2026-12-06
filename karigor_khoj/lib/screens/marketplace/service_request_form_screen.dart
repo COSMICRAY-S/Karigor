@@ -1,14 +1,16 @@
 import 'dart:io';
 import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
-import 'package:geolocator/geolocator.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:provider/provider.dart';
+import '../../data/bangladesh_locations.dart';
 import '../../models/service_request_model.dart';
 import '../../services/api_service.dart';
 import '../../services/auth_provider.dart';
 import '../../services/language_provider.dart';
+import '../../services/location_helper.dart';
 import '../../theme/app_theme.dart';
+import '../../widgets/bangladesh_location_selector.dart';
 
 class ServiceRequestFormScreen extends StatefulWidget {
   final ServiceRequestModel? existing;
@@ -32,6 +34,9 @@ class _ServiceRequestFormScreenState extends State<ServiceRequestFormScreen> {
   List<Map<String, dynamic>> _skills = [];
   int? _categoryId;
   int? _skillId;
+  String? _division;
+  String? _district;
+  String? _upazila;
   double? _lat;
   double? _lng;
 
@@ -53,6 +58,11 @@ class _ServiceRequestFormScreenState extends State<ServiceRequestFormScreen> {
       _descCtrl.text = ex.description;
       _skillTextCtrl.text = ex.requiredSkillName;
       _addressCtrl.text = ex.address;
+      _division = BangladeshLocations.findDivision(ex.division)?.nameEn ??
+          BangladeshLocations.divisionForDistrict(ex.district);
+      _district = BangladeshLocations.findDistrict(ex.district, divisionName: _division)?.nameEn ??
+          BangladeshLocations.findDistrict(ex.city)?.nameEn;
+      _upazila = ex.upazila.isNotEmpty ? ex.upazila : null;
       _cityCtrl.text = ex.city;
       _areaCtrl.text = ex.area;
       _lat = ex.latitude;
@@ -67,6 +77,14 @@ class _ServiceRequestFormScreenState extends State<ServiceRequestFormScreen> {
       final loc = context.read<AuthProvider>().currentUser?.currentLocation;
       if (loc != null) {
         _addressCtrl.text = loc['address']?.toString() ?? '';
+        _division = BangladeshLocations.findDivision(loc['division']?.toString())?.nameEn ??
+            BangladeshLocations.divisionForDistrict(loc['district']?.toString());
+        _district = BangladeshLocations.findDistrict(
+              loc['district']?.toString(),
+              divisionName: _division,
+            )?.nameEn ??
+            BangladeshLocations.findDistrict(loc['city']?.toString())?.nameEn;
+        _upazila = loc['upazila']?.toString().isNotEmpty == true ? loc['upazila']?.toString() : null;
         _cityCtrl.text = loc['city']?.toString() ?? '';
         _areaCtrl.text = loc['area']?.toString() ?? '';
         _lat = double.tryParse('${loc['latitude']}');
@@ -113,28 +131,28 @@ class _ServiceRequestFormScreenState extends State<ServiceRequestFormScreen> {
   }
 
   Future<void> _detectGps() async {
+    final lang = context.read<LanguageProvider>();
     setState(() => _isDetectingGps = true);
     try {
-      var perm = await Geolocator.checkPermission();
-      if (perm == LocationPermission.denied) {
-        perm = await Geolocator.requestPermission();
-      }
-      if (perm == LocationPermission.denied || perm == LocationPermission.deniedForever) {
-        throw Exception('Location permission denied.');
-      }
-      final pos = await Geolocator.getCurrentPosition(desiredAccuracy: LocationAccuracy.high);
+      final candidate = await LocationHelper.autoDetectCandidate(lang);
       if (!mounted) return;
+      setState(() => _isDetectingGps = false);
+
+      final decision = await LocationHelper.showConfirmLocationDialog(context, lang, candidate);
+      if (!mounted || decision == DetectedLocationDecision.cancel) return;
+
       setState(() {
-        _lat = pos.latitude;
-        _lng = pos.longitude;
-        _isDetectingGps = false;
+        if (candidate.division.isNotEmpty) _division = candidate.division;
+        if (candidate.district.isNotEmpty) {
+          _district = candidate.district;
+          _cityCtrl.text = candidate.district;
+        }
+        if (candidate.upazila.isNotEmpty) _upazila = candidate.upazila;
+        if (candidate.area.isNotEmpty) _areaCtrl.text = candidate.area;
+        if (candidate.address.isNotEmpty) _addressCtrl.text = candidate.address;
+        _lat = candidate.latitude;
+        _lng = candidate.longitude;
       });
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('GPS coordinates captured.'),
-          backgroundColor: AppColors.success,
-        ),
-      );
     } catch (e) {
       if (!mounted) return;
       setState(() => _isDetectingGps = false);
@@ -178,11 +196,16 @@ class _ServiceRequestFormScreenState extends State<ServiceRequestFormScreen> {
     final title = _titleCtrl.text.trim();
     final desc = _descCtrl.text.trim();
     final address = _addressCtrl.text.trim();
-    final city = _cityCtrl.text.trim();
+    final division = _division ?? '';
+    final district = _district ?? '';
+    final upazila = _upazila ?? '';
+    final city = _cityCtrl.text.trim().isNotEmpty ? _cityCtrl.text.trim() : district;
     final area = _areaCtrl.text.trim();
 
-    if (title.isEmpty || desc.isEmpty || (address.isEmpty && city.isEmpty && area.isEmpty)) {
-      setState(() => _error = 'Please fill in title, description, and location.');
+    if (title.isEmpty ||
+        desc.isEmpty ||
+        (address.isEmpty && district.isEmpty && city.isEmpty && area.isEmpty)) {
+      setState(() => _error = context.read<LanguageProvider>().t('request_validation_required'));
       return;
     }
 
@@ -212,6 +235,9 @@ class _ServiceRequestFormScreenState extends State<ServiceRequestFormScreen> {
           requiredSkillId: _skillId,
           requiredSkillName: _skillTextCtrl.text,
           address: address,
+          division: division,
+          district: district,
+          upazila: upazila,
           city: city,
           area: area,
           latitude: _lat,
@@ -226,6 +252,9 @@ class _ServiceRequestFormScreenState extends State<ServiceRequestFormScreen> {
           requiredSkillId: _skillId,
           requiredSkillName: _skillTextCtrl.text,
           address: address,
+          division: division,
+          district: district,
+          upazila: upazila,
           city: city,
           area: area,
           latitude: _lat,
@@ -334,39 +363,18 @@ class _ServiceRequestFormScreenState extends State<ServiceRequestFormScreen> {
                     ),
                   ),
                   const SizedBox(height: 12),
-                  TextField(
-                    controller: _addressCtrl,
-                    decoration: InputDecoration(
-                      labelText: '${lang.t('location_address_label')} *',
-                      filled: true,
-                      fillColor: AppColors.panel,
-                    ),
-                  ),
-                  const SizedBox(height: 12),
-                  Row(
-                    children: [
-                      Expanded(
-                        child: TextField(
-                          controller: _cityCtrl,
-                          decoration: InputDecoration(
-                            labelText: lang.t('city_label'),
-                            filled: true,
-                            fillColor: AppColors.panel,
-                          ),
-                        ),
-                      ),
-                      const SizedBox(width: 10),
-                      Expanded(
-                        child: TextField(
-                          controller: _areaCtrl,
-                          decoration: InputDecoration(
-                            labelText: lang.t('area_label'),
-                            filled: true,
-                            fillColor: AppColors.panel,
-                          ),
-                        ),
-                      ),
-                    ],
+                  BangladeshLocationSelector(
+                    division: _division,
+                    district: _district,
+                    upazila: _upazila,
+                    areaController: _areaCtrl,
+                    addressController: _addressCtrl,
+                    onDivisionChanged: (v) => setState(() => _division = v),
+                    onDistrictChanged: (v) => setState(() {
+                      _district = v;
+                      if (v != null && v.isNotEmpty) _cityCtrl.text = v;
+                    }),
+                    onUpazilaChanged: (v) => setState(() => _upazila = v),
                   ),
                   const SizedBox(height: 10),
                   OutlinedButton.icon(
@@ -377,7 +385,7 @@ class _ServiceRequestFormScreenState extends State<ServiceRequestFormScreen> {
                     label: Text(
                       _lat != null
                           ? 'GPS: ${_lat!.toStringAsFixed(4)}, ${_lng!.toStringAsFixed(4)}'
-                          : lang.t('update_gps_btn'),
+                          : lang.t('auto_detect_btn'),
                     ),
                   ),
                   const SizedBox(height: 12),

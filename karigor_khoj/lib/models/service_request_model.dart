@@ -121,10 +121,14 @@ class ServiceRequestModel {
   final String title;
   final String description;
   final String address;
+  final String division;
+  final String district;
+  final String upazila;
   final String city;
   final String area;
   final double? latitude;
   final double? longitude;
+  final double? distance;
   final double budgetAmount;
   final String status;
   final bool isArchived;
@@ -155,10 +159,14 @@ class ServiceRequestModel {
     required this.title,
     required this.description,
     this.address = '',
+    this.division = '',
+    this.district = '',
+    this.upazila = '',
     this.city = '',
     this.area = '',
     this.latitude,
     this.longitude,
+    this.distance,
     this.budgetAmount = 0.0,
     this.status = 'open',
     this.isArchived = false,
@@ -202,10 +210,14 @@ class ServiceRequestModel {
       title: json['title']?.toString() ?? '',
       description: json['description']?.toString() ?? '',
       address: json['address']?.toString() ?? '',
+      division: json['division']?.toString() ?? json['seeker_division']?.toString() ?? '',
+      district: json['district']?.toString() ?? json['seeker_district']?.toString() ?? '',
+      upazila: json['upazila']?.toString() ?? json['seeker_upazila']?.toString() ?? '',
       city: json['city']?.toString() ?? '',
       area: json['area']?.toString() ?? '',
       latitude: json['latitude'] != null ? double.tryParse('${json['latitude']}') : null,
       longitude: json['longitude'] != null ? double.tryParse('${json['longitude']}') : null,
+      distance: json['distance'] != null ? double.tryParse('${json['distance']}') : null,
       budgetAmount: double.tryParse('${json['budget_amount']}') ?? 0.0,
       status: json['status']?.toString().toLowerCase() ?? 'open',
       isArchived: json['is_archived'] == true,
@@ -241,8 +253,19 @@ class ServiceRequestModel {
   }
 
   String get displayLocation {
-    final parts = [address, area, city].where((s) => s.trim().isNotEmpty).toList();
-    if (parts.isEmpty) return '';
-    return parts.toSet().join(', ');
+    final raw = [
+      address,
+      area,
+      upazila,
+      district.isNotEmpty ? district : city,
+      division,
+    ].where((s) => s.trim().isNotEmpty).toList();
+    if (raw.isEmpty) return '';
+    final seen = <String>{};
+    final parts = <String>[];
+    for (final p in raw) {
+      if (seen.add(p.trim().toLowerCase())) parts.add(p.trim());
+    }
+    return parts.join(', ');
   }
 }

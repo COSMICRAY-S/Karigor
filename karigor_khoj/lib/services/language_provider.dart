@@ -10,6 +10,8 @@ class LanguageProvider extends ChangeNotifier {
   String _currentLanguage = _defaultLanguage;
   int? _activeUserId;
   bool _isInitialized = false;
+  late final Future<void> _initFuture;
+  Future<void> Function(String langCode)? _backendSyncCallback;
 
   String get currentLanguage => _currentLanguage;
   bool get isBengali => _currentLanguage == 'bn';
@@ -19,64 +21,82 @@ class LanguageProvider extends ChangeNotifier {
   bool get isInitialized => _isInitialized;
 
   LanguageProvider() {
-    _init();
+    _initFuture = _init();
+  }
+
+  void setBackendSyncCallback(Future<void> Function(String langCode)? callback) {
+    _backendSyncCallback = callback;
   }
 
   Future<void> _init() async {
     final prefs = await SharedPreferences.getInstance();
-    // User requested: "initially English language"
-    // If not set yet, defaults strictly to 'en'
-    final savedLang = prefs.getString(_prefCurrentLang);
-    if (savedLang == 'bn' || savedLang == 'en') {
-      _currentLanguage = savedLang ?? _currentLanguage;
-    } else {
-      _currentLanguage = _defaultLanguage;
-      await prefs.setString(_prefCurrentLang, _defaultLanguage);
+    if (_activeUserId == null) {
+      final savedLang = prefs.getString(_prefCurrentLang);
+      if (savedLang == 'bn' || savedLang == 'en') {
+        _currentLanguage = savedLang!;
+      } else {
+        _currentLanguage = _defaultLanguage;
+        await prefs.setString(_prefCurrentLang, _defaultLanguage);
+      }
     }
     _isInitialized = true;
     notifyListeners();
   }
 
-  /// Called whenever user logs in, registers, or saved user is restored from disk.
-  Future<void> onUserChanged(int? userId) async {
+  /// Called whenever user logs in, registers, restores from disk, or logs out.
+  /// Restores backend preference first (supporting fresh installs / new devices),
+  /// then per-user SharedPreferences, without ever overwriting user_language_<id> on logout.
+  Future<void> onUserChanged(int? userId, {String? backendLanguage}) async {
+    await _initFuture;
     _activeUserId = userId;
     final prefs = await SharedPreferences.getInstance();
 
     if (userId != null) {
       final userKey = '$_prefUserPrefix$userId';
       final savedUserLang = prefs.getString(userKey);
+      final normalizedBackend = (backendLanguage == 'en' || backendLanguage == 'bn')
+          ? backendLanguage
+          : null;
 
-      if (savedUserLang == 'en' || savedUserLang == 'bn') {
-        // Restore this specific user's saved language preference
-        _currentLanguage = savedUserLang ?? _currentLanguage;
+      if (normalizedBackend != null) {
+        _currentLanguage = normalizedBackend;
+        await prefs.setString(userKey, normalizedBackend);
+        await prefs.setString(_prefCurrentLang, normalizedBackend);
+      } else if (savedUserLang == 'en' || savedUserLang == 'bn') {
+        _currentLanguage = savedUserLang!;
         await prefs.setString(_prefCurrentLang, _currentLanguage);
       } else {
-        // This user doesn't have a saved preference yet, associate current language
         await prefs.setString(userKey, _currentLanguage);
       }
     } else {
-      // User logged out or guest; check guest/global preference
-      final savedGuestLang = prefs.getString('${_prefUserPrefix}guest') ?? _currentLanguage;
-      _currentLanguage = savedGuestLang;
+      // Guest / logged out: keep previous user's user_language_<id> untouched
+      final savedGuestLang = prefs.getString('${_prefUserPrefix}guest') ?? _defaultLanguage;
+      _currentLanguage = (savedGuestLang == 'bn' || savedGuestLang == 'en')
+          ? savedGuestLang
+          : _defaultLanguage;
       await prefs.setString(_prefCurrentLang, _currentLanguage);
     }
 
     notifyListeners();
   }
 
-  /// Sets language ('en' or 'bn') and persists for the active user (or guest).
-  Future<void> setLanguage(String langCode) async {
+  /// Sets language ('en' or 'bn') immediately, stores persistently, and syncs to backend when signed in.
+  Future<void> setLanguage(String langCode, {bool syncBackend = true}) async {
     if (langCode != 'en' && langCode != 'bn') return;
-    if (_currentLanguage == langCode) return;
-
+    final changed = _currentLanguage != langCode;
     _currentLanguage = langCode;
-    notifyListeners();
+    if (changed) notifyListeners();
 
     final prefs = await SharedPreferences.getInstance();
     await prefs.setString(_prefCurrentLang, langCode);
 
     if (_activeUserId != null) {
       await prefs.setString('$_prefUserPrefix$_activeUserId', langCode);
+      if (syncBackend && _backendSyncCallback != null) {
+        try {
+          await _backendSyncCallback!(langCode);
+        } catch (_) {}
+      }
     } else {
       await prefs.setString('${_prefUserPrefix}guest', langCode);
     }

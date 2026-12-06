@@ -109,19 +109,39 @@ class _SettingsScreenState extends State<SettingsScreen> {
                 border: Border.all(color: AppColors.line),
                 boxShadow: AppTheme.softShadow,
               ),
-              child: SwitchListTile(
-                value: _notificationsEnabled,
-                activeColor: AppColors.terracotta,
-                title: Text(
-                  lang.t('push_notifications'),
-                  style: const TextStyle(fontSize: 14.5, fontWeight: FontWeight.bold, color: AppColors.ink),
-                ),
-                subtitle: Text(
-                  lang.t('push_notifications_sub'),
-                  style: const TextStyle(fontSize: 11.5, color: AppColors.inkSoft),
-                ),
-                secondary: const Icon(Icons.notifications_active_outlined, color: AppColors.brassDark),
-                onChanged: (val) => setState(() => _notificationsEnabled = val),
+              child: Column(
+                children: [
+                  SwitchListTile(
+                    value: _notificationsEnabled,
+                    activeThumbColor: AppColors.terracotta,
+                    title: Text(
+                      lang.t('push_notifications'),
+                      style: const TextStyle(fontSize: 14.5, fontWeight: FontWeight.bold, color: AppColors.ink),
+                    ),
+                    subtitle: Text(
+                      lang.t('push_notifications_sub'),
+                      style: const TextStyle(fontSize: 11.5, color: AppColors.inkSoft),
+                    ),
+                    secondary: const Icon(Icons.notifications_active_outlined, color: AppColors.brassDark),
+                    onChanged: (val) => setState(() => _notificationsEnabled = val),
+                  ),
+                  if (user != null) ...[
+                    const Divider(height: 1, indent: 56, color: AppColors.line),
+                    ListTile(
+                      leading: const Icon(Icons.location_on_outlined, color: AppColors.terracotta),
+                      title: Text(
+                        lang.t('location_settings_title'),
+                        style: const TextStyle(fontSize: 14.5, fontWeight: FontWeight.bold, color: AppColors.ink),
+                      ),
+                      subtitle: Text(
+                        lang.t('manual_location_section_title'),
+                        style: const TextStyle(fontSize: 11.5, color: AppColors.inkSoft),
+                      ),
+                      trailing: const Icon(Icons.chevron_right, color: AppColors.inkSoft),
+                      onTap: () => Navigator.pushNamed(context, '/location-settings'),
+                    ),
+                  ],
+                ],
               ),
             ),
 
@@ -145,11 +165,11 @@ class _SettingsScreenState extends State<SettingsScreen> {
                   ListTile(
                     leading: const Icon(Icons.badge_outlined, color: AppColors.slate),
                     title: Text(
-                      user?.name ?? 'Guest User',
+                      user?.name ?? lang.t('guest_user'),
                       style: const TextStyle(fontSize: 14.5, fontWeight: FontWeight.bold, color: AppColors.ink),
                     ),
                     subtitle: Text(
-                      user?.phone ?? user?.email ?? 'No contact information',
+                      user?.phone ?? user?.email ?? lang.t('no_contact_info'),
                       style: const TextStyle(fontSize: 12, color: AppColors.inkSoft),
                     ),
                   ),

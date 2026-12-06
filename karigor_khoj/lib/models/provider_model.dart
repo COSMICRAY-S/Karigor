@@ -9,12 +9,13 @@ class ProviderModel {
   final bool isVerified;
   final String phone;
   final String bio;
-  final double distance;
-  final double? latitude;
-  final double? longitude;
+  final double? distance;
+  final bool hasCoordinates;
   final int experienceYears;
   final double hourlyRate;
-  final String addressLine;
+  final String division;
+  final String district;
+  final String upazila;
   final String city;
   final String area;
   final String? avatarUrl;
@@ -32,12 +33,13 @@ class ProviderModel {
     required this.isVerified,
     required this.phone,
     required this.bio,
-    required this.distance,
-    this.latitude,
-    this.longitude,
+    this.distance,
+    this.hasCoordinates = false,
     this.experienceYears = 0,
     this.hourlyRate = 0.0,
-    this.addressLine = '',
+    this.division = '',
+    this.district = '',
+    this.upazila = '',
     this.city = '',
     this.area = '',
     this.avatarUrl,
@@ -59,18 +61,15 @@ class ProviderModel {
       isVerified: json['is_verified'] == true || json['is_verified'] == 'true',
       phone: json['phone']?.toString() ?? '',
       bio: json['bio']?.toString() ?? '',
-      distance: double.tryParse('${json['distance']}') ?? 0.0,
-      latitude: json['latitude'] != null
-          ? double.tryParse('${json['latitude']}')
-          : null,
-      longitude: json['longitude'] != null
-          ? double.tryParse('${json['longitude']}')
-          : null,
+      distance: json['distance'] != null ? double.tryParse('${json['distance']}') : null,
+      hasCoordinates: json['has_coordinates'] == true,
       experienceYears: json['experience_years'] is int
           ? json['experience_years']
           : int.tryParse('${json['experience_years']}') ?? 0,
       hourlyRate: double.tryParse('${json['hourly_rate']}') ?? 0.0,
-      addressLine: json['address_line']?.toString() ?? '',
+      division: json['division']?.toString() ?? '',
+      district: json['district']?.toString() ?? '',
+      upazila: json['upazila']?.toString() ?? '',
       city: json['city']?.toString() ?? '',
       area: json['area']?.toString() ?? '',
       avatarUrl: json['avatar_url']?.toString(),
@@ -104,7 +103,20 @@ class ProviderModel {
   }
 
   String get publicLocation {
-    final parts = [area, city].where((s) => s.trim().isNotEmpty).toList();
+    final raw = <String>[
+      if (area.trim().isNotEmpty) area.trim(),
+      if (upazila.trim().isNotEmpty) upazila.trim(),
+      if (district.trim().isNotEmpty)
+        district.trim()
+      else if (city.trim().isNotEmpty)
+        city.trim(),
+      if (division.trim().isNotEmpty) division.trim(),
+    ];
+    final seen = <String>{};
+    final parts = <String>[];
+    for (final p in raw) {
+      if (seen.add(p.toLowerCase())) parts.add(p);
+    }
     return parts.join(', ');
   }
 }

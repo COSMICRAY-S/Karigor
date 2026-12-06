@@ -5,6 +5,7 @@ from django.urls import include, re_path
 from core.utils import OptionalSlashRouter
 
 from .views import (
+    AdministrativeLocationsView,
     KarigorProfileMeView,
     ProfileImageViewSet,
     ProviderDetailView,
@@ -12,6 +13,7 @@ from .views import (
     ProviderLocationUpdateView,
     ProviderProfileUpdateView,
     ProviderStatusUpdateView,
+    ReverseGeocodeView,
     SeekerProfileMeView,
     ServiceCategoryViewSet,
     SkillViewSet,
@@ -25,6 +27,8 @@ router.register(r'locations', UserLocationViewSet, basename='location')
 router.register(r'profile-images', ProfileImageViewSet, basename='profile-image')
 
 urlpatterns = [
+    re_path(r'^locations/administrative/?$', AdministrativeLocationsView.as_view(), name='location-administrative'),
+    re_path(r'^locations/reverse-geocode/?$', ReverseGeocodeView.as_view(), name='location-reverse-geocode'),
     re_path(r'^profiles/seeker/me/?$', SeekerProfileMeView.as_view(), name='seeker-profile-me'),
     re_path(r'^profiles/karigor/me/?$', KarigorProfileMeView.as_view(), name='karigor-profile-me'),
     re_path(r'^providers/?$', ProviderListView.as_view(), name='provider-list'),

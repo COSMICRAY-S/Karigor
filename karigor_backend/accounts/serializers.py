@@ -54,11 +54,16 @@ class UserSerializer(serializers.ModelSerializer):
             return None
         return {
             'id': loc.id,
-            'latitude': loc.latitude,
-            'longitude': loc.longitude,
-            'address': loc.address,
+            'division': loc.division,
+            'district': loc.district,
+            'upazila': loc.upazila,
             'city': loc.city,
             'area': loc.area,
+            'address': loc.address,
+            'latitude': loc.latitude,
+            'longitude': loc.longitude,
+            'is_gps_enabled': loc.is_gps_enabled,
+            'location_source': loc.location_source,
         }
 
 

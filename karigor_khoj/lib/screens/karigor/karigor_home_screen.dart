@@ -1,13 +1,15 @@
 import 'package:flutter/material.dart';
-import 'package:geolocator/geolocator.dart';
 import 'package:provider/provider.dart';
 import '../../models/booking_model.dart';
+import '../../models/location_model.dart';
 import '../../models/provider_model.dart';
 import '../../models/service_request_model.dart';
 import '../../services/api_service.dart';
 import '../../services/auth_provider.dart';
 import '../../services/language_provider.dart';
+import '../../services/location_helper.dart';
 import '../../theme/app_theme.dart';
+import '../../widgets/bangladesh_location_selector.dart';
 import '../../widgets/language_switch_button.dart';
 import '../../widgets/profile_avatar.dart';
 
@@ -27,6 +29,12 @@ class _KarigorHomeScreenState extends State<KarigorHomeScreen> {
 
   final _searchCtrl = TextEditingController();
   String? _selectedCategorySlug;
+  String? _filterDivision;
+  String? _filterDistrict;
+  String? _filterUpazila;
+  bool _useNearbyGps = false;
+  double? _lat;
+  double? _lng;
 
   ProviderModel? _myProfile;
   List<Map<String, dynamic>> _categories = [];
@@ -68,6 +76,12 @@ class _KarigorHomeScreenState extends State<KarigorHomeScreen> {
         statusFilter: 'open,pending',
         isArchived: false,
         category: _selectedCategorySlug,
+        division: _filterDivision,
+        district: _filterDistrict,
+        upazila: _filterUpazila,
+        lat: _useNearbyGps ? _lat : null,
+        lng: _useNearbyGps ? _lng : null,
+        sort: _useNearbyGps ? 'distance' : null,
         search: _searchCtrl.text.trim(),
         pageSize: 30,
       );
@@ -126,30 +140,164 @@ class _KarigorHomeScreenState extends State<KarigorHomeScreen> {
   }
 
   Future<void> _updateGPSLocation() async {
-    final user = context.read<AuthProvider>().currentUser;
+    final auth = context.read<AuthProvider>();
+    final lang = context.read<LanguageProvider>();
+    final user = auth.currentUser;
     if (user == null) return;
     setState(() => _isUpdatingLocation = true);
     try {
-      var perm = await Geolocator.checkPermission();
-      if (perm == LocationPermission.denied) perm = await Geolocator.requestPermission();
-      if (perm == LocationPermission.denied || perm == LocationPermission.deniedForever) {
-        throw Exception('Location permission denied');
-      }
-      final pos = await Geolocator.getCurrentPosition(desiredAccuracy: LocationAccuracy.high);
-      await ApiService.updateLocation(user.id, pos.latitude, pos.longitude);
+      final candidate = await LocationHelper.autoDetectCandidate(lang);
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('GPS location updated!'), backgroundColor: AppColors.success),
-      );
+      setState(() => _isUpdatingLocation = false);
+
+      final decision = await LocationHelper.showConfirmLocationDialog(context, lang, candidate);
+      if (!mounted) return;
+
+      if (decision == DetectedLocationDecision.confirm) {
+        await ApiService.updateUserLocation(
+          division: candidate.division,
+          district: candidate.district,
+          upazila: candidate.upazila,
+          city: candidate.district,
+          area: candidate.area,
+          address: candidate.address,
+          latitude: candidate.latitude,
+          longitude: candidate.longitude,
+          roleContext: user.role,
+          locationSource: 'gps',
+        );
+        await auth.refreshUser();
+        if (!mounted) return;
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text(lang.t('location_saved_msg')), backgroundColor: AppColors.success),
+        );
+        await _loadAllData();
+      } else if (decision == DetectedLocationDecision.editManually) {
+        await Navigator.pushNamed(context, '/location-settings');
+        await _loadAllData();
+      }
     } catch (e) {
       if (mounted) {
+        setState(() => _isUpdatingLocation = false);
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(content: Text(e.toString().replaceAll('Exception: ', '')), backgroundColor: AppColors.danger),
         );
       }
-    } finally {
-      if (mounted) setState(() => _isUpdatingLocation = false);
     }
+  }
+
+  Future<void> _openLocationFilterSheet() async {
+    final lang = context.read<LanguageProvider>();
+    final userLocMap = context.read<AuthProvider>().currentUser?.currentLocation;
+    final savedLoc = userLocMap != null ? UserLocationModel.fromJson(userLocMap) : null;
+
+    String? tempDiv = _filterDivision;
+    String? tempDist = _filterDistrict;
+    String? tempUp = _filterUpazila;
+    bool tempNearby = _useNearbyGps;
+
+    await showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setModalState) => Padding(
+          padding: EdgeInsets.fromLTRB(20, 20, 20, MediaQuery.of(ctx).viewInsets.bottom + 24),
+          child: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Text(
+                  lang.t('filter_by_location_title'),
+                  style: const TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
+                ),
+                const SizedBox(height: 12),
+                if (savedLoc != null && !savedLoc.isEmpty)
+                  OutlinedButton.icon(
+                    onPressed: () {
+                      setModalState(() {
+                        if (savedLoc.division.isNotEmpty) tempDiv = savedLoc.division;
+                        if (savedLoc.district.isNotEmpty) tempDist = savedLoc.district;
+                        if (savedLoc.upazila.isNotEmpty) tempUp = savedLoc.upazila;
+                        if (savedLoc.hasCoordinates) {
+                          _lat = savedLoc.latitude;
+                          _lng = savedLoc.longitude;
+                          tempNearby = true;
+                        }
+                      });
+                    },
+                    icon: const Icon(Icons.bookmark_added_outlined),
+                    label: Text(lang.t('use_my_location_btn')),
+                  ),
+                const SizedBox(height: 12),
+                BangladeshLocationSelector(
+                  division: tempDiv,
+                  district: tempDist,
+                  upazila: tempUp,
+                  showAddressField: false,
+                  allowClearAll: true,
+                  onDivisionChanged: (v) => setModalState(() => tempDiv = v),
+                  onDistrictChanged: (v) => setModalState(() => tempDist = v),
+                  onUpazilaChanged: (v) => setModalState(() => tempUp = v),
+                ),
+                if (savedLoc?.hasCoordinates == true) ...[
+                  const SizedBox(height: 8),
+                  SwitchListTile(
+                    contentPadding: EdgeInsets.zero,
+                    title: Text(lang.t('nearby_gps_toggle')),
+                    value: tempNearby,
+                    onChanged: (v) {
+                      setModalState(() {
+                        tempNearby = v;
+                        _lat = savedLoc!.latitude;
+                        _lng = savedLoc.longitude;
+                      });
+                    },
+                  ),
+                ],
+                const SizedBox(height: 14),
+                Row(
+                  children: [
+                    Expanded(
+                      child: OutlinedButton(
+                        onPressed: () {
+                          Navigator.pop(ctx);
+                          setState(() {
+                            _filterDivision = null;
+                            _filterDistrict = null;
+                            _filterUpazila = null;
+                            _useNearbyGps = false;
+                          });
+                          _loadAllData();
+                        },
+                        child: Text(lang.t('clear_filters_btn')),
+                      ),
+                    ),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      flex: 2,
+                      child: ElevatedButton(
+                        onPressed: () {
+                          Navigator.pop(ctx);
+                          setState(() {
+                            _filterDivision = tempDiv;
+                            _filterDistrict = tempDist;
+                            _filterUpazila = tempUp;
+                            _useNearbyGps = tempNearby && _lat != null && _lng != null;
+                          });
+                          _loadAllData();
+                        },
+                        child: Text(lang.t('apply_filter_btn')),
+                      ),
+                    ),
+                  ],
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
   }
 
   Widget _buildHomeTab(AuthProvider auth) {
@@ -261,27 +409,86 @@ class _KarigorHomeScreenState extends State<KarigorHomeScreen> {
             ),
             const SizedBox(height: 18),
 
-            // Open Feed Search & Category Filter
-            TextField(
-              controller: _searchCtrl,
-              textInputAction: TextInputAction.search,
-              decoration: InputDecoration(
-                hintText: lang.t('search_requests_hint'),
-                prefixIcon: const Icon(Icons.search, color: AppColors.terracotta),
-                suffixIcon: _searchCtrl.text.isNotEmpty
-                    ? IconButton(
-                        icon: const Icon(Icons.clear),
-                        onPressed: () {
-                          _searchCtrl.clear();
+            // Open Feed Search, Location Filter & Category Filter
+            Row(
+              children: [
+                Expanded(
+                  child: TextField(
+                    controller: _searchCtrl,
+                    textInputAction: TextInputAction.search,
+                    decoration: InputDecoration(
+                      hintText: lang.t('search_requests_hint'),
+                      prefixIcon: const Icon(Icons.search, color: AppColors.terracotta),
+                      suffixIcon: _searchCtrl.text.isNotEmpty
+                          ? IconButton(
+                              icon: const Icon(Icons.clear),
+                              onPressed: () {
+                                _searchCtrl.clear();
+                                _loadAllData();
+                              },
+                            )
+                          : null,
+                      filled: true,
+                      fillColor: AppColors.panel,
+                    ),
+                    onSubmitted: (_) => _loadAllData(),
+                  ),
+                ),
+                const SizedBox(width: 8),
+                Material(
+                  color: AppColors.panel,
+                  borderRadius: BorderRadius.circular(14),
+                  child: IconButton(
+                    tooltip: lang.t('filter_by_location_title'),
+                    icon: Icon(
+                      Icons.location_on_outlined,
+                      color: (_filterDivision != null ||
+                              _filterDistrict != null ||
+                              _filterUpazila != null ||
+                              _useNearbyGps)
+                          ? AppColors.terracotta
+                          : AppColors.slate,
+                    ),
+                    onPressed: _openLocationFilterSheet,
+                  ),
+                ),
+              ],
+            ),
+            if (_filterDivision != null || _filterDistrict != null || _filterUpazila != null || _useNearbyGps)
+              Padding(
+                padding: const EdgeInsets.only(top: 6),
+                child: Wrap(
+                  spacing: 6,
+                  runSpacing: 4,
+                  children: [
+                    if (_filterDistrict != null || _filterUpazila != null || _filterDivision != null)
+                      Chip(
+                        label: Text(
+                          [_filterUpazila, _filterDistrict, _filterDivision]
+                              .where((e) => e != null && e.isNotEmpty)
+                              .join(', '),
+                          style: const TextStyle(fontSize: 11),
+                        ),
+                        onDeleted: () {
+                          setState(() {
+                            _filterDivision = null;
+                            _filterDistrict = null;
+                            _filterUpazila = null;
+                          });
                           _loadAllData();
                         },
-                      )
-                    : null,
-                filled: true,
-                fillColor: AppColors.panel,
+                      ),
+                    if (_useNearbyGps)
+                      Chip(
+                        label: Text(lang.t('nearby_gps_toggle'), style: const TextStyle(fontSize: 11)),
+                        onDeleted: () {
+                          setState(() => _useNearbyGps = false);
+                          _loadAllData();
+                        },
+                      ),
+                  ],
+                ),
               ),
-              onSubmitted: (_) => _loadAllData(),
-            ),
             const SizedBox(height: 10),
             if (_categories.isNotEmpty)
               SizedBox(
@@ -413,7 +620,7 @@ class _KarigorHomeScreenState extends State<KarigorHomeScreen> {
                     ),
                     child: Text(
                       alreadyApplied
-                          ? (lang.isEnglish ? 'APPLIED' : 'আবেদন করা হয়েছে')
+                          ? lang.t('applied_badge')
                           : lang.trStatus(sr.status).toUpperCase(),
                       style: TextStyle(
                         fontSize: 10.5,
@@ -609,7 +816,7 @@ class _KarigorHomeScreenState extends State<KarigorHomeScreen> {
             ),
             const SizedBox(height: 18),
             if (_reviews.isEmpty)
-              Text(lang.isEnglish ? 'No reviews yet.' : 'এখনো কোনো রিভিউ নেই।',
+              Text(lang.t('no_reviews_yet'),
                   style: const TextStyle(color: AppColors.inkSoft))
             else
               ..._reviews.map((r) => Container(
@@ -696,13 +903,26 @@ class _KarigorHomeScreenState extends State<KarigorHomeScreen> {
             onPressed: () => Navigator.pushNamed(context, '/edit-profile').then((_) => _loadAllData()),
           ),
           const SizedBox(height: 12),
-          ElevatedButton.icon(
-            style: ElevatedButton.styleFrom(backgroundColor: AppColors.slate, minimumSize: const Size.fromHeight(46)),
-            icon: _isUpdatingLocation
-                ? const SizedBox(width: 16, height: 16, child: CircularProgressIndicator(color: Colors.white, strokeWidth: 2))
-                : const Icon(Icons.my_location, size: 18),
-            label: Text(lang.t('update_gps_btn')),
-            onPressed: _isUpdatingLocation ? null : _updateGPSLocation,
+          Row(
+            children: [
+              Expanded(
+                child: ElevatedButton.icon(
+                  style: ElevatedButton.styleFrom(backgroundColor: AppColors.slate, minimumSize: const Size.fromHeight(46)),
+                  icon: _isUpdatingLocation
+                      ? const SizedBox(width: 16, height: 16, child: CircularProgressIndicator(color: Colors.white, strokeWidth: 2))
+                      : const Icon(Icons.my_location, size: 18),
+                  label: Text(lang.t('auto_detect_btn')),
+                  onPressed: _isUpdatingLocation ? null : _updateGPSLocation,
+                ),
+              ),
+              const SizedBox(width: 8),
+              OutlinedButton.icon(
+                style: OutlinedButton.styleFrom(minimumSize: const Size(0, 46)),
+                onPressed: () => Navigator.pushNamed(context, '/location-settings').then((_) => _loadAllData()),
+                icon: const Icon(Icons.edit_location_alt_outlined, size: 18),
+                label: Text(lang.t('location_settings_title')),
+              ),
+            ],
           ),
           const SizedBox(height: 20),
           Container(

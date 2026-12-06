@@ -210,3 +210,19 @@ flutter run
 - `GET/POST /api/ai/conversations/` & `GET/PATCH/DELETE /api/ai/conversations/<id>/` — Create, list, continue, or delete persistent AI conversations (user-isolated).
 - `POST /api/ai/conversations/<id>/{archive,unarchive}/` — Archive/unarchive AI conversations.
 - `GET/POST /api/ai/conversations/<id>/messages/` & `POST /api/ai/assist` — Send English/Bangla prompts to Gemini with stored conversation context, rate limiting, live provider recommendations, safety tips, and service-request drafting hints.
+
+---
+
+## Phase 6: Location Management & Bangla/English Localization
+
+### 1. Bangladesh Administrative Locations & Auto Detect
+- Offline + backend Bangladesh hierarchy covering all **8 Divisions**, **64 Districts**, and **Upazilas / Metropolitan Thanas** (`GET /api/locations/administrative/`).
+- Dependent **Division → District → Upazila → Area → Optional Detailed Address** selection with strict backend validation.
+- Privacy-first **Auto Detect** (`POST /api/locations/reverse-geocode/` via OpenStreetMap Nominatim + device `geocoding` with offline BD district centroid fallback): reads foreground GPS once on user tap and displays a confirmation dialog before saving.
+- **Privacy Controls**: `UserLocation` allows manual locations without coordinates, `POST /api/locations/clear-gps/` removes coordinates while keeping administrative area, and public endpoints (`ProviderPublicSerializer` and non-participant `ServiceRequestSerializer`) omit private street addresses and raw coordinates.
+- Location filtering (`division`, `district`, `upazila`, `area`, plus optional `lat`/`lng`/`radius`) supported on both `GET /api/providers` and `GET /api/service-requests/`.
+
+### 2. Full Bangla / English Localization & Cross-Device Sync
+- Separate translation resources (`lib/l10n/translations_en.dart`, `lib/l10n/translations_bn.dart`) paired with `flutter_localizations` + `intl` delegates (`en` and `bn`).
+- Instant UI language switching preserving user names, bios, service requests, chat logs, and AI conversation history.
+- Cross-device persistence via `User.preferred_language` (`PATCH /api/auth/me` & `LanguageProvider.onUserChanged`), restoring the user's saved language after logout/login or new-device login.

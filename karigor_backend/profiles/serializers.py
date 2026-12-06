@@ -2,6 +2,7 @@
 
 from rest_framework import serializers
 
+from .bangladesh_locations import normalize_admin_location
 from .models import (
     KarigorProfile,
     KarigorSkill,
@@ -68,16 +69,65 @@ class UserLocationSerializer(serializers.ModelSerializer):
             'id',
             'role_context',
             'label',
+            'division',
+            'district',
+            'upazila',
             'address',
             'city',
             'area',
             'latitude',
             'longitude',
+            'is_gps_enabled',
+            'location_source',
             'is_current',
             'created_at',
             'updated_at',
         ]
         read_only_fields = ['id', 'created_at', 'updated_at']
+
+    def validate(self, attrs):
+        instance = getattr(self, 'instance', None)
+        div = attrs.get('division', instance.division if instance else '')
+        dist = attrs.get('district', instance.district if instance else '')
+        up = attrs.get('upazila', instance.upazila if instance else '')
+
+        norm_div, norm_dist, norm_up = normalize_admin_location(
+            division=div,
+            district=dist,
+            upazila=up,
+        )
+        if 'division' in attrs or norm_div:
+            attrs['division'] = norm_div
+        if 'district' in attrs or norm_dist:
+            attrs['district'] = norm_dist
+        if 'upazila' in attrs or norm_up:
+            attrs['upazila'] = norm_up
+
+        lat = attrs.get('latitude', instance.latitude if instance else None)
+        lng = attrs.get('longitude', instance.longitude if instance else None)
+        if (lat is None) != (lng is None):
+            raise serializers.ValidationError(
+                {'location': 'Both latitude and longitude are required when saving coordinates.'}
+            )
+
+        city = attrs.get('city', instance.city if instance else '')
+        area = attrs.get('area', instance.area if instance else '')
+        if not city and norm_dist:
+            attrs['city'] = norm_dist
+            city = norm_dist
+
+        has_admin = any([norm_div, norm_dist, norm_up, city.strip(), area.strip()])
+        has_coords = lat is not None and lng is not None
+        if not has_admin and not has_coords:
+            raise serializers.ValidationError(
+                {'location': 'Provide administrative location fields or GPS coordinates.'}
+            )
+
+        if has_coords and 'is_gps_enabled' not in attrs:
+            attrs['is_gps_enabled'] = True
+        if has_coords and 'location_source' not in attrs:
+            attrs['location_source'] = 'gps'
+        return attrs
 
 
 class SeekerProfileSerializer(serializers.ModelSerializer):
@@ -100,6 +150,9 @@ class SeekerProfileSerializer(serializers.ModelSerializer):
             'display_name',
             'bio',
             'address_line',
+            'division',
+            'district',
+            'upazila',
             'city',
             'area',
             'preferred_payment_method',
@@ -147,6 +200,19 @@ class SeekerProfileSerializer(serializers.ModelSerializer):
             user.save(update_fields=update_user_fields + ['updated_at'])
         return super().update(instance, validated_data)
 
+    def validate(self, attrs):
+        if any(k in attrs for k in ('division', 'district', 'upazila')):
+            div = attrs.get('division', self.instance.division if self.instance else '')
+            dist = attrs.get('district', self.instance.district if self.instance else '')
+            up = attrs.get('upazila', self.instance.upazila if self.instance else '')
+            nd, ndist, nup = normalize_admin_location(division=div, district=dist, upazila=up)
+            attrs['division'] = nd
+            attrs['district'] = ndist
+            attrs['upazila'] = nup
+            if not attrs.get('city') and ndist:
+                attrs['city'] = ndist
+        return attrs
+
 
 class KarigorProfileUpdateSerializer(serializers.ModelSerializer):
     name = serializers.CharField(max_length=255, required=False, write_only=True)
@@ -170,6 +236,9 @@ class KarigorProfileUpdateSerializer(serializers.ModelSerializer):
             'service_category',
             'bio',
             'address_line',
+            'division',
+            'district',
+            'upazila',
             'city',
             'area',
             'experience_years',
@@ -179,6 +248,19 @@ class KarigorProfileUpdateSerializer(serializers.ModelSerializer):
             'is_profile_complete',
             'skill_ids',
         ]
+
+    def validate(self, attrs):
+        if any(k in attrs for k in ('division', 'district', 'upazila')):
+            div = attrs.get('division', self.instance.division if self.instance else '')
+            dist = attrs.get('district', self.instance.district if self.instance else '')
+            up = attrs.get('upazila', self.instance.upazila if self.instance else '')
+            nd, ndist, nup = normalize_admin_location(division=div, district=dist, upazila=up)
+            attrs['division'] = nd
+            attrs['district'] = ndist
+            attrs['upazila'] = nup
+            if not attrs.get('city') and ndist:
+                attrs['city'] = ndist
+        return attrs
 
 
 class ProviderPublicSerializer(serializers.ModelSerializer):
@@ -191,6 +273,7 @@ class ProviderPublicSerializer(serializers.ModelSerializer):
     primary_category_detail = ServiceCategorySerializer(source='primary_category', read_only=True)
     skills_detail = KarigorSkillSerializer(source='karigor_skills', many=True, read_only=True)
     distance = serializers.SerializerMethodField()
+    has_coordinates = serializers.SerializerMethodField()
     avatar_url = serializers.SerializerMethodField()
     portfolio_images = serializers.SerializerMethodField()
 
@@ -216,17 +299,25 @@ class ProviderPublicSerializer(serializers.ModelSerializer):
             'experience_years',
             'hourly_rate',
             'service_radius_km',
+            'division',
+            'district',
+            'upazila',
             'city',
             'area',
-            'latitude',
-            'longitude',
+            'has_coordinates',
             'distance',
             'avatar_url',
             'portfolio_images',
         ]
 
-    def get_distance(self, obj) -> float:
-        return round(float(getattr(obj, '_computed_distance', 0.0)), 2)
+    def get_has_coordinates(self, obj) -> bool:
+        return obj.latitude is not None and obj.longitude is not None
+
+    def get_distance(self, obj) -> float | None:
+        dist = getattr(obj, '_computed_distance', None)
+        if dist is None:
+            return None
+        return round(float(dist), 2)
 
     def get_avatar_url(self, obj):
         request = self.context.get('request')
@@ -267,4 +358,6 @@ class KarigorOwnerSerializer(ProviderPublicSerializer):
             'phone',
             'email',
             'address_line',
+            'latitude',
+            'longitude',
         ]

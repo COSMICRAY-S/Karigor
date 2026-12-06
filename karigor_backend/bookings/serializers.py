@@ -3,6 +3,7 @@
 from rest_framework import serializers
 
 from messaging.models import Conversation
+from profiles.bangladesh_locations import normalize_admin_location
 
 from .models import (
     Booking,
@@ -133,6 +134,9 @@ class ServiceApplicationCreateSerializer(serializers.Serializer):
 class ServiceRequestSerializer(serializers.ModelSerializer):
     seeker_name = serializers.CharField(source='seeker.name', read_only=True)
     seeker_avatar_url = serializers.SerializerMethodField()
+    seeker_division = serializers.SerializerMethodField()
+    seeker_district = serializers.SerializerMethodField()
+    seeker_upazila = serializers.SerializerMethodField()
     seeker_city = serializers.SerializerMethodField()
     seeker_area = serializers.SerializerMethodField()
     category_name_en = serializers.CharField(source='category.name_en', read_only=True)
@@ -146,6 +150,7 @@ class ServiceRequestSerializer(serializers.ModelSerializer):
     my_application = serializers.SerializerMethodField()
     active_booking_id = serializers.SerializerMethodField()
     conversation_id = serializers.SerializerMethodField()
+    distance = serializers.SerializerMethodField()
 
     class Meta:
         model = ServiceRequest
@@ -154,6 +159,9 @@ class ServiceRequestSerializer(serializers.ModelSerializer):
             'seeker',
             'seeker_name',
             'seeker_avatar_url',
+            'seeker_division',
+            'seeker_district',
+            'seeker_upazila',
             'seeker_city',
             'seeker_area',
             'category',
@@ -170,10 +178,14 @@ class ServiceRequestSerializer(serializers.ModelSerializer):
             'title',
             'description',
             'address',
+            'division',
+            'district',
+            'upazila',
             'city',
             'area',
             'latitude',
             'longitude',
+            'distance',
             'budget_amount',
             'preferred_time',
             'status',
@@ -205,6 +217,18 @@ class ServiceRequestSerializer(serializers.ModelSerializer):
     def get_seeker_avatar_url(self, obj):
         return _get_user_avatar_url(obj.seeker, self.context.get('request'))
 
+    def get_seeker_division(self, obj):
+        sp = getattr(obj.seeker, 'seeker_profile', None)
+        return (sp.division if sp else '') or obj.division
+
+    def get_seeker_district(self, obj):
+        sp = getattr(obj.seeker, 'seeker_profile', None)
+        return (sp.district if sp else '') or obj.district
+
+    def get_seeker_upazila(self, obj):
+        sp = getattr(obj.seeker, 'seeker_profile', None)
+        return (sp.upazila if sp else '') or obj.upazila
+
     def get_seeker_city(self, obj):
         sp = getattr(obj.seeker, 'seeker_profile', None)
         return (sp.city if sp else '') or obj.city
@@ -212,6 +236,52 @@ class ServiceRequestSerializer(serializers.ModelSerializer):
     def get_seeker_area(self, obj):
         sp = getattr(obj.seeker, 'seeker_profile', None)
         return (sp.area if sp else '') or obj.area
+
+    def get_distance(self, obj):
+        dist = getattr(obj, '_computed_distance', None)
+        if dist is None:
+            return None
+        return round(float(dist), 2)
+
+    def validate(self, attrs):
+        if any(k in attrs for k in ('division', 'district', 'upazila')):
+            div = attrs.get('division', self.instance.division if self.instance else '')
+            dist = attrs.get('district', self.instance.district if self.instance else '')
+            up = attrs.get('upazila', self.instance.upazila if self.instance else '')
+            nd, ndist, nup = normalize_admin_location(division=div, district=dist, upazila=up)
+            attrs['division'] = nd
+            attrs['district'] = ndist
+            attrs['upazila'] = nup
+            if not attrs.get('city') and ndist:
+                attrs['city'] = ndist
+        lat = attrs.get('latitude')
+        lng = attrs.get('longitude')
+        if (lat is not None and not (-90 <= float(lat) <= 90)) or (
+            lng is not None and not (-180 <= float(lng) <= 180)
+        ):
+            raise serializers.ValidationError({'location': 'Invalid coordinates.'})
+        return attrs
+
+    def to_representation(self, instance):
+        data = super().to_representation(instance)
+        request = self.context.get('request')
+        user = getattr(request, 'user', None)
+        can_view_exact = bool(
+            user
+            and user.is_authenticated
+            and (
+                user.is_staff
+                or user.id == instance.seeker_id
+                or user.id == instance.selected_karigor_id
+                or user.id == instance.target_karigor_id
+            )
+        )
+        if not can_view_exact:
+            # Protect exact street address and private home coordinates before booking confirmation
+            data['address'] = ''
+            data['latitude'] = None
+            data['longitude'] = None
+        return data
 
     def get_selected_karigor_avatar_url(self, obj):
         return _get_user_avatar_url(obj.selected_karigor, self.context.get('request'))

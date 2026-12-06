@@ -19,6 +19,7 @@ import 'screens/marketplace/service_request_detail_screen.dart';
 import 'screens/marketplace/service_request_form_screen.dart';
 import 'screens/profile/edit_profile_screen.dart';
 import 'screens/profile/profile_screen.dart';
+import 'screens/location/location_settings_screen.dart';
 import 'screens/settings_screen.dart';
 
 class AppRouter {
@@ -38,6 +39,8 @@ class AppRouter {
         return MaterialPageRoute(builder: (_) => RegisterScreen(role: role));
       case '/settings':
         return MaterialPageRoute(builder: (_) => const SettingsScreen());
+      case '/location-settings':
+        return MaterialPageRoute(builder: (_) => const LocationSettingsScreen());
       case '/seeker-home':
         return MaterialPageRoute(builder: (_) => const SeekerHomeScreen());
       case '/search':

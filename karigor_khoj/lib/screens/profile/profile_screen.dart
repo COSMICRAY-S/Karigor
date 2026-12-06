@@ -98,6 +98,12 @@ class ProfileScreen extends StatelessWidget {
             ),
             const SizedBox(height: 12),
             OutlinedButton.icon(
+              onPressed: () => Navigator.pushNamed(context, '/location-settings'),
+              icon: const Icon(Icons.location_on_outlined),
+              label: Text(lang.t('location_settings_title')),
+            ),
+            const SizedBox(height: 12),
+            OutlinedButton.icon(
               onPressed: auth.isLoading
                   ? null
                   : () async {

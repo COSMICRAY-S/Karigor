@@ -113,7 +113,7 @@ class _BookingDetailScreenState extends State<BookingDetailScreen> {
                 controller: commentCtrl,
                 maxLines: 3,
                 decoration: InputDecoration(
-                  hintText: lang.isEnglish ? 'Share your feedback...' : 'আপনার মতামত লিখুন...',
+                  hintText: lang.t('share_feedback_hint'),
                 ),
               ),
             ],

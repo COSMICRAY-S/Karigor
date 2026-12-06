@@ -45,5 +45,11 @@
 	<true/>
 	<key>UIApplicationSupportsIndirectInputEvents</key>
 	<true/>
+	<key>NSLocationWhenInUseUsageDescription</key>
+	<string>Karigor Khoj uses your location only when you tap Auto Detect to help fill your area or find nearby Karigors.</string>
+	<key>NSPhotoLibraryUsageDescription</key>
+	<string>Karigor Khoj uses your photo library only when you choose a profile picture or service request photo.</string>
+	<key>NSCameraUsageDescription</key>
+	<string>Karigor Khoj uses the camera only when you choose to take a profile or service request photo.</string>
 </dict>
 </plist>

@@ -142,11 +142,11 @@ class ProviderCard extends StatelessWidget {
                         ),
                       ],
                       const Spacer(),
-                      if (provider.distance > 0) ...[
+                      if (provider.distance != null) ...[
                         const Icon(Icons.location_on_outlined, size: 14, color: AppColors.inkSoft),
                         const SizedBox(width: 2),
                         Text(
-                          '${provider.distance.toStringAsFixed(1)} ${lang.t('km_away')}',
+                          '${provider.distance!.toStringAsFixed(1)} ${lang.t('km_away')}',
                           style: const TextStyle(color: AppColors.inkSoft, fontSize: 11.5),
                         ),
                       ] else if (provider.publicLocation.isNotEmpty) ...[

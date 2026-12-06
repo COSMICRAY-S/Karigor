@@ -170,3 +170,20 @@ No additional manual setup required for Phase 4.
 2. **Exact location:** Production server environment (`karigor_backend/.env`) and reverse proxy config (forwarding `Upgrade` and `Connection` headers for `wss://`).
 3. **Exact steps:** Install `channels-redis` and set `REDIS_URL=redis://127.0.0.1:6379/0` in `karigor_backend/.env`.
 4. **Expected result:** WebSocket chat and inbox events broadcast cleanly across all ASGI workers.
+
+---
+
+## Phase 6: Location Management & Bangla/English Localization
+
+**Status:** Completed
+
+**No additional manual setup required for Phase 6.** No paid geocoding API key or new external dashboard configuration is needed (reverse geocoding uses OpenStreetMap Nominatim on the Django backend plus device `geocoding` with an offline Bangladesh district fallback).
+
+- **Automated in Phase 6:**
+  - Applied database migrations `profiles/migrations/0004_karigorprofile_district_karigorprofile_division_and_more.py` and `bookings/migrations/0003_servicerequest_district_servicerequest_division_and_more.py` (automatically executed by `setup.ps1`, `setup.sh`, and `python manage.py migrate`).
+  - Added local + backend Bangladesh administrative location hierarchies (all 8 divisions, 64 districts, and upazilas/thanas) so manual selection works offline without external APIs.
+  - Added Flutter `flutter_localizations` + `intl` delegates in `karigor_khoj/pubspec.yaml` (fetched automatically via `flutter pub get` in `setup.ps1`/`setup.sh`) alongside separate English/Bangla translation files and cross-device backend `preferred_language` sync (`PATCH /api/auth/me`).
+  - Updated `karigor_khoj/ios/Runner/Info.plist` with foreground `NSLocationWhenInUseUsageDescription`, `NSPhotoLibraryUsageDescription`, and `NSCameraUsageDescription` keys (no background location permission is requested).
+
+- **Runtime User Action Only (Not Setup):**
+  - When a user taps **Auto Detect Location** inside Location Settings, Profile Edit, Home, or Service Request creation, Android/iOS will prompt once for foreground location access (`ACCESS_FINE_LOCATION` / `NSLocationWhenInUseUsageDescription`) so GPS coordinates can be read and shown in a confirmation dialog before saving. If denied or offline, manual Division → District → Upazila → Area selection works without any permissions.
