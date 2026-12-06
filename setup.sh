@@ -54,9 +54,31 @@ else
     echo "[3/6] Appending generated DJANGO_SECRET_KEY to existing .env..."
     GEN_KEY="$("$VENV_PYTHON" -c "import secrets; print(secrets.token_urlsafe(50))")"
     printf "\nDJANGO_SECRET_KEY=%s\n" "$GEN_KEY" >> "$ENV_FILE"
-  else
-    echo "[3/6] karigor_backend/.env already configured."
   fi
+  "$VENV_PYTHON" -c "
+from pathlib import Path
+p = Path('$ENV_FILE')
+text = p.read_text()
+defaults = [
+    ('DJANGO_DEBUG', 'DJANGO_DEBUG=True'),
+    ('DJANGO_ALLOWED_HOSTS', 'DJANGO_ALLOWED_HOSTS=localhost,127.0.0.1,10.0.2.2,*'),
+    ('GEMINI_API_KEY', 'GEMINI_API_KEY='),
+    ('GEMINI_MODEL', 'GEMINI_MODEL=gemini-2.5-flash'),
+    ('GEMINI_TIMEOUT_MS', 'GEMINI_TIMEOUT_MS=25000'),
+    ('AI_RATE_LIMIT_PER_MINUTE', 'AI_RATE_LIMIT_PER_MINUTE=20'),
+]
+added = []
+existing_keys = {line.split('=', 1)[0].strip() for line in text.splitlines() if '=' in line and not line.lstrip().startswith('#')}
+for key, line in defaults:
+    if key not in existing_keys:
+        added.append(line)
+if added:
+    suffix = '' if text.endswith('\n') or not text else '\n'
+    p.write_text(text + suffix + '\n'.join(added) + '\n')
+    print('[3/6] Added missing default Django/Gemini keys to existing .env.')
+else:
+    print('[3/6] karigor_backend/.env already configured.')
+"
 fi
 
 # 5. Optional PostgreSQL DB creation if DB_ENGINE=postgresql is active
@@ -90,4 +112,4 @@ else
   echo "[6/6] Flutter SDK not found on PATH; skipped flutter pub get."
 fi
 
-echo "=== Setup complete! Start backend with: cd karigor_backend && ./venv/bin/python manage.py runserver 0.0.0.0:8000 ==="
+echo "=== Setup complete! Start ASGI server (HTTP + WebSockets) with: cd karigor_backend && ./venv/bin/daphne -b 0.0.0.0 -p 8000 config.asgi:application ==="

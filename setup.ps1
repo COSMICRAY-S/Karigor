@@ -56,10 +56,29 @@ if (-not (Test-Path $EnvFile)) {
     Set-Content -Path $EnvFile -Value $Content -Encoding UTF8
 } else {
     $ExistingEnv = Get-Content $EnvFile -Raw
+    $Updated = $false
     if ($ExistingEnv -notmatch '(?m)^DJANGO_SECRET_KEY=') {
         Write-Host '[3/6] Appending generated DJANGO_SECRET_KEY to existing .env...' -ForegroundColor Yellow
         $GeneratedKey = & $VenvPython -c "import secrets; print(secrets.token_urlsafe(50))"
         Add-Content -Path $EnvFile -Value "`nDJANGO_SECRET_KEY=$GeneratedKey"
+        $Updated = $true
+    }
+    $DefaultEntries = @(
+        @{ Key = 'DJANGO_DEBUG'; Line = 'DJANGO_DEBUG=True' },
+        @{ Key = 'DJANGO_ALLOWED_HOSTS'; Line = 'DJANGO_ALLOWED_HOSTS=localhost,127.0.0.1,10.0.2.2,*' },
+        @{ Key = 'GEMINI_API_KEY'; Line = 'GEMINI_API_KEY=' },
+        @{ Key = 'GEMINI_MODEL'; Line = 'GEMINI_MODEL=gemini-2.5-flash' },
+        @{ Key = 'GEMINI_TIMEOUT_MS'; Line = 'GEMINI_TIMEOUT_MS=25000' },
+        @{ Key = 'AI_RATE_LIMIT_PER_MINUTE'; Line = 'AI_RATE_LIMIT_PER_MINUTE=20' }
+    )
+    foreach ($entry in $DefaultEntries) {
+        if ($ExistingEnv -notmatch "(?m)^$($entry.Key)=") {
+            Add-Content -Path $EnvFile -Value $entry.Line
+            $Updated = $true
+        }
+    }
+    if ($Updated) {
+        Write-Host '[3/6] Added missing default Django/Gemini keys to existing .env.' -ForegroundColor Yellow
     } else {
         Write-Host '[3/6] karigor_backend/.env already configured.' -ForegroundColor Green
     }
@@ -102,4 +121,4 @@ if (Get-Command flutter -ErrorAction SilentlyContinue) {
     Write-Host '[6/6] Flutter SDK not found on PATH; skipped flutter pub get.' -ForegroundColor DarkYellow
 }
 
-Write-Host '=== Setup complete! Start backend with: cd karigor_backend; .\venv\Scripts\python.exe manage.py runserver 0.0.0.0:8000 ===' -ForegroundColor Green
+Write-Host '=== Setup complete! Start ASGI server (HTTP + WebSockets) with: cd karigor_backend; .\venv\Scripts\daphne.exe -b 0.0.0.0 -p 8000 config.asgi:application ===' -ForegroundColor Green

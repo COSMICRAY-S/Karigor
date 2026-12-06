@@ -126,11 +126,14 @@ DATABASE_URL=postgresql://postgres:YOUR_PASSWORD@localhost:5432/karigor_khoj
 
 *(Omit `DB_ENGINE=postgresql` to run with local SQLite `db.sqlite3` during offline development.)*
 
-Apply migrations and start the Django server:
+Apply migrations and start the ASGI server (supports both HTTP REST APIs and Phase 5 WebSockets):
 
 ```bash
 python manage.py migrate
-python manage.py runserver 0.0.0.0:8000
+# Windows PowerShell:
+.\venv\Scripts\daphne.exe -b 0.0.0.0 -p 8000 config.asgi:application
+# macOS/Linux:
+# ./venv/bin/daphne -b 0.0.0.0 -p 8000 config.asgi:application
 ```
 
 API health check: `http://localhost:8000/` | OpenAPI docs: `http://localhost:8000/api/docs/`
