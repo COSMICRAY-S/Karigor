@@ -268,8 +268,8 @@ else:
 
 # Google Gemini AI Configuration (server-side only)
 GEMINI_API_KEY = os.getenv('GEMINI_API_KEY', '').strip()
-GEMINI_MODEL = os.getenv('GEMINI_MODEL', 'gemini-2.5-flash').strip()
-GEMINI_TIMEOUT_MS = int(os.getenv('GEMINI_TIMEOUT_MS', '25000'))
+GEMINI_MODEL = os.getenv('GEMINI_MODEL', 'gemini-3.5-flash-lite').strip()
+GEMINI_TIMEOUT_MS = int(os.getenv('GEMINI_TIMEOUT_MS', '15000'))
 AI_MAX_PROMPT_CHARS = int(os.getenv('AI_MAX_PROMPT_CHARS', '2000'))
 AI_RATE_LIMIT_PER_MINUTE = int(os.getenv('AI_RATE_LIMIT_PER_MINUTE', '20'))
 

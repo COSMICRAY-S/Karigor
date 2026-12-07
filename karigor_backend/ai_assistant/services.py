@@ -6,6 +6,7 @@ import logging
 import re
 import time
 
+import httpx2
 from django.conf import settings
 from django.db import transaction
 from django.utils import timezone
@@ -61,6 +62,18 @@ class GeminiQuotaExceeded(APIException):
     status_code = http_status.HTTP_429_TOO_MANY_REQUESTS
     default_detail = 'AI quota limit exceeded. Please try again later.'
     default_code = 'gemini_quota_exceeded'
+
+
+class GeminiGatewayTimeout(APIException):
+    status_code = http_status.HTTP_504_GATEWAY_TIMEOUT
+    default_detail = {
+        'error_code': 'gemini_timeout',
+        'error': (
+            'Gemini took too long to respond. Please retry shortly; '
+            'this message was not saved to chat history.'
+        ),
+    }
+    default_code = 'gemini_timeout'
 
 
 class AIAssistantService:
@@ -165,14 +178,16 @@ class AIAssistantService:
                 }
             )
 
-        timeout_ms = int(getattr(settings, 'GEMINI_TIMEOUT_MS', 25000))
+        timeout_ms = int(getattr(settings, 'GEMINI_TIMEOUT_MS', 15000))
         client = genai.Client(
             api_key=api_key,
-            http_options=types.HttpOptions(timeout=timeout_ms),
+            http_options=types.HttpOptions(
+                timeout=timeout_ms,
+                retry_options=types.HttpRetryOptions(attempts=1),
+            ),
         )
         config = types.GenerateContentConfig(
             system_instruction=system_instruction,
-            temperature=0.4,
             max_output_tokens=700,
         )
 
@@ -203,17 +218,39 @@ class AIAssistantService:
                             'error': 'Gemini API quota limit reached. Please try again later.',
                         }
                     ) from exc
+                if code == 408:
+                    last_exc = exc
+                    logger.warning('Gemini request timed out (status=%s)', code)
+                    if attempt == 0:
+                        time.sleep(0.5 * (2 ** attempt))
+                        continue
+                    raise GeminiGatewayTimeout() from exc
                 raise GeminiServiceUnavailable(
                     detail={
                         'error_code': 'gemini_client_error',
-                        'error': 'Gemini AI could not process the request. Check GEMINI_API_KEY / GEMINI_MODEL configuration.',
+                        'error': (
+                            'Gemini rejected the request. Check the API key, model access, '
+                            'and request configuration.'
+                        ),
                     }
                 ) from exc
-            except (genai_errors.ServerError, TimeoutError, ConnectionError) as exc:
+            except (
+                genai_errors.ServerError,
+                httpx2.TimeoutException,
+                httpx2.NetworkError,
+                TimeoutError,
+                ConnectionError,
+            ) as exc:
                 last_exc = exc
-                logger.warning('Transient Gemini error on attempt %d: %s', attempt + 1, type(exc).__name__)
+                code = getattr(exc, 'code', None)
+                logger.warning(
+                    'Transient Gemini error on attempt %d (type=%s, status=%s)',
+                    attempt + 1,
+                    type(exc).__name__,
+                    code,
+                )
                 if attempt == 0:
-                    time.sleep(0.6)
+                    time.sleep(0.5 * (2 ** attempt))
                     continue
             except GeminiServiceUnavailable:
                 raise
@@ -222,10 +259,18 @@ class AIAssistantService:
                 logger.warning('Unexpected Gemini SDK error: %s', type(exc).__name__)
                 break
 
+        if isinstance(last_exc, (httpx2.TimeoutException, TimeoutError)) or getattr(
+            last_exc, 'code', None
+        ) in (408, 504):
+            raise GeminiGatewayTimeout() from last_exc
+
         raise GeminiServiceUnavailable(
             detail={
                 'error_code': 'gemini_request_failed',
-                'error': 'Temporary failure communicating with Gemini AI. Please retry shortly.',
+                'error': (
+                    'Gemini is temporarily unavailable after a network or server error. '
+                    'Please retry shortly; this message was not saved to chat history.'
+                ),
             }
         ) from last_exc
 
@@ -283,7 +328,10 @@ class AIAssistantService:
             contents.append(types.Content(role=role, parts=[types.Part.from_text(text=msg.content)]))
         contents.append(types.Content(role='user', parts=[types.Part.from_text(text=cleaned)]))
 
-        model_name = getattr(settings, 'GEMINI_MODEL', 'gemini-2.5-flash') or 'gemini-2.5-flash'
+        model_name = (
+            getattr(settings, 'GEMINI_MODEL', 'gemini-3.5-flash-lite')
+            or 'gemini-3.5-flash-lite'
+        )
         system_instruction = cls._build_system_instruction(
             lang=lang, category=category, matched=matched
         )

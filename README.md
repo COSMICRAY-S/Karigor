@@ -95,6 +95,8 @@
 - **Linux / macOS:** `chmod +x setup.sh && ./setup.sh`
 
 ### Manual Local Run
+> **Use Django/Daphne for the Flutter app.** The legacy `karigor_backend/server.js` Express prototype (default port 3000) is not the DRF API and does not implement the current Flutter auth contract. Confirm the Django service is reachable at `http://localhost:8000/api/health/` and reports `"database": "ok"` before testing authentication.
+
 1. **Start Django ASGI (HTTP + WebSockets):**
    ```powershell
    cd karigor_backend

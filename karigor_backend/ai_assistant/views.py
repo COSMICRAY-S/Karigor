@@ -46,7 +46,7 @@ class AIConversationViewSet(viewsets.ModelViewSet):
         serializer.save(
             user=self.request.user,
             language=lang,
-            model_name=getattr(settings, 'GEMINI_MODEL', 'gemini-2.5-flash'),
+            model_name=getattr(settings, 'GEMINI_MODEL', 'gemini-3.5-flash-lite'),
         )
 
     @action(detail=True, methods=['post'])
@@ -132,7 +132,7 @@ class AIAssistView(APIView):
                 user=request.user,
                 language=request.data.get('language')
                 or getattr(request.user, 'preferred_language', 'en'),
-                model_name=getattr(settings, 'GEMINI_MODEL', 'gemini-2.5-flash'),
+                model_name=getattr(settings, 'GEMINI_MODEL', 'gemini-3.5-flash-lite'),
             )
 
         lat, lng = _parse_geo(request)
@@ -169,6 +169,6 @@ class AIStatusView(APIView):
         return Response(
             {
                 'configured': AIAssistantService.is_configured(),
-                'model': getattr(settings, 'GEMINI_MODEL', 'gemini-2.5-flash'),
+                'model': getattr(settings, 'GEMINI_MODEL', 'gemini-3.5-flash-lite'),
             }
         )

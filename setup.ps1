@@ -67,8 +67,8 @@ if (-not (Test-Path $EnvFile)) {
         @{ Key = 'DJANGO_DEBUG'; Line = 'DJANGO_DEBUG=True' },
         @{ Key = 'DJANGO_ALLOWED_HOSTS'; Line = 'DJANGO_ALLOWED_HOSTS=localhost,127.0.0.1,10.0.2.2,*' },
         @{ Key = 'GEMINI_API_KEY'; Line = 'GEMINI_API_KEY=' },
-        @{ Key = 'GEMINI_MODEL'; Line = 'GEMINI_MODEL=gemini-2.5-flash' },
-        @{ Key = 'GEMINI_TIMEOUT_MS'; Line = 'GEMINI_TIMEOUT_MS=25000' },
+        @{ Key = 'GEMINI_MODEL'; Line = 'GEMINI_MODEL=gemini-3.5-flash-lite' },
+        @{ Key = 'GEMINI_TIMEOUT_MS'; Line = 'GEMINI_TIMEOUT_MS=15000' },
         @{ Key = 'AI_RATE_LIMIT_PER_MINUTE'; Line = 'AI_RATE_LIMIT_PER_MINUTE=20' }
     )
     foreach ($entry in $DefaultEntries) {

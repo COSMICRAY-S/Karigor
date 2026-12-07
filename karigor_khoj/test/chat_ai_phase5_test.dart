@@ -58,7 +58,7 @@ void main() {
       'id': 5,
       'title': 'Gas Line Check',
       'language': 'bn',
-      'model_name': 'gemini-2.5-flash',
+      'model_name': 'gemini-3.5-flash-lite',
       'is_archived': false,
       'last_message_preview': 'গ্যাসের গন্ধ পেলে...',
       'message_count': 2,
@@ -75,7 +75,7 @@ void main() {
       'content': 'Please turn off the stove valve immediately.',
       'detected_category_slug': 'gas',
       'safety_tip': 'Open all windows.',
-      'model_used': 'gemini-2.5-flash',
+      'model_used': 'gemini-3.5-flash-lite',
       'suggested_request_title': 'Gas Line Service Needed',
       'recommended_providers': [
         {

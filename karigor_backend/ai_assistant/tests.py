@@ -3,6 +3,7 @@
 from types import SimpleNamespace
 from unittest.mock import MagicMock, patch
 
+import httpx2
 from django.test import override_settings
 from google.genai import errors as genai_errors
 from rest_framework import status
@@ -53,7 +54,7 @@ class AIAssistantAPITests(APITestCase):
         self.assertEqual(st.status_code, status.HTTP_200_OK)
         self.assertFalse(st.data['configured'])
 
-    @override_settings(GEMINI_API_KEY='test-gemini-key', GEMINI_MODEL='gemini-2.5-flash')
+    @override_settings(GEMINI_API_KEY='test-gemini-key', GEMINI_MODEL='gemini-3.5-flash-lite')
     @patch('ai_assistant.services.genai.Client')
     def test_gemini_conversation_persistence_continuation_archive_delete_and_isolation(self, mock_client_cls):
         mock_client = _mock_genai_client('আপনার গ্যাস লাইন সমস্যার জন্য প্রথমে চুলা ও মেইন ভালভ বন্ধ করুন।')
@@ -79,7 +80,7 @@ class AIAssistantAPITests(APITestCase):
         self.assertEqual(res1.status_code, status.HTTP_201_CREATED)
         self.assertEqual(res1.data['assistant_message']['detected_category_slug'], 'gas')
         self.assertEqual(res1.data['assistant_message']['extracted_budget'], '800.00')
-        self.assertEqual(res1.data['assistant_message']['model_used'], 'gemini-2.5-flash')
+        self.assertEqual(res1.data['assistant_message']['model_used'], 'gemini-3.5-flash-lite')
         self.assertEqual(len(res1.data['matched_providers']), 1)
         self.assertEqual(res1.data['matched_providers'][0]['id'], self.karigor['user']['id'])
         self.assertEqual(AIMessage.objects.filter(conversation_id=conv_id).count(), 2)
@@ -151,13 +152,28 @@ class AIAssistantAPITests(APITestCase):
             status.HTTP_400_BAD_REQUEST,
         )
 
-        # Gemini ServerError -> 503 and does not save fake response
+        # A provider deadline failure is retried once and does not save a user message.
         client = MagicMock()
-        client.models.generate_content.side_effect = genai_errors.ServerError(503, {'message': 'unavailable'}, None)
+        client.models.generate_content.side_effect = genai_errors.ServerError(
+            504, {'message': 'deadline exceeded'}, None
+        )
         mock_client_cls.return_value = client
         err_res = self.client.post('/api/ai/assist', {'prompt': 'Need plumber'}, format='json')
-        self.assertEqual(err_res.status_code, status.HTTP_503_SERVICE_UNAVAILABLE)
+        self.assertEqual(err_res.status_code, status.HTTP_504_GATEWAY_TIMEOUT)
+        self.assertEqual(err_res.data['error_code'], 'gemini_timeout')
+        self.assertIn('not saved to chat history', err_res.data['error'])
+        self.assertEqual(client.models.generate_content.call_count, 2)
         self.assertEqual(AIMessage.objects.count(), 0)
+
+        # Quota errors are surfaced without making a retry request.
+        client.models.generate_content.reset_mock()
+        client.models.generate_content.side_effect = genai_errors.ClientError(
+            429, {'message': 'quota exceeded'}, None
+        )
+        quota_res = self.client.post('/api/ai/assist', {'prompt': 'Need plumber'}, format='json')
+        self.assertEqual(quota_res.status_code, status.HTTP_429_TOO_MANY_REQUESTS)
+        self.assertEqual(quota_res.data['error_code'], 'gemini_quota_exceeded')
+        self.assertEqual(client.models.generate_content.call_count, 1)
 
         # Rate limit check after 1 successful request
         client.models.generate_content.side_effect = None
@@ -167,3 +183,35 @@ class AIAssistantAPITests(APITestCase):
 
         throttled = self.client.post('/api/ai/assist', {'prompt': 'Again'}, format='json')
         self.assertEqual(throttled.status_code, status.HTTP_429_TOO_MANY_REQUESTS)
+
+    @override_settings(
+        GEMINI_API_KEY='test-gemini-key',
+        GEMINI_MODEL='gemini-3.5-flash-lite',
+        GEMINI_TIMEOUT_MS=12000,
+    )
+    @patch('ai_assistant.services.time.sleep')
+    @patch('ai_assistant.services.genai.Client')
+    def test_network_read_timeout_retries_once_and_saves_successful_reply(
+        self, mock_client_cls, mock_sleep
+    ):
+        self.client.credentials(HTTP_AUTHORIZATION=f'Bearer {self.seeker["access"]}')
+        client = _mock_genai_client('Turn off the water valve and contact a plumber.')
+        client.models.generate_content.side_effect = [
+            httpx2.ReadTimeout('read timed out'),
+            SimpleNamespace(text='Turn off the water valve and contact a plumber.'),
+        ]
+        mock_client_cls.return_value = client
+
+        res = self.client.post('/api/ai/assist', {'prompt': 'Water leak'}, format='json')
+
+        self.assertEqual(res.status_code, status.HTTP_201_CREATED)
+        self.assertEqual(client.models.generate_content.call_count, 2)
+        mock_sleep.assert_called_once_with(0.5)
+        self.assertEqual(AIMessage.objects.filter(sender_type='assistant').count(), 1)
+        self.assertEqual(
+            res.data['assistant_message']['content'],
+            'Turn off the water valve and contact a plumber.',
+        )
+        http_options = mock_client_cls.call_args.kwargs['http_options']
+        self.assertEqual(http_options.timeout, 12000)
+        self.assertEqual(http_options.retry_options.attempts, 1)

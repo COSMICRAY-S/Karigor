@@ -134,7 +134,7 @@ No additional manual setup required for Phase 4.
    - Open `karigor_backend/.env` (run `.\setup.ps1` or `./setup.sh` first if `GEMINI_API_KEY` is not yet listed) and set:
      ```env
      GEMINI_API_KEY=your_gemini_api_key_here
-     GEMINI_MODEL=gemini-2.5-flash
+     GEMINI_MODEL=gemini-3.5-flash-lite
      ```
    - Start (or restart) the ASGI server with Daphne (required so both HTTP REST APIs and Phase 5 WebSockets are served; do not use `manage.py runserver` when testing WebSockets):
      - **Windows (PowerShell):**
@@ -147,7 +147,7 @@ No additional manual setup required for Phase 4.
        cd karigor_backend
        ./venv/bin/daphne -b 0.0.0.0 -p 8000 config.asgi:application
        ```
-4. **Expected result:** `GET http://localhost:8000/api/ai/status/` (with a Bearer JWT token) returns `{"configured": true, "model": "gemini-2.5-flash"}`, and **Karigor AI Chat** persists and returns live Gemini responses.
+4. **Expected result:** `GET http://localhost:8000/api/ai/status/` (with a Bearer JWT token) returns `{"configured": true, "model": "gemini-3.5-flash-lite"}`, and **Karigor AI Chat** persists and returns live Gemini responses.
 
 #### 2. Physical Device Network & OS Runtime Permissions (Only When Testing on Physical Phones)
 1. **Why it is necessary:** `ApiService.baseUrl` routes Android Emulator traffic to `http://10.0.2.2:8000/api` and Web/Desktop traffic to `http://localhost:8000/api` automatically, whereas a physical Android/iOS device on Wi-Fi requires your PC's LAN IP, local firewall permission, and interactive OS permission approval.

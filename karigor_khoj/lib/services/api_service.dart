@@ -99,7 +99,7 @@ class ApiService {
   }
 
   static const Duration _defaultTimeout = Duration(seconds: 20);
-  static const Duration _aiTimeout = Duration(seconds: 35);
+  static const Duration _aiTimeout = Duration(seconds: 40);
   static const Duration _refreshTimeout = Duration(seconds: 12);
 
   static String? _accessToken;
