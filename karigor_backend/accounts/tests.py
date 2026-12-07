@@ -1,7 +1,9 @@
 """Tests for Phase 3 registration, email OTP, new-device trust, rate limiting, and password reset."""
 
 from datetime import timedelta
+import re
 
+from django.core import mail
 from django.test import override_settings
 from django.utils import timezone
 from rest_framework import status
@@ -10,7 +12,32 @@ from rest_framework.test import APITestCase
 from accounts.models import DeviceRegistration, EmailOTP, User
 
 
+def _latest_email_otp() -> str:
+    match = re.search(r'OTP is: (\d{6})', mail.outbox[-1].body)
+    if match is None:
+        raise AssertionError('The latest email does not contain a six-digit OTP.')
+    return match.group(1)
+
+
 class AccountsAPITests(APITestCase):
+    @override_settings(DEBUG=True, EMAIL_BACKEND='django.core.mail.backends.console.EmailBackend')
+    def test_registration_requires_email_delivery_instead_of_returning_otp(self):
+        response = self.client.post(
+            '/api/auth/register',
+            {
+                'name': 'Email User',
+                'email': 'email@example.com',
+                'password': 'secret123',
+                'confirm_password': 'secret123',
+                'role': 'seeker',
+            },
+            format='json',
+        )
+
+        self.assertEqual(response.status_code, status.HTTP_503_SERVICE_UNAVAILABLE)
+        self.assertIn('EMAIL_HOST_USER', response.data['detail'])
+        self.assertFalse(User.objects.filter(email='email@example.com').exists())
+
     @override_settings(DEBUG=True, EMAIL_BACKEND='django.core.mail.backends.locmem.EmailBackend')
     def test_register_email_verification_incorrect_and_expired_otp_and_resend(self):
         # Password mismatch rejected
@@ -42,7 +69,9 @@ class AccountsAPITests(APITestCase):
         )
         self.assertEqual(reg.status_code, status.HTTP_201_CREATED)
         self.assertTrue(reg.data['requires_verification'])
-        otp = reg.data['debug_otp']
+        self.assertNotIn('debug_otp', reg.data)
+        self.assertEqual(mail.outbox[-1].to, ['rafi@example.com'])
+        otp = _latest_email_otp()
 
         # Duplicate email rejected
         dup = self.client.post(
@@ -93,7 +122,8 @@ class AccountsAPITests(APITestCase):
                 format='json',
             )
             self.assertEqual(resent.status_code, status.HTTP_200_OK)
-            new_otp = resent.data['debug_otp']
+            self.assertNotIn('debug_otp', resent.data)
+            new_otp = _latest_email_otp()
 
         ok = self.client.post(
             '/api/auth/verify-email',
@@ -119,9 +149,10 @@ class AccountsAPITests(APITestCase):
             },
             format='json',
         )
+        self.assertNotIn('debug_otp', reg.data)
         self.client.post(
             '/api/auth/verify-email',
-            {'email': 'karigor@example.com', 'otp': reg.data['debug_otp'], 'device_id': 'trusted-dev'},
+            {'email': 'karigor@example.com', 'otp': _latest_email_otp(), 'device_id': 'trusted-dev'},
             format='json',
         )
 
@@ -161,13 +192,14 @@ class AccountsAPITests(APITestCase):
         )
         self.assertEqual(new_dev_login.status_code, status.HTTP_202_ACCEPTED)
         self.assertTrue(new_dev_login.data['requires_device_verification'])
+        self.assertNotIn('debug_otp', new_dev_login.data)
 
         # Verify new device OTP -> trusts device and issues tokens
         verify_dev = self.client.post(
             '/api/auth/verify-device',
             {
                 'email': 'karigor@example.com',
-                'otp': new_dev_login.data['debug_otp'],
+                'otp': _latest_email_otp(),
                 'device_id': 'brand-new-phone',
                 'device_name': 'Pixel 9',
             },
@@ -207,9 +239,10 @@ class AccountsAPITests(APITestCase):
             },
             format='json',
         )
+        self.assertNotIn('debug_otp', reg.data)
         self.client.post(
             '/api/auth/verify-email',
-            {'email': 'karim@example.com', 'otp': reg.data['debug_otp'], 'device_id': 'dev-k'},
+            {'email': 'karim@example.com', 'otp': _latest_email_otp(), 'device_id': 'dev-k'},
             format='json',
         )
 
@@ -228,12 +261,13 @@ class AccountsAPITests(APITestCase):
             format='json',
         )
         self.assertEqual(req_otp.status_code, status.HTTP_200_OK)
+        self.assertNotIn('debug_otp', req_otp.data)
 
         confirm = self.client.post(
             '/api/auth/password-reset/confirm',
             {
                 'email': 'karim@example.com',
-                'otp': req_otp.data['debug_otp'],
+                'otp': _latest_email_otp(),
                 'password': 'newpass123',
                 'confirm_password': 'newpass123',
             },
@@ -264,7 +298,7 @@ class AccountsAPITests(APITestCase):
         )
         u1 = self.client.post(
             '/api/auth/verify-email',
-            {'email': 'u1@example.com', 'otp': r1.data['debug_otp'], 'device_id': 'd1'},
+            {'email': 'u1@example.com', 'otp': _latest_email_otp(), 'device_id': 'd1'},
             format='json',
         ).data
 
@@ -282,7 +316,7 @@ class AccountsAPITests(APITestCase):
         )
         u2 = self.client.post(
             '/api/auth/verify-email',
-            {'email': 'u2@example.com', 'otp': r2.data['debug_otp'], 'device_id': 'd2'},
+            {'email': 'u2@example.com', 'otp': _latest_email_otp(), 'device_id': 'd2'},
             format='json',
         ).data
 
@@ -312,7 +346,8 @@ class AccountsAPITests(APITestCase):
             format='json',
         )
         self.assertEqual(reg.status_code, status.HTTP_201_CREATED)
-        real_otp = reg.data['debug_otp']
+        self.assertNotIn('debug_otp', reg.data)
+        real_otp = _latest_email_otp()
 
         for _ in range(5):
             bad = self.client.post(
@@ -345,7 +380,7 @@ class AccountsAPITests(APITestCase):
         )
         v2 = self.client.post(
             '/api/auth/verify-email',
-            {'email': 'rg@example.com', 'otp': reg2.data['debug_otp'], 'device_id': 'rg-dev'},
+            {'email': 'rg@example.com', 'otp': _latest_email_otp(), 'device_id': 'rg-dev'},
             format='json',
         ).data
         self.client.credentials(HTTP_AUTHORIZATION=f'Bearer {v2["access"]}')

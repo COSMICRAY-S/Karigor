@@ -88,6 +88,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
           builder: (_) => OtpVerificationScreen(
             email: auth.pendingEmail ?? email,
             purpose: 'email_verification',
+            role: _selectedRole,
           ),
         ),
       );
@@ -107,158 +108,181 @@ class _RegisterScreenState extends State<RegisterScreen> {
     final isKarigor = _selectedRole == 'karigor';
     final primaryColor = isKarigor ? AppColors.terracotta : AppColors.slate;
 
-    return Scaffold(
-      backgroundColor: AppColors.clayBg,
-      appBar: AppBar(
-        backgroundColor: primaryColor,
-        foregroundColor: Colors.white,
-        title: Text(lang.t('register_title')),
-        actions: [
-          const Center(child: LanguageSwitchButton(isDark: true)),
-          IconButton(
-            icon: const Icon(Icons.settings_outlined, size: 20),
-            tooltip: lang.t('settings'),
-            onPressed: () => Navigator.pushNamed(context, '/settings'),
-          ),
-        ],
-      ),
-      body: SafeArea(
-        child: SingleChildScrollView(
-          padding: const EdgeInsets.all(AppSpacing.xxl),
-          child: ResponsiveContentFrame(
-            maxWidth: 480,
-            child: AppSurfaceCard(
-              padding: const EdgeInsets.all(AppSpacing.xxl),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  Text(
-                    isKarigor
-                        ? lang.t('karigor_reg_heading')
-                        : lang.t('seeker_reg_heading'),
-                    textAlign: TextAlign.center,
-                    style: AppTextStyles.h1.copyWith(color: primaryColor),
-                  ),
-                  const SizedBox(height: AppSpacing.lg),
-                  Text(
-                    lang.t('account_type_label'),
-                    style: AppTextStyles.body.copyWith(fontWeight: FontWeight.w600),
-                  ),
-                  const SizedBox(height: AppSpacing.sm),
-                  SegmentedButton<String>(
-                    segments: [
-                      ButtonSegment(
-                        value: 'seeker',
-                        label: Text(
-                          lang.t('seeker_card_title'),
-                          overflow: TextOverflow.ellipsis,
-                        ),
-                        icon: const Icon(Icons.person_search_rounded),
-                      ),
-                      ButtonSegment(
-                        value: 'karigor',
-                        label: Text(
-                          lang.t('karigor_card_title'),
-                          overflow: TextOverflow.ellipsis,
-                        ),
-                        icon: const Icon(Icons.engineering_rounded),
-                      ),
-                    ],
-                    selected: {_selectedRole},
-                    onSelectionChanged: (set) =>
-                        setState(() => _selectedRole = set.first),
-                  ),
-                  const SizedBox(height: AppSpacing.xl),
-                  TextField(
-                    controller: _nameController,
-                    textInputAction: TextInputAction.next,
-                    decoration: InputDecoration(
-                      labelText: lang.t('full_name_label'),
-                      prefixIcon: const Icon(Icons.person_outline_rounded),
+    return Theme(
+      data: AppTheme.themeForRole(_selectedRole),
+      child: Scaffold(
+        backgroundColor: AppColors.clayBg,
+        appBar: AppBar(
+          backgroundColor: primaryColor,
+          foregroundColor: Colors.white,
+          title: Text(lang.t('register_title')),
+          actions: [
+            const Center(child: LanguageSwitchButton(isDark: true)),
+            IconButton(
+              icon: const Icon(Icons.settings_outlined, size: 20),
+              tooltip: lang.t('settings'),
+              onPressed: () => Navigator.pushNamed(
+                context,
+                '/settings',
+                arguments: _selectedRole,
+              ),
+            ),
+          ],
+        ),
+        body: SafeArea(
+          child: SingleChildScrollView(
+            padding: const EdgeInsets.all(AppSpacing.xxl),
+            child: ResponsiveContentFrame(
+              maxWidth: 480,
+              child: AppSurfaceCard(
+                padding: const EdgeInsets.all(AppSpacing.xxl),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Text(
+                      isKarigor
+                          ? lang.t('karigor_reg_heading')
+                          : lang.t('seeker_reg_heading'),
+                      textAlign: TextAlign.center,
+                      style: AppTextStyles.h1.copyWith(color: primaryColor),
                     ),
-                  ),
-                  const SizedBox(height: AppSpacing.md + 2),
-                  TextField(
-                    controller: _emailController,
-                    keyboardType: TextInputType.emailAddress,
-                    textInputAction: TextInputAction.next,
-                    decoration: InputDecoration(
-                      labelText: lang.t('email_label'),
-                      prefixIcon: const Icon(Icons.email_outlined),
-                      hintText: lang.t('email_hint'),
+                    const SizedBox(height: AppSpacing.lg),
+                    Text(
+                      lang.t('account_type_label'),
+                      style: AppTextStyles.body
+                          .copyWith(fontWeight: FontWeight.w600),
                     ),
-                  ),
-                  const SizedBox(height: AppSpacing.md + 2),
-                  TextField(
-                    controller: _passwordController,
-                    obscureText: _obscurePassword,
-                    textInputAction: TextInputAction.next,
-                    decoration: InputDecoration(
-                      labelText: lang.t('password_label'),
-                      prefixIcon: const Icon(Icons.lock_outline_rounded),
-                      suffixIcon: IconButton(
-                        icon: Icon(
-                          _obscurePassword
-                              ? Icons.visibility_outlined
-                              : Icons.visibility_off_outlined,
+                    const SizedBox(height: AppSpacing.sm),
+                    SegmentedButton<String>(
+                      style: ButtonStyle(
+                        backgroundColor:
+                            WidgetStateProperty.resolveWith((states) {
+                          return states.contains(WidgetState.selected)
+                              ? primaryColor
+                              : AppColors.panel;
+                        }),
+                        foregroundColor:
+                            WidgetStateProperty.resolveWith((states) {
+                          return states.contains(WidgetState.selected)
+                              ? Colors.white
+                              : AppColors.ink;
+                        }),
+                      ),
+                      segments: [
+                        ButtonSegment(
+                          value: 'seeker',
+                          label: Text(
+                            lang.t('seeker_card_title'),
+                            overflow: TextOverflow.ellipsis,
+                          ),
+                          icon: const Icon(Icons.person_search_rounded),
                         ),
-                        onPressed: () =>
-                            setState(() => _obscurePassword = !_obscurePassword),
+                        ButtonSegment(
+                          value: 'karigor',
+                          label: Text(
+                            lang.t('karigor_card_title'),
+                            overflow: TextOverflow.ellipsis,
+                          ),
+                          icon: const Icon(Icons.engineering_rounded),
+                        ),
+                      ],
+                      selected: {_selectedRole},
+                      onSelectionChanged: (set) =>
+                          setState(() => _selectedRole = set.first),
+                    ),
+                    const SizedBox(height: AppSpacing.xl),
+                    TextField(
+                      controller: _nameController,
+                      textInputAction: TextInputAction.next,
+                      decoration: InputDecoration(
+                        labelText: lang.t('full_name_label'),
+                        prefixIcon: const Icon(Icons.person_outline_rounded),
                       ),
                     ),
-                  ),
-                  const SizedBox(height: AppSpacing.md + 2),
-                  TextField(
-                    controller: _confirmPasswordController,
-                    obscureText: _obscureConfirm,
-                    textInputAction: TextInputAction.done,
-                    onSubmitted: (_) => _register(),
-                    decoration: InputDecoration(
-                      labelText: lang.t('confirm_password_label'),
-                      prefixIcon: const Icon(Icons.lock_reset_outlined),
-                      suffixIcon: IconButton(
-                        icon: Icon(
-                          _obscureConfirm
-                              ? Icons.visibility_outlined
-                              : Icons.visibility_off_outlined,
-                        ),
-                        onPressed: () =>
-                            setState(() => _obscureConfirm = !_obscureConfirm),
+                    const SizedBox(height: AppSpacing.md + 2),
+                    TextField(
+                      controller: _emailController,
+                      keyboardType: TextInputType.emailAddress,
+                      textInputAction: TextInputAction.next,
+                      decoration: InputDecoration(
+                        labelText: lang.t('email_label'),
+                        prefixIcon: const Icon(Icons.email_outlined),
+                        hintText: lang.t('email_hint'),
                       ),
                     ),
-                  ),
-                  const SizedBox(height: AppSpacing.xxl),
-                  Consumer<AuthProvider>(
-                    builder: (_, auth, __) {
-                      return ElevatedButton(
-                        style: ElevatedButton.styleFrom(backgroundColor: primaryColor),
-                        onPressed: auth.isLoading ? null : _register,
-                        child: auth.isLoading
-                            ? const SizedBox(
-                                width: 22,
-                                height: 22,
-                                child: CircularProgressIndicator(
-                                  color: Colors.white,
-                                  strokeWidth: 2,
-                                ),
-                              )
-                            : Text(lang.t('register_btn')),
-                      );
-                    },
-                  ),
-                  const SizedBox(height: AppSpacing.md),
-                  TextButton(
-                    onPressed: () => Navigator.pushReplacementNamed(
-                      context,
-                      '/login',
-                      arguments: _selectedRole,
+                    const SizedBox(height: AppSpacing.md + 2),
+                    TextField(
+                      controller: _passwordController,
+                      obscureText: _obscurePassword,
+                      textInputAction: TextInputAction.next,
+                      decoration: InputDecoration(
+                        labelText: lang.t('password_label'),
+                        prefixIcon: const Icon(Icons.lock_outline_rounded),
+                        suffixIcon: IconButton(
+                          icon: Icon(
+                            _obscurePassword
+                                ? Icons.visibility_outlined
+                                : Icons.visibility_off_outlined,
+                          ),
+                          onPressed: () => setState(
+                              () => _obscurePassword = !_obscurePassword),
+                        ),
+                      ),
                     ),
-                    child: Text(
-                      lang.t('already_have_account'),
-                      style: TextStyle(color: primaryColor),
+                    const SizedBox(height: AppSpacing.md + 2),
+                    TextField(
+                      controller: _confirmPasswordController,
+                      obscureText: _obscureConfirm,
+                      textInputAction: TextInputAction.done,
+                      onSubmitted: (_) => _register(),
+                      decoration: InputDecoration(
+                        labelText: lang.t('confirm_password_label'),
+                        prefixIcon: const Icon(Icons.lock_reset_outlined),
+                        suffixIcon: IconButton(
+                          icon: Icon(
+                            _obscureConfirm
+                                ? Icons.visibility_outlined
+                                : Icons.visibility_off_outlined,
+                          ),
+                          onPressed: () => setState(
+                              () => _obscureConfirm = !_obscureConfirm),
+                        ),
+                      ),
                     ),
-                  ),
-                ],
+                    const SizedBox(height: AppSpacing.xxl),
+                    Consumer<AuthProvider>(
+                      builder: (_, auth, __) {
+                        return ElevatedButton(
+                          style: ElevatedButton.styleFrom(
+                              backgroundColor: primaryColor),
+                          onPressed: auth.isLoading ? null : _register,
+                          child: auth.isLoading
+                              ? const SizedBox(
+                                  width: 22,
+                                  height: 22,
+                                  child: CircularProgressIndicator(
+                                    color: Colors.white,
+                                    strokeWidth: 2,
+                                  ),
+                                )
+                              : Text(lang.t('register_btn')),
+                        );
+                      },
+                    ),
+                    const SizedBox(height: AppSpacing.md),
+                    TextButton(
+                      onPressed: () => Navigator.pushReplacementNamed(
+                        context,
+                        '/login',
+                        arguments: _selectedRole,
+                      ),
+                      child: Text(
+                        lang.t('already_have_account'),
+                        style: TextStyle(color: primaryColor),
+                      ),
+                    ),
+                  ],
+                ),
               ),
             ),
           ),

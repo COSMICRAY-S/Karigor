@@ -164,7 +164,7 @@ class _SearchScreenState extends State<SearchScreen> {
           controller: _searchController,
           autofocus: true,
           style: const TextStyle(color: AppColors.ink),
-          cursorColor: AppColors.terracotta,
+          cursorColor: AppColors.slate,
           decoration: InputDecoration(
             hintText: lang.t('search_karigor_hint'),
             hintStyle: const TextStyle(color: AppColors.inkSoft, fontSize: 13.5),
@@ -177,17 +177,15 @@ class _SearchScreenState extends State<SearchScreen> {
         ),
         actions: [
           IconButton(
-            icon: Icon(
+            icon: const Icon(
               Icons.location_on_outlined,
-              color: (_filterDivision != null || _filterDistrict != null)
-                  ? AppColors.terracotta
-                  : AppColors.slate,
+              color: AppColors.slate,
             ),
             tooltip: lang.t('filter_by_location_title'),
             onPressed: _openLocationFilter,
           ),
           IconButton(
-            icon: const Icon(Icons.search_rounded, color: AppColors.terracotta),
+            icon: const Icon(Icons.search_rounded, color: AppColors.slate),
             onPressed: () => _search(_searchController.text),
           ),
         ],

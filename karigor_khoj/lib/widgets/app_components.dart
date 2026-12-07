@@ -50,7 +50,7 @@ class AppSectionHeader extends StatelessWidget {
     return Row(
       children: [
         if (icon != null) ...[
-          Icon(icon, size: 18, color: AppColors.terracotta),
+          Icon(icon, size: 18, color: Theme.of(context).colorScheme.primary),
           const SizedBox(width: 7),
         ],
         Expanded(
@@ -223,7 +223,7 @@ class AppLoadingState extends StatelessWidget {
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            const CircularProgressIndicator(color: AppColors.terracotta, strokeWidth: 2.5),
+            const CircularProgressIndicator(strokeWidth: 2.5),
             if (message != null && message!.isNotEmpty) ...[
               const SizedBox(height: AppSpacing.md),
               Text(message!, style: AppTextStyles.bodyMuted, textAlign: TextAlign.center),
@@ -369,7 +369,9 @@ Future<bool> showAppConfirmDialog(
         ),
         ElevatedButton(
           style: ElevatedButton.styleFrom(
-            backgroundColor: isDestructive ? AppColors.danger : AppColors.terracotta,
+            backgroundColor: isDestructive
+                ? AppColors.danger
+                : Theme.of(ctx).colorScheme.primary,
             foregroundColor: Colors.white,
           ),
           onPressed: () => Navigator.pop(ctx, true),

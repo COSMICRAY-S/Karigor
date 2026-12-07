@@ -179,19 +179,27 @@ class AppTheme {
         ),
       ];
 
-  static ThemeData get lightTheme {
+  static ThemeData get lightTheme => themeForRole(null);
+
+  static ThemeData themeForRole(String? role) {
+    final isSeeker = role == 'seeker';
+    final primary = isSeeker ? AppColors.slate : AppColors.terracotta;
+    final primarySoft = isSeeker ? AppColors.sageBg : AppColors.terracottaSoft;
     final shape = RoundedRectangleBorder(
       borderRadius: BorderRadius.circular(AppRadius.md),
     );
     return ThemeData(
       useMaterial3: true,
       scaffoldBackgroundColor: AppColors.clayBg,
-      primaryColor: AppColors.terracotta,
-      colorScheme: const ColorScheme.light(
-        primary: AppColors.terracotta,
+      primaryColor: primary,
+      colorScheme: ColorScheme.light(
+        primary: primary,
         onPrimary: Colors.white,
-        secondary: AppColors.slate,
+        primaryContainer: primarySoft,
+        onPrimaryContainer: primary,
+        secondary: primary,
         onSecondary: Colors.white,
+        secondaryContainer: primarySoft,
         surface: AppColors.panel,
         onSurface: AppColors.ink,
         error: AppColors.danger,
@@ -214,7 +222,7 @@ class AppTheme {
       ),
       elevatedButtonTheme: ElevatedButtonThemeData(
         style: ElevatedButton.styleFrom(
-          backgroundColor: AppColors.terracotta,
+          backgroundColor: primary,
           foregroundColor: Colors.white,
           elevation: 0,
           minimumSize: const Size(0, 48),
@@ -229,7 +237,7 @@ class AppTheme {
       ),
       outlinedButtonTheme: OutlinedButtonThemeData(
         style: OutlinedButton.styleFrom(
-          foregroundColor: AppColors.slate,
+          foregroundColor: primary,
           minimumSize: const Size(0, 46),
           padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
           side: const BorderSide(color: AppColors.line),
@@ -243,7 +251,7 @@ class AppTheme {
       ),
       textButtonTheme: TextButtonThemeData(
         style: TextButton.styleFrom(
-          foregroundColor: AppColors.terracotta,
+          foregroundColor: primary,
           minimumSize: const Size(44, 40),
           textStyle: const TextStyle(
             fontSize: 13.5,
@@ -265,13 +273,14 @@ class AppTheme {
         ),
         focusedBorder: OutlineInputBorder(
           borderRadius: BorderRadius.circular(AppRadius.md),
-          borderSide: const BorderSide(color: AppColors.terracotta, width: 1.5),
+          borderSide: BorderSide(color: primary, width: 1.5),
         ),
         errorBorder: OutlineInputBorder(
           borderRadius: BorderRadius.circular(AppRadius.md),
           borderSide: const BorderSide(color: AppColors.danger),
         ),
-        contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+        contentPadding:
+            const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
         hintStyle: const TextStyle(color: AppColors.inkMuted, fontSize: 13.5),
         labelStyle: const TextStyle(color: AppColors.inkSoft, fontSize: 13.5),
       ),
@@ -286,7 +295,7 @@ class AppTheme {
       ),
       chipTheme: ChipThemeData(
         backgroundColor: AppColors.panel,
-        selectedColor: AppColors.terracottaSoft,
+        selectedColor: primarySoft,
         side: const BorderSide(color: AppColors.line),
         shape: RoundedRectangleBorder(
           borderRadius: BorderRadius.circular(AppRadius.pill),
@@ -295,7 +304,7 @@ class AppTheme {
       ),
       navigationBarTheme: NavigationBarThemeData(
         backgroundColor: AppColors.panel,
-        indicatorColor: AppColors.terracottaSoft,
+        indicatorColor: primarySoft,
         surfaceTintColor: Colors.transparent,
         elevation: 0,
         labelTextStyle: WidgetStateProperty.resolveWith((states) {
@@ -303,14 +312,14 @@ class AppTheme {
           return TextStyle(
             fontSize: 11.5,
             fontWeight: active ? FontWeight.w700 : FontWeight.w500,
-            color: active ? AppColors.terracotta : AppColors.inkSoft,
+            color: active ? primary : AppColors.inkSoft,
             fontFamily: AppTextStyles.bodyFont,
           );
         }),
         iconTheme: WidgetStateProperty.resolveWith((states) {
           final active = states.contains(WidgetState.selected);
           return IconThemeData(
-            color: active ? AppColors.terracotta : AppColors.inkSoft,
+            color: active ? primary : AppColors.inkSoft,
             size: 22,
           );
         }),
@@ -325,13 +334,16 @@ class AppTheme {
         backgroundColor: AppColors.panel,
         surfaceTintColor: Colors.transparent,
         shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.vertical(top: Radius.circular(AppRadius.xl)),
+          borderRadius:
+              BorderRadius.vertical(top: Radius.circular(AppRadius.xl)),
         ),
       ),
-      dividerTheme: const DividerThemeData(color: AppColors.line, thickness: 1, space: 1),
+      dividerTheme:
+          const DividerThemeData(color: AppColors.line, thickness: 1, space: 1),
       snackBarTheme: SnackBarThemeData(
         behavior: SnackBarBehavior.floating,
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(AppRadius.sm)),
+        shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(AppRadius.sm)),
       ),
     );
   }

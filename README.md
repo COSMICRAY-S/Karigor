@@ -157,6 +157,11 @@
 | `EMAIL_HOST`, `EMAIL_PORT`, `EMAIL_USE_TLS`, `EMAIL_HOST_USER`, `EMAIL_HOST_PASSWORD`, `DEFAULT_FROM_EMAIL` | Production SMTP for OTPs | Valid SMTP / App Password |
 | `GEMINI_API_KEY`, `GEMINI_MODEL`, `GEMINI_TIMEOUT_MS`, `AI_RATE_LIMIT_PER_MINUTE` | Server-side Gemini AI | Valid key stored backend-only |
 
+OTP values are never returned to the app. To deliver them to the entered Gmail address,
+set `EMAIL_HOST_USER` to the sending Gmail account and `EMAIL_HOST_PASSWORD` to its
+Google App Password in `karigor_backend/.env`, then restart the backend. Without SMTP
+credentials, OTP requests return a configuration error instead of appearing to succeed.
+
 ---
 
 ## Flutter Production API Configuration & Android Release Builds

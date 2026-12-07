@@ -296,9 +296,9 @@ class _BookingDetailScreenState extends State<BookingDetailScreen> {
                           if (isSeeker && bk.karigorCategory.isNotEmpty)
                             Text(
                               lang.trCategory(bk.karigorCategory),
-                              style: const TextStyle(
+                              style: TextStyle(
                                 fontSize: 12.5,
-                                color: AppColors.terracotta,
+                                color: Theme.of(context).colorScheme.primary,
                                 fontWeight: FontWeight.w600,
                               ),
                             ),
@@ -309,7 +309,7 @@ class _BookingDetailScreenState extends State<BookingDetailScreen> {
                     ),
                     ElevatedButton.icon(
                       style: ElevatedButton.styleFrom(
-                        backgroundColor: AppColors.slate,
+                        backgroundColor: Theme.of(context).colorScheme.primary,
                       ),
                       icon: const Icon(Icons.chat_bubble_outline_rounded, size: 16),
                       label: Text(lang.t('message')),
@@ -334,7 +334,7 @@ class _BookingDetailScreenState extends State<BookingDetailScreen> {
               if (bk.status == 'confirmed') ...[
                 ElevatedButton.icon(
                   style: ElevatedButton.styleFrom(
-                    backgroundColor: AppColors.brassDark,
+                    backgroundColor: Theme.of(context).colorScheme.primary,
                   ),
                   icon: const Icon(Icons.play_arrow_rounded),
                   label: Text(lang.t('start_work_btn')),

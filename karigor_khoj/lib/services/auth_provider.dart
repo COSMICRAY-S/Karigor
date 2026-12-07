@@ -17,7 +17,6 @@ class AuthProvider extends ChangeNotifier {
   bool _isLoading = false;
   String? _error;
   String? _pendingEmail;
-  String? _pendingDebugOtp;
   LanguageProvider? _languageProvider;
   bool _hasInitialized = false;
 
@@ -25,7 +24,6 @@ class AuthProvider extends ChangeNotifier {
   bool get isLoading => _isLoading;
   String? get error => _error;
   String? get pendingEmail => _pendingEmail;
-  String? get pendingDebugOtp => _pendingDebugOtp;
   bool get isLoggedIn => _currentUser != null;
 
   AuthProvider() {
@@ -138,7 +136,6 @@ class AuthProvider extends ChangeNotifier {
   }) async {
     _isLoading = true;
     _error = null;
-    _pendingDebugOtp = null;
     notifyListeners();
 
     try {
@@ -154,7 +151,6 @@ class AuthProvider extends ChangeNotifier {
         preferredLanguage: _languageProvider?.currentLanguage ?? 'en',
       );
       _pendingEmail = res['email']?.toString() ?? email.trim().toLowerCase();
-      _pendingDebugOtp = res['debug_otp']?.toString();
       _isLoading = false;
       notifyListeners();
       return true;
@@ -181,7 +177,6 @@ class AuthProvider extends ChangeNotifier {
       );
       await _persistSession(session);
       _pendingEmail = null;
-      _pendingDebugOtp = null;
       _isLoading = false;
       notifyListeners();
       return true;
@@ -199,8 +194,7 @@ class AuthProvider extends ChangeNotifier {
     notifyListeners();
 
     try {
-      final res = await ApiService.resendOtp(email: email, purpose: purpose);
-      _pendingDebugOtp = res['debug_otp']?.toString();
+      await ApiService.resendOtp(email: email, purpose: purpose);
       _isLoading = false;
       notifyListeners();
       return true;
@@ -215,7 +209,6 @@ class AuthProvider extends ChangeNotifier {
   Future<LoginOutcome?> login(String identifier, String password, {String? role}) async {
     _isLoading = true;
     _error = null;
-    _pendingDebugOtp = null;
     notifyListeners();
 
     try {
@@ -232,7 +225,6 @@ class AuthProvider extends ChangeNotifier {
         await _persistSession(outcome.session!);
       } else {
         _pendingEmail = outcome.email ?? identifier.trim();
-        _pendingDebugOtp = outcome.debugOtp;
       }
 
       _isLoading = false;
@@ -261,7 +253,6 @@ class AuthProvider extends ChangeNotifier {
       );
       await _persistSession(session);
       _pendingEmail = null;
-      _pendingDebugOtp = null;
       _isLoading = false;
       notifyListeners();
       return true;

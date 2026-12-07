@@ -211,7 +211,9 @@ class LocationHelper {
             child: Text(lang.t('edit_manually_btn')),
           ),
           ElevatedButton(
-            style: ElevatedButton.styleFrom(backgroundColor: AppColors.terracotta),
+            style: ElevatedButton.styleFrom(
+              backgroundColor: Theme.of(ctx).colorScheme.primary,
+            ),
             onPressed: () => Navigator.pop(ctx, DetectedLocationDecision.confirm),
             child: Text(lang.t('confirm_save_location_btn')),
           ),

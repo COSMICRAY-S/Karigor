@@ -227,7 +227,7 @@ class _KarigorAiChatScreenState extends State<KarigorAiChatScreen> {
                     final selected = conv.id == _activeConversationId;
                     return ListTile(
                       selected: selected,
-                      leading: const Icon(Icons.auto_awesome, color: AppColors.terracotta),
+                      leading: const Icon(Icons.auto_awesome, color: AppColors.slate),
                       title: Text(conv.title, maxLines: 1, overflow: TextOverflow.ellipsis),
                       subtitle: Text(
                         conv.lastMessagePreview.isNotEmpty ? conv.lastMessagePreview : '${conv.messageCount} msgs',
@@ -399,7 +399,10 @@ class _KarigorAiChatScreenState extends State<KarigorAiChatScreen> {
                                     const SizedBox(
                                       width: 18,
                                       height: 18,
-                                      child: CircularProgressIndicator(strokeWidth: 2, color: AppColors.terracotta),
+                                      child: CircularProgressIndicator(
+                                        strokeWidth: 2,
+                                        color: AppColors.slate,
+                                      ),
                                     ),
                                     const SizedBox(width: 10),
                                     Text(lang.t('ai_thinking'), style: AppTextStyles.bodyMuted),
@@ -461,7 +464,7 @@ class _KarigorAiChatScreenState extends State<KarigorAiChatScreen> {
                     ),
                     const SizedBox(width: AppSpacing.sm),
                     Material(
-                      color: AppColors.terracotta,
+                      color: AppColors.slate,
                       shape: const CircleBorder(),
                       child: InkWell(
                         onTap: _isSending ? null : () => _sendPrompt(),
@@ -499,7 +502,7 @@ class _KarigorAiChatScreenState extends State<KarigorAiChatScreen> {
           constraints: BoxConstraints(maxWidth: MediaQuery.of(context).size.width * 0.78),
           padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
           decoration: const BoxDecoration(
-            color: AppColors.terracotta,
+            color: AppColors.slate,
             borderRadius: BorderRadius.only(
               topLeft: Radius.circular(18),
               topRight: Radius.circular(18),
@@ -628,7 +631,7 @@ class _KarigorAiChatScreenState extends State<KarigorAiChatScreen> {
           ),
           ElevatedButton(
             style: ElevatedButton.styleFrom(
-              backgroundColor: AppColors.terracotta,
+              backgroundColor: AppColors.slate,
               padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
               minimumSize: Size.zero,
             ),

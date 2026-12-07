@@ -229,9 +229,9 @@ SPECTACULAR_SETTINGS = {
 
 MAX_UPLOAD_IMAGE_SIZE_MB = int(os.getenv('MAX_UPLOAD_IMAGE_SIZE_MB', '5'))
 
-# Email / OTP Settings (defaults to console backend in local dev when SMTP creds are absent)
+# Email / OTP settings (OTP delivery requires SMTP credentials; console delivery is disabled)
 _smtp_user = os.getenv('EMAIL_HOST_USER', '').strip()
-_smtp_pass = os.getenv('EMAIL_HOST_PASSWORD', '').strip()
+_smtp_pass = ''.join(os.getenv('EMAIL_HOST_PASSWORD', '').split())
 if _smtp_user and _smtp_pass:
     EMAIL_BACKEND = os.getenv('EMAIL_BACKEND', 'django.core.mail.backends.smtp.EmailBackend')
 else:

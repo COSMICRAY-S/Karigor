@@ -9,7 +9,7 @@ from django.core.mail import send_mail
 from django.db import transaction
 from django.db.models import Q
 from django.utils import timezone
-from rest_framework.exceptions import AuthenticationFailed, Throttled, ValidationError
+from rest_framework.exceptions import APIException, AuthenticationFailed, Throttled, ValidationError
 from rest_framework_simplejwt.tokens import RefreshToken
 
 from profiles.services import ProfileService
@@ -17,15 +17,23 @@ from profiles.services import ProfileService
 from .models import DeviceRegistration, EmailOTP, PasswordResetOTP, User
 
 
+class EmailDeliveryUnavailable(APIException):
+    status_code = 503
+    default_detail = (
+        'OTP email delivery is not configured. Set EMAIL_HOST_USER and '
+        'EMAIL_HOST_PASSWORD to a Gmail account and App Password.'
+    )
+    default_code = 'email_delivery_unavailable'
+
+
 class AuthService:
     """Reusable authentication, OTP, device-trust, and account management operations."""
 
     @staticmethod
-    def should_expose_debug_otp() -> bool:
-        if not getattr(settings, 'DEBUG', False):
-            return False
+    def _ensure_email_delivery_configured() -> None:
         backend = getattr(settings, 'EMAIL_BACKEND', '')
-        return 'console' in backend or 'locmem' in backend
+        if 'console' in backend.lower():
+            raise EmailDeliveryUnavailable()
 
     @staticmethod
     def issue_tokens_for_user(user: User) -> dict:
@@ -75,6 +83,7 @@ class AuthService:
     @classmethod
     @transaction.atomic
     def issue_email_otp(cls, user: User, purpose: str, *, is_resend: bool = False) -> str:
+        cls._ensure_email_delivery_configured()
         now = timezone.now()
         cooldown = getattr(settings, 'OTP_RESEND_COOLDOWN_SECONDS', 30)
         max_resends = getattr(settings, 'OTP_MAX_RESENDS_PER_WINDOW', 5)
@@ -160,6 +169,7 @@ class AuthService:
         device_name: str = '',
         platform: str = 'android',
     ) -> tuple[User, str]:
+        cls._ensure_email_delivery_configured()
         normalized_email = email.strip().lower()
         trimmed_phone = phone.strip() if phone and phone.strip() else None
 
@@ -286,19 +296,12 @@ class AuthService:
             raise AuthenticationFailed('ইমেইল বা পাসওয়ার্ড ভুল')
 
         if not user.is_email_verified or not user.is_active:
-            raw_otp = None
-            try:
-                raw_otp = cls.issue_email_otp(user, EmailOTP.PURPOSE_EMAIL_VERIFICATION)
-            except Exception:
-                pass
-            result = {
+            cls.issue_email_otp(user, EmailOTP.PURPOSE_EMAIL_VERIFICATION)
+            return {
                 'requires_email_verification': True,
                 'email': user.email,
                 'message': 'অ্যাকাউন্ট সক্রিয় করতে ইমেইল OTP যাচাই করুন',
             }
-            if raw_otp and cls.should_expose_debug_otp():
-                result['debug_otp'] = raw_otp
-            return result
 
         if role:
             if role not in (User.ROLE_SEEKER, User.ROLE_KARIGOR):
@@ -330,16 +333,13 @@ class AuthService:
                         'is_active': True,
                     },
                 )
-            raw_otp = cls.issue_email_otp(user, EmailOTP.PURPOSE_NEW_DEVICE)
-            result = {
+            cls.issue_email_otp(user, EmailOTP.PURPOSE_NEW_DEVICE)
+            return {
                 'requires_device_verification': True,
                 'email': user.email,
                 'device_id': clean_device_id,
                 'message': 'নতুন ডিভাইস শনাক্ত হয়েছে। ইমেইলে পাঠানো OTP দিন।',
             }
-            if cls.should_expose_debug_otp():
-                result['debug_otp'] = raw_otp
-            return result
 
         # Trusted device: update metadata and issue tokens
         device.last_seen_at = timezone.now()

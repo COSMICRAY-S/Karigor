@@ -207,8 +207,8 @@ class _ServiceRequestDetailScreenState
                       if (ctx.mounted) {
                         ScaffoldMessenger.of(ctx).showSnackBar(
                           SnackBar(
-                            content:
-                                Text(e.toString().replaceAll('Exception: ', '')),
+                            content: Text(
+                                e.toString().replaceAll('Exception: ', '')),
                             backgroundColor: AppColors.danger,
                           ),
                         );
@@ -389,7 +389,7 @@ class _ServiceRequestDetailScreenState
         ],
       ),
       body: RefreshIndicator(
-        color: AppColors.terracotta,
+        color: Theme.of(context).colorScheme.primary,
         onRefresh: _loadData,
         child: SingleChildScrollView(
           physics: const AlwaysScrollableScrollPhysics(),
@@ -436,8 +436,8 @@ class _ServiceRequestDetailScreenState
                         Text(
                           '${req.displayCategory(lang.isBengali)}'
                           '${req.displaySkill(lang.isBengali).isNotEmpty ? ' · ${req.displaySkill(lang.isBengali)}' : ''}',
-                          style: const TextStyle(
-                            color: AppColors.terracotta,
+                          style: TextStyle(
+                            color: Theme.of(context).colorScheme.primary,
                             fontWeight: FontWeight.w600,
                             fontSize: 13,
                           ),
@@ -542,9 +542,9 @@ class _ServiceRequestDetailScreenState
                         ),
                         if (isOwner || isSelectedKarigor)
                           IconButton(
-                            icon: const Icon(
+                            icon: Icon(
                               Icons.chat_bubble_outline_rounded,
-                              color: AppColors.slate,
+                              color: Theme.of(context).colorScheme.primary,
                             ),
                             onPressed: () => Navigator.push(
                               context,
@@ -585,7 +585,7 @@ class _ServiceRequestDetailScreenState
                     width: double.infinity,
                     child: ElevatedButton.icon(
                       style: ElevatedButton.styleFrom(
-                        backgroundColor: AppColors.slate,
+                        backgroundColor: Theme.of(context).colorScheme.primary,
                       ),
                       icon: const Icon(Icons.assignment_turned_in_outlined),
                       label: Text(lang.t('booking_details_title')),
@@ -609,14 +609,16 @@ class _ServiceRequestDetailScreenState
                       if (req.status == 'booked')
                         ElevatedButton.icon(
                           style: ElevatedButton.styleFrom(
-                            backgroundColor: AppColors.brassDark,
+                            backgroundColor:
+                                Theme.of(context).colorScheme.primary,
                           ),
                           icon: const Icon(Icons.play_arrow_rounded),
                           label: Text(lang.t('start_work_btn')),
                           onPressed: _isBusy
                               ? null
                               : () => _runStatusAction(
-                                    () => ApiService.startServiceRequest(req.id),
+                                    () =>
+                                        ApiService.startServiceRequest(req.id),
                                   ),
                         ),
                       if (req.status == 'booked' || req.status == 'in_progress')
@@ -629,8 +631,8 @@ class _ServiceRequestDetailScreenState
                           onPressed: _isBusy
                               ? null
                               : () => _runStatusAction(
-                                    () =>
-                                        ApiService.completeServiceRequest(req.id),
+                                    () => ApiService.completeServiceRequest(
+                                        req.id),
                                     confirmTitle: lang.t('complete_work_btn'),
                                     confirmMsg:
                                         lang.t('confirm_complete_booking_msg'),
@@ -648,7 +650,8 @@ class _ServiceRequestDetailScreenState
                           onPressed: _isBusy
                               ? null
                               : () => _runStatusAction(
-                                    () => ApiService.cancelServiceRequest(req.id),
+                                    () =>
+                                        ApiService.cancelServiceRequest(req.id),
                                     confirmTitle: lang.t('cancel_request_btn'),
                                     confirmMsg:
                                         lang.t('confirm_cancel_booking_msg'),
@@ -780,9 +783,8 @@ class _ServiceRequestDetailScreenState
     ServiceRequestModel req,
   ) {
     final lang = context.watch<LanguageProvider>();
-    final canSelect =
-        (req.status == 'open' || req.status == 'pending') &&
-            app.status == 'pending';
+    final canSelect = (req.status == 'open' || req.status == 'pending') &&
+        app.status == 'pending';
 
     return Padding(
       padding: const EdgeInsets.only(bottom: AppSpacing.md),
@@ -870,15 +872,18 @@ class _ServiceRequestDetailScreenState
               const SizedBox(height: AppSpacing.sm),
               Row(
                 children: [
-                  const Icon(
+                  Icon(
                     Icons.schedule_rounded,
                     size: 14,
-                    color: AppColors.slate,
+                    color: Theme.of(context).colorScheme.primary,
                   ),
                   const SizedBox(width: AppSpacing.xxs),
                   Text(
                     app.estimatedDuration,
-                    style: const TextStyle(fontSize: 12, color: AppColors.slate),
+                    style: TextStyle(
+                      fontSize: 12,
+                      color: Theme.of(context).colorScheme.primary,
+                    ),
                   ),
                 ],
               ),
@@ -899,10 +904,10 @@ class _ServiceRequestDetailScreenState
                   child: Text(lang.t('profile_btn')),
                 ),
                 IconButton(
-                  icon: const Icon(
+                  icon: Icon(
                     Icons.chat_bubble_outline_rounded,
                     size: 18,
-                    color: AppColors.slate,
+                    color: Theme.of(context).colorScheme.primary,
                   ),
                   onPressed: () => Navigator.push(
                     context,

@@ -23,6 +23,16 @@ void main() {
     ApiService.clearTokens();
   });
 
+  test('Role themes apply the matching section color', () {
+    final seekerTheme = AppTheme.themeForRole('seeker');
+    final karigorTheme = AppTheme.themeForRole('karigor');
+
+    expect(seekerTheme.colorScheme.primary, AppColors.slate);
+    expect(seekerTheme.colorScheme.primaryContainer, AppColors.sageBg);
+    expect(karigorTheme.colorScheme.primary, AppColors.terracotta);
+    expect(karigorTheme.colorScheme.primaryContainer, AppColors.terracottaSoft);
+  });
+
   Widget wrapWithProviders(Widget child, {LanguageProvider? langProvider}) {
     return MultiProvider(
       providers: [

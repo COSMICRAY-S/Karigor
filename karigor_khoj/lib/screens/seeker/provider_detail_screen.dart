@@ -116,7 +116,7 @@ class _ProviderDetailScreenState extends State<ProviderDetailScreen> {
                     name: p.name,
                     size: 76,
                     borderRadius: AppRadius.lg + 4,
-                    fallbackGradient: AppColors.brassGradient,
+                    fallbackGradient: AppColors.slateGradient,
                   ),
                 ),
               ),

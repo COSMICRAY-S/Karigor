@@ -33,6 +33,7 @@ class BangladeshLocationSelector extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final lang = context.watch<LanguageProvider>();
+    final primaryColor = Theme.of(context).colorScheme.primary;
     const divisions = BangladeshLocations.divisions;
     final selectedDiv = BangladeshLocations.findDivision(division)?.nameEn;
     final districts = selectedDiv != null
@@ -53,7 +54,7 @@ class BangladeshLocationSelector extends StatelessWidget {
           isExpanded: true,
           decoration: InputDecoration(
             labelText: lang.t('division_label'),
-            prefixIcon: const Icon(Icons.map_outlined, color: AppColors.terracotta),
+            prefixIcon: Icon(Icons.map_outlined, color: primaryColor),
           ),
           items: [
             if (allowClearAll)
@@ -80,7 +81,7 @@ class BangladeshLocationSelector extends StatelessWidget {
           isExpanded: true,
           decoration: InputDecoration(
             labelText: lang.t('district_label'),
-            prefixIcon: const Icon(Icons.location_city_outlined, color: AppColors.terracotta),
+            prefixIcon: Icon(Icons.location_city_outlined, color: primaryColor),
           ),
           items: [
             if (allowClearAll || districts.isEmpty)
@@ -110,7 +111,7 @@ class BangladeshLocationSelector extends StatelessWidget {
           isExpanded: true,
           decoration: InputDecoration(
             labelText: lang.t('upazila_label'),
-            prefixIcon: const Icon(Icons.place_outlined, color: AppColors.terracotta),
+            prefixIcon: Icon(Icons.place_outlined, color: primaryColor),
           ),
           items: [
             if (allowClearAll || upazilas.isEmpty)

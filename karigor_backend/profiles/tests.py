@@ -1,10 +1,12 @@
 """Tests for Phase 3 Seeker/Karigor profiles, skills, locations, image uploads, and providers."""
 
 import io
+import re
 import shutil
 import tempfile
 from unittest.mock import patch
 
+from django.core import mail
 from django.core.files.uploadedfile import SimpleUploadedFile
 from django.test import override_settings
 from PIL import Image
@@ -34,9 +36,20 @@ def _register_and_verify(client, *, name: str, email: str, role: str, device_id:
         },
         format='json',
     )
+    if reg.status_code != status.HTTP_201_CREATED:
+        raise AssertionError(f'Registration failed: {reg.data}')
+    if 'debug_otp' in reg.data:
+        raise AssertionError('The registration response must not expose the OTP.')
+    match = re.search(r'OTP is: (\d{6})', mail.outbox[-1].body)
+    if match is None:
+        raise AssertionError('The registration email does not contain a six-digit OTP.')
     ver = client.post(
         '/api/auth/verify-email',
-        {'email': email, 'otp': reg.data['debug_otp'], 'device_id': device_id},
+        {
+            'email': email,
+            'otp': match.group(1),
+            'device_id': device_id,
+        },
         format='json',
     )
     return ver.data

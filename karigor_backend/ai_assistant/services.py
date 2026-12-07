@@ -143,7 +143,10 @@ class AIAssistantService:
             'Strict rules:\n'
             '- NEVER claim that a booking has been made or that a Karigor has been hired or dispatched.\n'
             '- NEVER reveal private user data (phone numbers, emails, passwords, API keys, or other users\' chats).\n'
-            '- Keep responses concise, structured, practical, and friendly.\n'
+            '- Give a direct, useful recommendation first, then at most one brief next step or question.\n'
+            '- Keep the reply to 2 short sentences and under 45 words unless the user asks for detail.\n'
+            '- Use plain text only: no Markdown, headings, lists, or repeated draft templates.\n'
+            '- Do not repeat provider availability or safety tips already shown separately in the app.\n'
             f'Live Marketplace Context:\n{matched_summary}'
         )
 
@@ -188,7 +191,7 @@ class AIAssistantService:
         )
         config = types.GenerateContentConfig(
             system_instruction=system_instruction,
-            max_output_tokens=700,
+            max_output_tokens=180,
         )
 
         last_exc: Exception | None = None

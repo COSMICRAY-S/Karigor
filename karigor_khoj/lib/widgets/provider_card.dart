@@ -15,6 +15,7 @@ class ProviderCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final lang = context.watch<LanguageProvider>();
+    final primaryColor = Theme.of(context).colorScheme.primary;
 
     return AppSurfaceCard(
       onTap: onTap,
@@ -88,8 +89,8 @@ class ProviderCard extends StatelessWidget {
                     Text(
                       lang.trCategory(provider.category),
                       overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(
-                        color: AppColors.terracotta,
+                      style: TextStyle(
+                        color: primaryColor,
                         fontWeight: FontWeight.w600,
                         fontSize: 12.5,
                       ),
@@ -132,10 +133,10 @@ class ProviderCard extends StatelessWidget {
                       const SizedBox(width: AppSpacing.sm),
                       Text(
                         '৳${provider.hourlyRate.toInt()}/${lang.t('per_hour')}',
-                        style: const TextStyle(
+                        style: TextStyle(
                           fontSize: 12,
                           fontWeight: FontWeight.w600,
-                          color: AppColors.slate,
+                          color: primaryColor,
                         ),
                       ),
                     ],

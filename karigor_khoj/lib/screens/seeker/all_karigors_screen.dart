@@ -301,7 +301,7 @@ class _AllKarigorsScreenState extends State<AllKarigorsScreen> {
                   decoration: InputDecoration(
                     hintText: lang.t('search_karigor_hint'),
                     prefixIcon:
-                        const Icon(Icons.search_rounded, color: AppColors.terracotta),
+                        const Icon(Icons.search_rounded, color: AppColors.slate),
                     suffixIcon: _searchCtrl.text.isNotEmpty
                         ? IconButton(
                             icon: const Icon(Icons.clear_rounded, size: 18),
@@ -358,14 +358,9 @@ class _AllKarigorsScreenState extends State<AllKarigorsScreen> {
                     ),
                     const SizedBox(width: AppSpacing.xxs),
                     IconButton(
-                      icon: Icon(
+                      icon: const Icon(
                         Icons.tune_rounded,
-                        color: (_filterDivision != null ||
-                                _filterDistrict != null ||
-                                _filterUpazila != null ||
-                                _useNearbyGps)
-                            ? AppColors.terracotta
-                            : AppColors.slate,
+                        color: AppColors.slate,
                       ),
                       tooltip: lang.t('filter_by_location_title'),
                       onPressed: _openLocationFilterSheet,
@@ -467,10 +462,10 @@ class _AllKarigorsScreenState extends State<AllKarigorsScreen> {
                 return FilterChip(
                   label: Text(item['label']!),
                   selected: isSelected,
-                  selectedColor: AppColors.terracotta,
+                  selectedColor: AppColors.slate,
                   backgroundColor: AppColors.panel,
                   side: BorderSide(
-                    color: isSelected ? AppColors.terracotta : AppColors.line,
+                    color: isSelected ? AppColors.slate : AppColors.line,
                   ),
                   labelStyle: TextStyle(
                     color: isSelected ? Colors.white : AppColors.inkSoft,
@@ -560,7 +555,7 @@ class _AllKarigorsScreenState extends State<AllKarigorsScreen> {
                           },
                         )
                       : RefreshIndicator(
-                          color: AppColors.terracotta,
+                          color: AppColors.slate,
                           onRefresh: () => _fetchProviders(reset: true),
                           child: ListView.builder(
                             padding: const EdgeInsets.all(AppSpacing.lg),
@@ -574,7 +569,7 @@ class _AllKarigorsScreenState extends State<AllKarigorsScreen> {
                                   child: Center(
                                     child: _isLoadingMore
                                         ? const CircularProgressIndicator(
-                                            color: AppColors.terracotta,
+                                            color: AppColors.slate,
                                           )
                                         : OutlinedButton(
                                             onPressed: () =>

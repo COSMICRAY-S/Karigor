@@ -33,14 +33,18 @@ class AppRouter {
         final role = settings.arguments as String? ?? 'seeker';
         return MaterialPageRoute(builder: (_) => LoginScreen(role: role));
       case '/forgot-password':
-        return MaterialPageRoute(builder: (_) => const ForgotPasswordScreen());
+        final role = settings.arguments as String? ?? 'seeker';
+        return MaterialPageRoute(
+            builder: (_) => ForgotPasswordScreen(role: role));
       case '/register':
         final role = settings.arguments as String? ?? 'seeker';
         return MaterialPageRoute(builder: (_) => RegisterScreen(role: role));
       case '/settings':
-        return MaterialPageRoute(builder: (_) => const SettingsScreen());
+        final role = settings.arguments as String?;
+        return MaterialPageRoute(builder: (_) => SettingsScreen(role: role));
       case '/location-settings':
-        return MaterialPageRoute(builder: (_) => const LocationSettingsScreen());
+        return MaterialPageRoute(
+            builder: (_) => const LocationSettingsScreen());
       case '/seeker-home':
         return MaterialPageRoute(builder: (_) => const SeekerHomeScreen());
       case '/search':
@@ -48,26 +52,35 @@ class AppRouter {
       case '/all-karigors':
       case '/marketplace':
         final cat = settings.arguments as String?;
-        return MaterialPageRoute(builder: (_) => AllKarigorsScreen(initialCategory: cat));
+        return MaterialPageRoute(
+            builder: (_) => AllKarigorsScreen(initialCategory: cat));
       case '/ai-chat':
         final aiConvId = settings.arguments as int?;
-        return MaterialPageRoute(builder: (_) => KarigorAiChatScreen(initialConversationId: aiConvId));
+        return MaterialPageRoute(
+            builder: (_) =>
+                KarigorAiChatScreen(initialConversationId: aiConvId));
       case '/conversations':
-        return MaterialPageRoute(builder: (_) => const ConversationsListScreen());
+        return MaterialPageRoute(
+            builder: (_) => const ConversationsListScreen());
       case '/provider-detail':
         final providerId = settings.arguments as int? ?? 0;
-        return MaterialPageRoute(builder: (_) => ProviderDetailScreen(providerId: providerId));
+        return MaterialPageRoute(
+            builder: (_) => ProviderDetailScreen(providerId: providerId));
       case '/service-request-create':
-        return MaterialPageRoute(builder: (_) => const ServiceRequestFormScreen());
+        return MaterialPageRoute(
+            builder: (_) => const ServiceRequestFormScreen());
       case '/service-request-edit':
         final existing = settings.arguments as ServiceRequestModel?;
-        return MaterialPageRoute(builder: (_) => ServiceRequestFormScreen(existing: existing));
+        return MaterialPageRoute(
+            builder: (_) => ServiceRequestFormScreen(existing: existing));
       case '/service-request-detail':
         final srId = settings.arguments as int? ?? 0;
-        return MaterialPageRoute(builder: (_) => ServiceRequestDetailScreen(requestId: srId));
+        return MaterialPageRoute(
+            builder: (_) => ServiceRequestDetailScreen(requestId: srId));
       case '/booking-detail':
         final bkId = settings.arguments as int? ?? 0;
-        return MaterialPageRoute(builder: (_) => BookingDetailScreen(bookingId: bkId));
+        return MaterialPageRoute(
+            builder: (_) => BookingDetailScreen(bookingId: bkId));
       case '/request-history':
         return MaterialPageRoute(builder: (_) => const RequestHistoryScreen());
       case '/karigor-home':

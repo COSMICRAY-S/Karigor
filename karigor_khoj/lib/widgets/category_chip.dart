@@ -18,6 +18,7 @@ class CategoryChip extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final disableAnimations = MediaQuery.disableAnimationsOf(context);
+    final primaryColor = Theme.of(context).colorScheme.primary;
     return Material(
       color: Colors.transparent,
       child: InkWell(
@@ -29,10 +30,10 @@ class CategoryChip extends StatelessWidget {
               : const Duration(milliseconds: 180),
           padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
           decoration: BoxDecoration(
-            color: isSelected ? AppColors.terracotta : AppColors.panel,
+            color: isSelected ? primaryColor : AppColors.panel,
             borderRadius: BorderRadius.circular(AppRadius.pill),
             border: Border.all(
-              color: isSelected ? AppColors.terracotta : AppColors.line,
+              color: isSelected ? primaryColor : AppColors.line,
             ),
             boxShadow: isSelected ? AppTheme.softShadow : const [],
           ),

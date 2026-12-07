@@ -211,7 +211,7 @@ class _SeekerHomeScreenState extends State<SeekerHomeScreen> {
     final recentBookings = _bookings.take(2).toList();
 
     return RefreshIndicator(
-      color: AppColors.terracotta,
+      color: AppColors.slate,
       onRefresh: _loadBackendData,
       child: SingleChildScrollView(
         physics: const AlwaysScrollableScrollPhysics(),
@@ -244,7 +244,7 @@ class _SeekerHomeScreenState extends State<SeekerHomeScreen> {
                       size: 20,
                       color: _locationDisplay.isEmpty
                           ? AppColors.warning
-                          : AppColors.terracotta,
+                          : AppColors.slate,
                     ),
                     const SizedBox(width: AppSpacing.sm),
                     Expanded(
@@ -299,7 +299,7 @@ class _SeekerHomeScreenState extends State<SeekerHomeScreen> {
                   children: [
                     const Icon(
                       Icons.search_rounded,
-                      color: AppColors.terracotta,
+                      color: AppColors.slate,
                       size: 20,
                     ),
                     const SizedBox(width: AppSpacing.md),
@@ -359,7 +359,7 @@ class _SeekerHomeScreenState extends State<SeekerHomeScreen> {
                       icon: Icons.assignment_outlined,
                       count: '${_serviceRequests.length}',
                       label: lang.t('nav_requests'),
-                      color: AppColors.terracotta,
+                      color: AppColors.slate,
                       onTap: () => setState(() => _currentIndex = 2),
                     ),
                   ),
@@ -515,7 +515,7 @@ class _SeekerHomeScreenState extends State<SeekerHomeScreen> {
     return Container(
       padding: const EdgeInsets.all(AppSpacing.lg),
       decoration: BoxDecoration(
-        color: AppColors.terracotta,
+        color: AppColors.slate,
         borderRadius: BorderRadius.circular(AppRadius.lg),
         boxShadow: AppTheme.softShadow,
       ),
@@ -557,7 +557,7 @@ class _SeekerHomeScreenState extends State<SeekerHomeScreen> {
           ElevatedButton(
             style: ElevatedButton.styleFrom(
               backgroundColor: Colors.white,
-              foregroundColor: AppColors.terracotta,
+              foregroundColor: AppColors.slate,
               padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
             ),
             onPressed: () async {
@@ -738,7 +738,7 @@ class _SeekerHomeScreenState extends State<SeekerHomeScreen> {
     }
 
     return RefreshIndicator(
-      color: AppColors.terracotta,
+      color: AppColors.slate,
       onRefresh: _loadBackendData,
       child: SingleChildScrollView(
         physics: const AlwaysScrollableScrollPhysics(),
@@ -913,7 +913,7 @@ class _SeekerHomeScreenState extends State<SeekerHomeScreen> {
     }
 
     return RefreshIndicator(
-      color: AppColors.terracotta,
+      color: AppColors.slate,
       onRefresh: _loadBackendData,
       child: SingleChildScrollView(
         physics: const AlwaysScrollableScrollPhysics(),
@@ -1002,7 +1002,7 @@ class _SeekerHomeScreenState extends State<SeekerHomeScreen> {
                   IconButton(
                     icon: const Icon(
                       Icons.edit_outlined,
-                      color: AppColors.terracotta,
+                      color: AppColors.slate,
                     ),
                     tooltip: lang.t('edit_profile_title'),
                     onPressed: () =>
@@ -1088,7 +1088,7 @@ class _SeekerHomeScreenState extends State<SeekerHomeScreen> {
                   ListTile(
                     leading: const Icon(
                       Icons.auto_awesome_outlined,
-                      color: AppColors.terracotta,
+                      color: AppColors.slate,
                     ),
                     title: Text(lang.t('nav_ai_chat')),
                     trailing: const Icon(Icons.chevron_right_rounded),
@@ -1294,14 +1294,20 @@ class _SeekerHomeScreenState extends State<SeekerHomeScreen> {
             backgroundColor: AppColors.panel,
             foregroundColor: AppColors.ink,
             elevation: 0,
-            leading: isWide
-                ? null
-                : Builder(
-                    builder: (ctx) => IconButton(
-                      icon: const Icon(Icons.menu_rounded),
-                      tooltip: lang.t('menu_tooltip'),
-                      onPressed: () => Scaffold.of(ctx).openDrawer(),
-                    ),
+            leading: _currentIndex == 0
+                ? (isWide
+                    ? null
+                    : Builder(
+                        builder: (ctx) => IconButton(
+                          icon: const Icon(Icons.menu_rounded),
+                          tooltip: lang.t('menu_tooltip'),
+                          onPressed: () => Scaffold.of(ctx).openDrawer(),
+                        ),
+                      ))
+                : IconButton(
+                    icon: const Icon(Icons.arrow_back_rounded),
+                    tooltip: lang.t('back'),
+                    onPressed: () => setState(() => _currentIndex = 0),
                   ),
             title: Text(
               _titleForIndex(lang, userName),
@@ -1311,7 +1317,7 @@ class _SeekerHomeScreenState extends State<SeekerHomeScreen> {
               IconButton(
                 icon: const Icon(
                   Icons.auto_awesome_outlined,
-                  color: AppColors.terracotta,
+                  color: AppColors.slate,
                 ),
                 tooltip: lang.t('nav_ai_chat'),
                 onPressed: () => Navigator.pushNamed(context, '/ai-chat'),
@@ -1343,9 +1349,9 @@ class _SeekerHomeScreenState extends State<SeekerHomeScreen> {
                         backgroundColor: AppColors.panel,
                         labelType: NavigationRailLabelType.all,
                         selectedIconTheme: const IconThemeData(
-                          color: AppColors.terracotta,
+                          color: AppColors.slate,
                         ),
-                        indicatorColor: AppColors.terracottaSoft,
+                        indicatorColor: AppColors.sageBg,
                         onDestinationSelected: (i) =>
                             setState(() => _currentIndex = i),
                         destinations: [

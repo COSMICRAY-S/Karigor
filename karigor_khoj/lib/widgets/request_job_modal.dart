@@ -243,7 +243,7 @@ class _RequestJobModalState extends State<RequestJobModal> {
                       onPressed: _isSubmitting ? null : _submit,
                       style: ElevatedButton.styleFrom(
                         padding: const EdgeInsets.symmetric(vertical: 13),
-                        backgroundColor: AppColors.terracotta,
+                        backgroundColor: Theme.of(context).colorScheme.primary,
                       ),
                       child: _isSubmitting
                           ? const SizedBox(

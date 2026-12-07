@@ -142,7 +142,7 @@ class _KarigorHomeScreenState extends State<KarigorHomeScreen> {
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
           content: Text(val ? lang.t('online') : lang.t('offline')),
-          backgroundColor: val ? AppColors.success : AppColors.slateDark,
+          backgroundColor: val ? AppColors.success : AppColors.inkMuted,
         ),
       );
     }
@@ -526,7 +526,7 @@ class _KarigorHomeScreenState extends State<KarigorHomeScreen> {
                       icon: Icons.event_available_rounded,
                       value: '$activeBookings',
                       label: lang.t('active_bookings_count'),
-                      color: AppColors.slate,
+                      color: AppColors.terracotta,
                       onTap: () => setState(() => _currentIndex = 3),
                     ),
                   ),
@@ -682,7 +682,7 @@ class _KarigorHomeScreenState extends State<KarigorHomeScreen> {
                                 _filterUpazila != null ||
                                 _useNearbyGps)
                             ? AppColors.terracotta
-                            : AppColors.slate,
+                            : AppColors.inkSoft,
                       ),
                       onPressed: _openLocationFilterSheet,
                     ),
@@ -824,7 +824,7 @@ class _KarigorHomeScreenState extends State<KarigorHomeScreen> {
                   name: sr.seekerName,
                   size: 40,
                   borderRadius: AppRadius.sm + 2,
-                  fallbackGradient: AppColors.slateGradient,
+                  fallbackGradient: AppColors.terracottaGradient,
                 ),
                 const SizedBox(width: AppSpacing.md),
                 Expanded(
@@ -968,8 +968,8 @@ class _KarigorHomeScreenState extends State<KarigorHomeScreen> {
                             AppStatusBadge(
                               label:
                                   '৳${profile.hourlyRate.toInt()}/${lang.t('per_hour')}',
-                              color: AppColors.slate,
-                              backgroundColor: AppColors.sageBg,
+                              color: AppColors.terracotta,
+                              backgroundColor: AppColors.terracottaSoft,
                             ),
                           AppStatusBadge(
                             label:
@@ -1250,7 +1250,7 @@ class _KarigorHomeScreenState extends State<KarigorHomeScreen> {
                                 Expanded(
                                   child: ElevatedButton(
                                     style: ElevatedButton.styleFrom(
-                                      backgroundColor: AppColors.slate,
+                                      backgroundColor: AppColors.terracotta,
                                     ),
                                     onPressed: () async {
                                       await ApiService
@@ -1428,7 +1428,7 @@ class _KarigorHomeScreenState extends State<KarigorHomeScreen> {
                     children: [
                       ElevatedButton.icon(
                         style: ElevatedButton.styleFrom(
-                          backgroundColor: AppColors.slate,
+                          backgroundColor: AppColors.terracotta,
                         ),
                         icon: _isUpdatingLocation
                             ? const SizedBox(
@@ -1485,7 +1485,7 @@ class _KarigorHomeScreenState extends State<KarigorHomeScreen> {
                   ListTile(
                     leading: const Icon(
                       Icons.storefront_outlined,
-                      color: AppColors.slate,
+                      color: AppColors.terracotta,
                     ),
                     title: Text(lang.t('browse_marketplace')),
                     trailing: const Icon(Icons.chevron_right_rounded),
@@ -1689,14 +1689,20 @@ class _KarigorHomeScreenState extends State<KarigorHomeScreen> {
         backgroundColor: AppColors.panel,
         foregroundColor: AppColors.ink,
         elevation: 0,
-        leading: isWide
-            ? null
-            : Builder(
-                builder: (ctx) => IconButton(
-                  icon: const Icon(Icons.menu_rounded),
-                  tooltip: lang.t('menu_tooltip'),
-                  onPressed: () => Scaffold.of(ctx).openDrawer(),
-                ),
+        leading: _currentIndex == 0
+            ? (isWide
+                ? null
+                : Builder(
+                    builder: (ctx) => IconButton(
+                      icon: const Icon(Icons.menu_rounded),
+                      tooltip: lang.t('menu_tooltip'),
+                      onPressed: () => Scaffold.of(ctx).openDrawer(),
+                    ),
+                  ))
+            : IconButton(
+                icon: const Icon(Icons.arrow_back_rounded),
+                tooltip: lang.t('back'),
+                onPressed: () => setState(() => _currentIndex = 0),
               ),
         title: Text(
           _titleForIndex(lang, name),

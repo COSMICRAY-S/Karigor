@@ -35,7 +35,7 @@ class RegisterView(APIView):
         serializer.is_valid(raise_exception=True)
         data = serializer.validated_data
         data.pop('confirm_password', None)
-        user, raw_otp = AuthService.register_user(**data)
+        user, _ = AuthService.register_user(**data)
 
         payload = {
             'requires_verification': True,
@@ -43,8 +43,6 @@ class RegisterView(APIView):
             'role': user.role,
             'message': 'নিবন্ধন সফল হয়েছে। আপনার ইমেইলে পাঠানো OTP কোড দিয়ে অ্যাকাউন্ট যাচাই করুন।',
         }
-        if AuthService.should_expose_debug_otp():
-            payload['debug_otp'] = raw_otp
         return Response(payload, status=status.HTTP_201_CREATED)
 
 
@@ -82,10 +80,8 @@ class ResendOTPView(APIView):
         if user is None:
             raise ValidationError({'email': 'এই ইমেইলটি নিবন্ধিত নয়'})
 
-        raw_otp = AuthService.issue_email_otp(user, purpose, is_resend=True)
+        AuthService.issue_email_otp(user, purpose, is_resend=True)
         payload = {'message': 'নতুন OTP আপনার ইমেইলে পাঠানো হয়েছে।', 'email': user.email}
-        if AuthService.should_expose_debug_otp():
-            payload['debug_otp'] = raw_otp
         return Response(payload, status=status.HTTP_200_OK)
 
 
@@ -198,10 +194,8 @@ class PasswordResetRequestView(APIView):
     def post(self, request):
         serializer = PasswordResetRequestSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
-        _, raw_otp = AuthService.create_password_reset_otp(serializer.validated_data['email'])
+        AuthService.create_password_reset_otp(serializer.validated_data['email'])
         payload = {'message': 'পাসওয়ার্ড রিসেট OTP পাঠানো হয়েছে'}
-        if AuthService.should_expose_debug_otp():
-            payload['debug_otp'] = raw_otp
         return Response(payload, status=status.HTTP_200_OK)
 
 

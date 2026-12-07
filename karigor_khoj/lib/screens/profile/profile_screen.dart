@@ -14,6 +14,8 @@ class ProfileScreen extends StatelessWidget {
     final auth = context.watch<AuthProvider>();
     final lang = context.watch<LanguageProvider>();
     final user = auth.currentUser;
+    final roleColor = Theme.of(context).colorScheme.primary;
+    final roleSoftColor = Theme.of(context).colorScheme.primaryContainer;
 
     if (user == null) {
       return Scaffold(
@@ -78,8 +80,8 @@ class ProfileScreen extends StatelessWidget {
                               ),
                               AppStatusBadge(
                                 label: user.role.toUpperCase(),
-                                color: AppColors.terracotta,
-                                backgroundColor: AppColors.terracottaSoft,
+                                color: roleColor,
+                                backgroundColor: roleSoftColor,
                               ),
                             ],
                           ),

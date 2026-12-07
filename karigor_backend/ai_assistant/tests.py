@@ -84,6 +84,10 @@ class AIAssistantAPITests(APITestCase):
         self.assertEqual(len(res1.data['matched_providers']), 1)
         self.assertEqual(res1.data['matched_providers'][0]['id'], self.karigor['user']['id'])
         self.assertEqual(AIMessage.objects.filter(conversation_id=conv_id).count(), 2)
+        generation_config = mock_client.models.generate_content.call_args.kwargs['config']
+        self.assertEqual(generation_config.max_output_tokens, 180)
+        self.assertIn('2 short sentences and under 45 words', generation_config.system_instruction)
+        self.assertIn('plain text only', generation_config.system_instruction)
 
         # Turn 2: continuing conversation passes prior turns to Gemini
         mock_client.models.generate_content.return_value = SimpleNamespace(

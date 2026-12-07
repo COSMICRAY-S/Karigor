@@ -22,6 +22,7 @@ class ServiceRequestSummaryCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final primaryColor = Theme.of(context).colorScheme.primary;
     final alreadyApplied =
         showAppliedState && request.myApplication != null && request.myApplication!['status'] == 'pending';
     final categoryLabel = request.displayCategory(lang.isBengali);
@@ -71,10 +72,10 @@ class ServiceRequestSummaryCard extends StatelessWidget {
               '$categoryLabel${skillLabel.isNotEmpty ? ' · $skillLabel' : ''}',
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
-              style: const TextStyle(
+              style: TextStyle(
                 fontSize: 12.5,
                 fontWeight: FontWeight.w600,
-                color: AppColors.terracotta,
+                color: primaryColor,
               ),
             ),
           ],

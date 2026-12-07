@@ -30,13 +30,18 @@ class ProfileAvatar extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final hasUrl = imageUrl != null && imageUrl!.trim().isNotEmpty;
+    final primaryColor = Theme.of(context).colorScheme.primary;
+    final avatarGradient = fallbackGradient ??
+        (primaryColor == AppColors.slate
+            ? AppColors.slateGradient
+            : AppColors.terracottaGradient);
     return ClipRRect(
       borderRadius: BorderRadius.circular(borderRadius),
       child: Container(
         width: size,
         height: size,
         decoration: BoxDecoration(
-          gradient: fallbackGradient ?? AppColors.terracottaGradient,
+          gradient: avatarGradient,
         ),
         alignment: Alignment.center,
         child: hasUrl
@@ -99,7 +104,10 @@ class ProfileImagePickerSheet {
               mainAxisSize: MainAxisSize.min,
               children: [
                 ListTile(
-                  leading: const Icon(Icons.photo_library_outlined, color: AppColors.slate),
+                  leading: Icon(
+                    Icons.photo_library_outlined,
+                    color: Theme.of(ctx).colorScheme.primary,
+                  ),
                   title: Text(lang.t('choose_from_gallery')),
                   onTap: () async {
                     Navigator.pop(ctx);
@@ -112,7 +120,10 @@ class ProfileImagePickerSheet {
                   },
                 ),
                 ListTile(
-                  leading: const Icon(Icons.camera_alt_outlined, color: AppColors.terracotta),
+                  leading: Icon(
+                    Icons.camera_alt_outlined,
+                    color: Theme.of(ctx).colorScheme.primary,
+                  ),
                   title: Text(lang.t('take_photo')),
                   onTap: () async {
                     Navigator.pop(ctx);

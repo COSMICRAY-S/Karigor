@@ -46,14 +46,12 @@ class LoginOutcome {
   final AuthSessionResult? session;
   final String? email;
   final String? message;
-  final String? debugOtp;
 
   LoginOutcome({
     required this.status,
     this.session,
     this.email,
     this.message,
-    this.debugOtp,
   });
 }
 
@@ -356,7 +354,6 @@ class ApiService {
         status: LoginStatus.requiresDeviceVerification,
         email: data['email']?.toString(),
         message: data['message']?.toString(),
-        debugOtp: data['debug_otp']?.toString(),
       );
     }
     if (response.statusCode == 403 && data['requires_email_verification'] == true) {
@@ -364,7 +361,6 @@ class ApiService {
         status: LoginStatus.requiresEmailVerification,
         email: data['email']?.toString(),
         message: data['message']?.toString(),
-        debugOtp: data['debug_otp']?.toString(),
       );
     }
     throw Exception(_extractErrorMessage(response, 'Login failed'));

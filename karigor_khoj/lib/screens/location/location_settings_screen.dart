@@ -258,6 +258,8 @@ class _LocationSettingsScreenState extends State<LocationSettingsScreen> {
   @override
   Widget build(BuildContext context) {
     final lang = context.watch<LanguageProvider>();
+    final roleColor = Theme.of(context).colorScheme.primary;
+    final roleSoftColor = Theme.of(context).colorScheme.primaryContainer;
 
     return Scaffold(
       backgroundColor: AppColors.clayBg,
@@ -283,7 +285,7 @@ class _LocationSettingsScreenState extends State<LocationSettingsScreen> {
                         children: [
                           Row(
                             children: [
-                              const Icon(Icons.location_on_rounded, color: AppColors.terracotta),
+                              Icon(Icons.location_on_rounded, color: roleColor),
                               const SizedBox(width: AppSpacing.sm),
                               Expanded(
                                 child: Text(
@@ -295,7 +297,7 @@ class _LocationSettingsScreenState extends State<LocationSettingsScreen> {
                                 label: _savedLocation?.hasCoordinates == true
                                     ? lang.t('gps_saved_badge')
                                     : lang.t('manual_location_badge'),
-                                color: _savedLocation?.hasCoordinates == true ? AppColors.success : AppColors.slate,
+                                color: _savedLocation?.hasCoordinates == true ? AppColors.success : roleColor,
                                 backgroundColor: _savedLocation?.hasCoordinates == true
                                     ? AppColors.successSoft
                                     : AppColors.infoSoft,
@@ -328,8 +330,8 @@ class _LocationSettingsScreenState extends State<LocationSettingsScreen> {
 
                     // Auto Detect Section
                     AppSurfaceCard(
-                      backgroundColor: AppColors.sageBg,
-                      borderColor: AppColors.slateLight.withValues(alpha: 0.35),
+                      backgroundColor: roleSoftColor,
+                      borderColor: roleColor.withValues(alpha: 0.25),
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.stretch,
                         children: [
@@ -344,7 +346,7 @@ class _LocationSettingsScreenState extends State<LocationSettingsScreen> {
                           ),
                           const SizedBox(height: AppSpacing.md),
                           ElevatedButton.icon(
-                            style: ElevatedButton.styleFrom(backgroundColor: AppColors.slate),
+                            style: ElevatedButton.styleFrom(backgroundColor: roleColor),
                             onPressed: _isDetecting || _isSaving ? null : _handleAutoDetect,
                             icon: _isDetecting
                                 ? const SizedBox(

@@ -28,8 +28,8 @@ class KarigorKhojApp extends StatelessWidget {
           },
         ),
       ],
-      child: Consumer<LanguageProvider>(
-        builder: (context, lang, _) {
+      child: Consumer2<LanguageProvider, AuthProvider>(
+        builder: (context, lang, auth, _) {
           return MaterialApp(
             title: lang.t('app_name'),
             locale: lang.currentLocale,
@@ -40,7 +40,7 @@ class KarigorKhojApp extends StatelessWidget {
               GlobalCupertinoLocalizations.delegate,
             ],
             debugShowCheckedModeBanner: false,
-            theme: AppTheme.lightTheme,
+            theme: AppTheme.themeForRole(auth.currentUser?.role),
             onGenerateRoute: AppRouter.generateRoute,
             initialRoute: '/splash',
           );

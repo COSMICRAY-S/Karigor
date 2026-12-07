@@ -407,6 +407,8 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
     final lang = context.watch<LanguageProvider>();
     final user = context.watch<AuthProvider>().currentUser;
     final isKarigor = user?.role == 'karigor';
+    final roleColor = Theme.of(context).colorScheme.primary;
+    final roleSoftColor = Theme.of(context).colorScheme.primaryContainer;
 
     return Scaffold(
       backgroundColor: AppColors.clayBg,
@@ -419,7 +421,7 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
             onPressed: (_isSaving || _isLoading) ? null : _save,
             child: Text(
               lang.t('save'),
-              style: const TextStyle(color: AppColors.terracotta, fontWeight: FontWeight.bold),
+              style: TextStyle(color: roleColor, fontWeight: FontWeight.bold),
             ),
           ),
         ],
@@ -450,8 +452,8 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
                               borderRadius: BorderRadius.circular(20),
                               child: Container(
                                 padding: const EdgeInsets.all(8),
-                                decoration: const BoxDecoration(
-                                  color: AppColors.terracotta,
+                                decoration: BoxDecoration(
+                                  color: roleColor,
                                   shape: BoxShape.circle,
                                 ),
                                 child: _isUploadingImage
@@ -573,7 +575,7 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
                                 return FilterChip(
                                   label: Text(lang.isBengali ? '${s['name_bn']}' : '${s['name_en']}'),
                                   selected: selected,
-                                  selectedColor: AppColors.terracottaSoft,
+                                  selectedColor: roleSoftColor,
                                   onSelected: (val) {
                                     setState(() {
                                       if (val) {

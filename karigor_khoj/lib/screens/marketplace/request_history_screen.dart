@@ -113,7 +113,7 @@ class _RequestHistoryScreenState extends State<RequestHistoryScreen> {
                             title: lang.t('no_requests_found'),
                           )
                         : RefreshIndicator(
-                            color: AppColors.terracotta,
+                            color: Theme.of(context).colorScheme.primary,
                             onRefresh: _load,
                             child: ListView.builder(
                               padding: const EdgeInsets.all(AppSpacing.lg),

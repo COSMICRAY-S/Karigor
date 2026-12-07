@@ -152,7 +152,7 @@ class _ConversationsListScreenState extends State<ConversationsListScreen> {
     }
 
     return RefreshIndicator(
-      color: AppColors.terracotta,
+      color: Theme.of(context).colorScheme.primary,
       onRefresh: _loadConversations,
       child: ListView.separated(
         padding: const EdgeInsets.all(AppSpacing.lg),
@@ -168,7 +168,7 @@ class _ConversationsListScreenState extends State<ConversationsListScreen> {
             maxWidth: 760,
             child: AppSurfaceCard(
               borderColor: hasUnread
-                  ? AppColors.terracotta.withValues(alpha: 0.4)
+                  ? Theme.of(context).colorScheme.primary.withValues(alpha: 0.4)
                   : AppColors.line,
               padding: const EdgeInsets.symmetric(
                 horizontal: AppSpacing.md + 2,
@@ -224,7 +224,7 @@ class _ConversationsListScreenState extends State<ConversationsListScreen> {
                               style: TextStyle(
                                 fontSize: 11.5,
                                 color: hasUnread
-                                    ? AppColors.terracotta
+                                    ? Theme.of(context).colorScheme.primary
                                     : AppColors.inkMuted,
                                 fontWeight: hasUnread
                                     ? FontWeight.w700
@@ -239,9 +239,9 @@ class _ConversationsListScreenState extends State<ConversationsListScreen> {
                             conv.serviceRequestTitle,
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
-                            style: const TextStyle(
+                            style: TextStyle(
                               fontSize: 11.5,
-                              color: AppColors.terracotta,
+                              color: Theme.of(context).colorScheme.primary,
                               fontWeight: FontWeight.w600,
                             ),
                           ),
@@ -275,7 +275,7 @@ class _ConversationsListScreenState extends State<ConversationsListScreen> {
                                   vertical: 2,
                                 ),
                                 decoration: BoxDecoration(
-                                  color: AppColors.terracotta,
+                                  color: Theme.of(context).colorScheme.primary,
                                   borderRadius:
                                       BorderRadius.circular(AppRadius.pill),
                                 ),

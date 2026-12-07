@@ -384,7 +384,7 @@ class _KarigorDirectChatScreenState extends State<KarigorDirectChatScreen> {
               name: _peerName,
               size: 36,
               borderRadius: AppRadius.sm + 2,
-              fallbackGradient: AppColors.brassGradient,
+              fallbackGradient: AppColors.slateGradient,
             ),
             const SizedBox(width: AppSpacing.md),
             Expanded(
@@ -557,7 +557,7 @@ class _KarigorDirectChatScreenState extends State<KarigorDirectChatScreen> {
                     ),
                     const SizedBox(width: AppSpacing.sm),
                     Material(
-                      color: AppColors.terracotta,
+                      color: AppColors.slate,
                       shape: const CircleBorder(),
                       child: InkWell(
                         onTap: () => _send(),
@@ -606,7 +606,7 @@ class _KarigorDirectChatScreenState extends State<KarigorDirectChatScreen> {
           decoration: BoxDecoration(
             color: msg.isFailed
                 ? AppColors.danger
-                : (isMine ? AppColors.terracotta : AppColors.panel),
+                : (isMine ? AppColors.slate : AppColors.panel),
             borderRadius: BorderRadius.only(
               topLeft: const Radius.circular(AppRadius.lg),
               topRight: const Radius.circular(AppRadius.lg),
@@ -628,7 +628,7 @@ class _KarigorDirectChatScreenState extends State<KarigorDirectChatScreen> {
                     style: const TextStyle(
                       fontSize: 11,
                       fontWeight: FontWeight.w700,
-                      color: AppColors.terracotta,
+                      color: AppColors.slate,
                     ),
                   ),
                 ),

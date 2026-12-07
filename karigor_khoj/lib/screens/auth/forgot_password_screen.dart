@@ -7,7 +7,9 @@ import '../../widgets/app_components.dart';
 import '../../widgets/language_switch_button.dart';
 
 class ForgotPasswordScreen extends StatefulWidget {
-  const ForgotPasswordScreen({super.key});
+  final String role;
+
+  const ForgotPasswordScreen({super.key, this.role = 'seeker'});
 
   @override
   State<ForgotPasswordScreen> createState() => _ForgotPasswordScreenState();
@@ -23,7 +25,6 @@ class _ForgotPasswordScreenState extends State<ForgotPasswordScreen> {
   bool _obscurePassword = true;
   bool _obscureConfirm = true;
   bool _isLoading = false;
-  String? _debugOtp;
 
   @override
   void dispose() {
@@ -46,12 +47,11 @@ class _ForgotPasswordScreenState extends State<ForgotPasswordScreen> {
 
     setState(() => _isLoading = true);
     try {
-      final res = await ApiService.requestPasswordResetOtp(email);
+      await ApiService.requestPasswordResetOtp(email);
       if (!mounted) return;
       setState(() {
         _otpSent = true;
         _isLoading = false;
-        _debugOtp = res['debug_otp']?.toString();
       });
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
@@ -129,169 +129,157 @@ class _ForgotPasswordScreenState extends State<ForgotPasswordScreen> {
   @override
   Widget build(BuildContext context) {
     final lang = context.watch<LanguageProvider>();
-    const primaryColor = AppColors.slate;
+    final primaryColor =
+        widget.role == 'karigor' ? AppColors.terracotta : AppColors.slate;
 
-    return Scaffold(
-      backgroundColor: AppColors.clayBg,
-      appBar: AppBar(
-        backgroundColor: primaryColor,
-        foregroundColor: Colors.white,
-        title: Text(lang.t('password_recovery_title')),
-        actions: const [
-          Padding(
-            padding: EdgeInsets.only(right: 12),
-            child: Center(child: LanguageSwitchButton(isDark: true)),
-          ),
-        ],
-      ),
-      body: SafeArea(
-        child: SingleChildScrollView(
-          padding: const EdgeInsets.all(AppSpacing.xxl),
-          child: ResponsiveContentFrame(
-            maxWidth: 460,
-            child: AppSurfaceCard(
-              padding: const EdgeInsets.all(AppSpacing.xxl),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  Center(
-                    child: Container(
-                      width: 68,
-                      height: 68,
-                      decoration: BoxDecoration(
-                        color: primaryColor.withValues(alpha: 0.1),
-                        borderRadius: BorderRadius.circular(AppRadius.lg),
-                      ),
-                      alignment: Alignment.center,
-                      child: const Icon(
-                        Icons.lock_reset_rounded,
-                        size: 36,
-                        color: primaryColor,
+    return Theme(
+      data: AppTheme.themeForRole(widget.role),
+      child: Scaffold(
+        backgroundColor: AppColors.clayBg,
+        appBar: AppBar(
+          backgroundColor: primaryColor,
+          foregroundColor: Colors.white,
+          title: Text(lang.t('password_recovery_title')),
+          actions: const [
+            Padding(
+              padding: EdgeInsets.only(right: 12),
+              child: Center(child: LanguageSwitchButton(isDark: true)),
+            ),
+          ],
+        ),
+        body: SafeArea(
+          child: SingleChildScrollView(
+            padding: const EdgeInsets.all(AppSpacing.xxl),
+            child: ResponsiveContentFrame(
+              maxWidth: 460,
+              child: AppSurfaceCard(
+                padding: const EdgeInsets.all(AppSpacing.xxl),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Center(
+                      child: Container(
+                        width: 68,
+                        height: 68,
+                        decoration: BoxDecoration(
+                          color: primaryColor.withValues(alpha: 0.1),
+                          borderRadius: BorderRadius.circular(AppRadius.lg),
+                        ),
+                        alignment: Alignment.center,
+                        child: Icon(
+                          Icons.lock_reset_rounded,
+                          size: 36,
+                          color: primaryColor,
+                        ),
                       ),
                     ),
-                  ),
-                  const SizedBox(height: AppSpacing.md),
-                  Text(
-                    lang.t('password_recovery_title'),
-                    textAlign: TextAlign.center,
-                    style: AppTextStyles.h1.copyWith(color: primaryColor),
-                  ),
-                  const SizedBox(height: AppSpacing.xs),
-                  Text(
-                    lang.t('recovery_instruction'),
-                    textAlign: TextAlign.center,
-                    style: AppTextStyles.bodyMuted,
-                  ),
-                  if (_debugOtp != null) ...[
                     const SizedBox(height: AppSpacing.md),
-                    Container(
-                      padding: const EdgeInsets.all(AppSpacing.sm + 2),
-                      decoration: BoxDecoration(
-                        color: AppColors.sageBg,
-                        borderRadius: BorderRadius.circular(AppRadius.sm),
-                      ),
-                      child: Text(
-                        'Dev Console OTP: $_debugOtp',
-                        textAlign: TextAlign.center,
-                        style: const TextStyle(
-                          fontWeight: FontWeight.bold,
-                          color: AppColors.slateDark,
-                        ),
-                      ),
+                    Text(
+                      lang.t('password_recovery_title'),
+                      textAlign: TextAlign.center,
+                      style: AppTextStyles.h1.copyWith(color: primaryColor),
                     ),
-                  ],
-                  const SizedBox(height: AppSpacing.xxl),
-                  TextField(
-                    controller: _emailController,
-                    enabled: !_otpSent,
-                    keyboardType: TextInputType.emailAddress,
-                    decoration: InputDecoration(
-                      labelText: lang.t('email_label'),
-                      prefixIcon: const Icon(Icons.email_outlined),
-                      hintText: lang.t('email_hint'),
-                    ),
-                  ),
-                  if (!_otpSent) ...[
-                    const SizedBox(height: AppSpacing.xxl),
-                    ElevatedButton(
-                      style: ElevatedButton.styleFrom(backgroundColor: primaryColor),
-                      onPressed: _isLoading ? null : _requestOtp,
-                      child: _isLoading
-                          ? const SizedBox(
-                              width: 22,
-                              height: 22,
-                              child: CircularProgressIndicator(
-                                color: Colors.white,
-                                strokeWidth: 2,
-                              ),
-                            )
-                          : Text(lang.t('resend_otp_btn')),
-                    ),
-                  ] else ...[
-                    const SizedBox(height: AppSpacing.md + 2),
-                    TextField(
-                      controller: _otpController,
-                      keyboardType: TextInputType.number,
-                      maxLength: 6,
-                      decoration: InputDecoration(
-                        labelText: lang.t('otp_label'),
-                        prefixIcon: const Icon(Icons.pin_outlined),
-                        counterText: '',
-                      ),
-                    ),
-                    const SizedBox(height: AppSpacing.md + 2),
-                    TextField(
-                      controller: _passwordController,
-                      obscureText: _obscurePassword,
-                      decoration: InputDecoration(
-                        labelText: lang.t('new_password_label'),
-                        prefixIcon: const Icon(Icons.lock_outline_rounded),
-                        suffixIcon: IconButton(
-                          icon: Icon(
-                            _obscurePassword
-                                ? Icons.visibility_outlined
-                                : Icons.visibility_off_outlined,
-                          ),
-                          onPressed: () =>
-                              setState(() => _obscurePassword = !_obscurePassword),
-                        ),
-                      ),
-                    ),
-                    const SizedBox(height: AppSpacing.md + 2),
-                    TextField(
-                      controller: _confirmPasswordController,
-                      obscureText: _obscureConfirm,
-                      decoration: InputDecoration(
-                        labelText: lang.t('confirm_password_label'),
-                        prefixIcon: const Icon(Icons.lock_outline_rounded),
-                        suffixIcon: IconButton(
-                          icon: Icon(
-                            _obscureConfirm
-                                ? Icons.visibility_outlined
-                                : Icons.visibility_off_outlined,
-                          ),
-                          onPressed: () =>
-                              setState(() => _obscureConfirm = !_obscureConfirm),
-                        ),
-                      ),
+                    const SizedBox(height: AppSpacing.xs),
+                    Text(
+                      lang.t('recovery_instruction'),
+                      textAlign: TextAlign.center,
+                      style: AppTextStyles.bodyMuted,
                     ),
                     const SizedBox(height: AppSpacing.xxl),
-                    ElevatedButton(
-                      style: ElevatedButton.styleFrom(backgroundColor: primaryColor),
-                      onPressed: _isLoading ? null : _confirmReset,
-                      child: _isLoading
-                          ? const SizedBox(
-                              width: 22,
-                              height: 22,
-                              child: CircularProgressIndicator(
-                                color: Colors.white,
-                                strokeWidth: 2,
-                              ),
-                            )
-                          : Text(lang.t('reset_password_btn')),
+                    TextField(
+                      controller: _emailController,
+                      enabled: !_otpSent,
+                      keyboardType: TextInputType.emailAddress,
+                      decoration: InputDecoration(
+                        labelText: lang.t('email_label'),
+                        prefixIcon: const Icon(Icons.email_outlined),
+                        hintText: lang.t('email_hint'),
+                      ),
                     ),
+                    if (!_otpSent) ...[
+                      const SizedBox(height: AppSpacing.xxl),
+                      ElevatedButton(
+                        style: ElevatedButton.styleFrom(
+                            backgroundColor: primaryColor),
+                        onPressed: _isLoading ? null : _requestOtp,
+                        child: _isLoading
+                            ? const SizedBox(
+                                width: 22,
+                                height: 22,
+                                child: CircularProgressIndicator(
+                                  color: Colors.white,
+                                  strokeWidth: 2,
+                                ),
+                              )
+                            : Text(lang.t('resend_otp_btn')),
+                      ),
+                    ] else ...[
+                      const SizedBox(height: AppSpacing.md + 2),
+                      TextField(
+                        controller: _otpController,
+                        keyboardType: TextInputType.number,
+                        maxLength: 6,
+                        decoration: InputDecoration(
+                          labelText: lang.t('otp_label'),
+                          prefixIcon: const Icon(Icons.pin_outlined),
+                          counterText: '',
+                        ),
+                      ),
+                      const SizedBox(height: AppSpacing.md + 2),
+                      TextField(
+                        controller: _passwordController,
+                        obscureText: _obscurePassword,
+                        decoration: InputDecoration(
+                          labelText: lang.t('new_password_label'),
+                          prefixIcon: const Icon(Icons.lock_outline_rounded),
+                          suffixIcon: IconButton(
+                            icon: Icon(
+                              _obscurePassword
+                                  ? Icons.visibility_outlined
+                                  : Icons.visibility_off_outlined,
+                            ),
+                            onPressed: () => setState(
+                                () => _obscurePassword = !_obscurePassword),
+                          ),
+                        ),
+                      ),
+                      const SizedBox(height: AppSpacing.md + 2),
+                      TextField(
+                        controller: _confirmPasswordController,
+                        obscureText: _obscureConfirm,
+                        decoration: InputDecoration(
+                          labelText: lang.t('confirm_password_label'),
+                          prefixIcon: const Icon(Icons.lock_outline_rounded),
+                          suffixIcon: IconButton(
+                            icon: Icon(
+                              _obscureConfirm
+                                  ? Icons.visibility_outlined
+                                  : Icons.visibility_off_outlined,
+                            ),
+                            onPressed: () => setState(
+                                () => _obscureConfirm = !_obscureConfirm),
+                          ),
+                        ),
+                      ),
+                      const SizedBox(height: AppSpacing.xxl),
+                      ElevatedButton(
+                        style: ElevatedButton.styleFrom(
+                            backgroundColor: primaryColor),
+                        onPressed: _isLoading ? null : _confirmReset,
+                        child: _isLoading
+                            ? const SizedBox(
+                                width: 22,
+                                height: 22,
+                                child: CircularProgressIndicator(
+                                  color: Colors.white,
+                                  strokeWidth: 2,
+                                ),
+                              )
+                            : Text(lang.t('reset_password_btn')),
+                      ),
+                    ],
                   ],
-                ],
+                ),
               ),
             ),
           ),
