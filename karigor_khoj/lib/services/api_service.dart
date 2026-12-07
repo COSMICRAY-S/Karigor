@@ -1753,6 +1753,31 @@ class ApiService {
     throw Exception(_extractErrorMessage(response, 'AI assistant request failed'));
   }
 
+  static Future<Map<String, dynamic>> sendKarigorAiPrompt({
+    int? conversationId,
+    required String content,
+    String? language,
+  }) async {
+    final response = await _authorizedSend(
+      () => http.post(
+        Uri.parse('$baseUrl/ai/karigor-assist/'),
+        headers: _headers(auth: true),
+        body: jsonEncode({
+          'content': content.trim(),
+          if (conversationId != null) 'conversation_id': conversationId,
+          if (language != null) 'language': language,
+        }),
+      ),
+      timeout: _aiTimeout,
+    );
+    if (response.statusCode == 201 || response.statusCode == 200) {
+      return jsonDecode(response.body) as Map<String, dynamic>;
+    }
+    throw Exception(
+      _extractErrorMessage(response, 'AI service request search failed'),
+    );
+  }
+
   // ─── JOBS (LEGACY WRAPPERS) ────────────────────────────────────────────────
 
   static Future<bool> sendJobRequest({

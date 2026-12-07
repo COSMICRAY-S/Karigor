@@ -4,11 +4,12 @@ from django.conf import settings
 from django.utils import timezone
 from rest_framework import permissions, status, viewsets
 from rest_framework.decorators import action
-from rest_framework.exceptions import ValidationError
+from rest_framework.exceptions import PermissionDenied, ValidationError
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
 from core.permissions import IsOwner
+from bookings.serializers import ServiceRequestSerializer
 from profiles.serializers import ProviderPublicSerializer
 
 from .models import AIConversation
@@ -154,6 +155,59 @@ class AIAssistView(APIView):
                 ).data,
                 'matched_providers': ProviderPublicSerializer(
                     matched, many=True, context={'request': request}
+                ).data,
+            },
+            status=status.HTTP_201_CREATED,
+        )
+
+
+class KarigorAIAssistView(APIView):
+    """POST /api/ai/karigor-assist — help karigors find nearby service requests."""
+
+    permission_classes = [permissions.IsAuthenticated]
+
+    def post(self, request):
+        if request.user.role != 'karigor':
+            raise PermissionDenied('This assistant is only available to karigors.')
+
+        conversation_id = request.data.get('conversation_id')
+        if conversation_id:
+            conversation = AIConversation.objects.filter(
+                pk=conversation_id,
+                user=request.user,
+            ).first()
+            if conversation is None:
+                return Response(
+                    {'error': 'AI conversation not found.'},
+                    status=status.HTTP_404_NOT_FOUND,
+                )
+        else:
+            language = request.data.get('language') or getattr(
+                request.user, 'preferred_language', 'en'
+            )
+            conversation = AIConversation.objects.create(
+                user=request.user,
+                language=language if language in ('en', 'bn') else 'en',
+                model_name=getattr(settings, 'GEMINI_MODEL', 'gemini-3.5-flash-lite'),
+            )
+
+        user_message, assistant_message, matched_requests = (
+            AIAssistantService.process_karigor_prompt(
+                conversation=conversation,
+                prompt_text=str(request.data.get('content') or ''),
+            )
+        )
+        return Response(
+            {
+                'conversation_id': conversation.id,
+                'user_message': AIMessageSerializer(
+                    user_message, context={'request': request}
+                ).data,
+                'assistant_message': AIMessageSerializer(
+                    assistant_message, context={'request': request}
+                ).data,
+                'matched_service_requests': ServiceRequestSerializer(
+                    matched_requests, many=True, context={'request': request}
                 ).data,
             },
             status=status.HTTP_201_CREATED,

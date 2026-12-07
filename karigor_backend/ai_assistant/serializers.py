@@ -2,6 +2,8 @@
 
 from rest_framework import serializers
 
+from bookings.models import ServiceRequest
+from bookings.serializers import ServiceRequestSerializer
 from profiles.models import KarigorProfile
 from profiles.serializers import ProviderPublicSerializer
 
@@ -19,6 +21,7 @@ class AIMessageSerializer(serializers.ModelSerializer):
         source='detected_category.name_bn', read_only=True
     )
     recommended_providers = serializers.SerializerMethodField()
+    matched_service_requests = serializers.SerializerMethodField()
 
     class Meta:
         model = AIMessage
@@ -38,6 +41,8 @@ class AIMessageSerializer(serializers.ModelSerializer):
             'suggested_request_description',
             'recommended_provider_ids',
             'recommended_providers',
+            'matched_service_request_ids',
+            'matched_service_requests',
             'created_at',
         ]
         read_only_fields = fields
@@ -54,6 +59,36 @@ class AIMessageSerializer(serializers.ModelSerializer):
         by_id = {kp.user_id: kp for kp in profiles}
         ordered = [by_id[i] for i in ids if i in by_id]
         return ProviderPublicSerializer(ordered, many=True, context=self.context).data
+
+    def get_matched_service_requests(self, obj):
+        ids = obj.matched_service_request_ids or []
+        if not ids:
+            return []
+        requests = (
+            ServiceRequest.objects.select_related(
+                'seeker',
+                'seeker__seeker_profile',
+                'category',
+                'required_skill',
+                'target_karigor',
+                'selected_karigor',
+            )
+            .prefetch_related(
+                'images',
+                'applications',
+                'bookings',
+                'seeker__profile_images',
+                'selected_karigor__profile_images',
+            )
+            .filter(id__in=ids)
+        )
+        by_id = {service_request.id: service_request for service_request in requests}
+        ordered = [by_id[request_id] for request_id in ids if request_id in by_id]
+        return ServiceRequestSerializer(
+            ordered,
+            many=True,
+            context=self.context,
+        ).data
 
 
 class AIConversationSerializer(serializers.ModelSerializer):

@@ -159,8 +159,8 @@ class _KarigorHomeScreenState extends State<KarigorHomeScreen> {
       if (!mounted) return;
       setState(() => _isUpdatingLocation = false);
 
-      final decision =
-          await LocationHelper.showConfirmLocationDialog(context, lang, candidate);
+      final decision = await LocationHelper.showConfirmLocationDialog(
+          context, lang, candidate);
       if (!mounted) return;
 
       if (decision == DetectedLocationDecision.confirm) {
@@ -204,7 +204,8 @@ class _KarigorHomeScreenState extends State<KarigorHomeScreen> {
 
   Future<void> _openLocationFilterSheet() async {
     final lang = context.read<LanguageProvider>();
-    final userLocMap = context.read<AuthProvider>().currentUser?.currentLocation;
+    final userLocMap =
+        context.read<AuthProvider>().currentUser?.currentLocation;
     final savedLoc =
         userLocMap != null ? UserLocationModel.fromJson(userLocMap) : null;
 
@@ -361,7 +362,8 @@ class _KarigorHomeScreenState extends State<KarigorHomeScreen> {
     if (confirmed) {
       await auth.logout();
       if (mounted) {
-        Navigator.pushNamedAndRemoveUntil(context, '/role-select', (r) => false);
+        Navigator.pushNamedAndRemoveUntil(
+            context, '/role-select', (r) => false);
       }
     }
   }
@@ -392,6 +394,8 @@ class _KarigorHomeScreenState extends State<KarigorHomeScreen> {
             children: [
               // Online/Offline Status Switch Card
               AppSurfaceCard(
+                backgroundColor: AppColors.terracotta,
+                borderColor: AppColors.terracotta,
                 child: Row(
                   children: [
                     Container(
@@ -418,14 +422,17 @@ class _KarigorHomeScreenState extends State<KarigorHomeScreen> {
                         children: [
                           Text(
                             _isOnline ? lang.t('online') : lang.t('offline'),
-                            style: AppTextStyles.h3,
+                            style:
+                                AppTextStyles.h3.copyWith(color: Colors.white),
                           ),
                           const SizedBox(height: 2),
                           Text(
                             _isOnline
                                 ? lang.t('status_available')
                                 : lang.t('status_unavailable'),
-                            style: AppTextStyles.caption,
+                            style: AppTextStyles.caption.copyWith(
+                              color: Colors.white,
+                            ),
                           ),
                         ],
                       ),
@@ -764,7 +771,8 @@ class _KarigorHomeScreenState extends State<KarigorHomeScreen> {
                             selected: active,
                             onSelected: (_) {
                               setState(
-                                () => _selectedCategorySlug = active ? null : slug,
+                                () => _selectedCategorySlug =
+                                    active ? null : slug,
                               );
                               _loadAllData();
                             },
@@ -884,7 +892,8 @@ class _KarigorHomeScreenState extends State<KarigorHomeScreen> {
                 AppStatusBadge.fromStatus(
                   alreadyApplied ? 'applied' : sr.status,
                   lang,
-                  overrideLabel: alreadyApplied ? lang.t('applied_badge') : null,
+                  overrideLabel:
+                      alreadyApplied ? lang.t('applied_badge') : null,
                 ),
                 const Spacer(),
                 Text(
@@ -995,21 +1004,23 @@ class _KarigorHomeScreenState extends State<KarigorHomeScreen> {
                         Wrap(
                           spacing: AppSpacing.xs,
                           runSpacing: AppSpacing.xs,
-                          children: profile.skills
-                              .map(
-                                (s) {
-                                  final label = lang.isBengali
-                                      ? (s['skill_name_bn'] ?? s['skill_name_en'] ?? '')
-                                      : (s['skill_name_en'] ?? s['skill_name_bn'] ?? '');
-                                  return Chip(
-                                    label: Text(
-                                      '$label',
-                                      style: const TextStyle(fontSize: 12),
-                                    ),
-                                  );
-                                },
-                              )
-                              .toList(),
+                          children: profile.skills.map(
+                            (s) {
+                              final label = lang.isBengali
+                                  ? (s['skill_name_bn'] ??
+                                      s['skill_name_en'] ??
+                                      '')
+                                  : (s['skill_name_en'] ??
+                                      s['skill_name_bn'] ??
+                                      '');
+                              return Chip(
+                                label: Text(
+                                  '$label',
+                                  style: const TextStyle(fontSize: 12),
+                                ),
+                              );
+                            },
+                          ).toList(),
                         ),
                       ],
                     ],
@@ -1033,7 +1044,9 @@ class _KarigorHomeScreenState extends State<KarigorHomeScreen> {
                     itemBuilder: (_, idx) => ClipRRect(
                       borderRadius: BorderRadius.circular(AppRadius.md),
                       child: CachedNetworkImage(
-                        imageUrl: profile.portfolioImages[idx]['image_url']?.toString() ?? '',
+                        imageUrl: profile.portfolioImages[idx]['image_url']
+                                ?.toString() ??
+                            '',
                         width: 140,
                         height: 112,
                         fit: BoxFit.cover,
@@ -1049,6 +1062,8 @@ class _KarigorHomeScreenState extends State<KarigorHomeScreen> {
               ),
               const SizedBox(height: AppSpacing.sm),
               AppSurfaceCard(
+                backgroundColor: AppColors.terracotta,
+                borderColor: AppColors.terracotta,
                 child: Row(
                   children: [
                     Container(
@@ -1320,7 +1335,8 @@ class _KarigorHomeScreenState extends State<KarigorHomeScreen> {
                             const SizedBox(width: AppSpacing.xs),
                             TextButton(
                               onPressed: () async {
-                                await ApiService.cancelServiceApplication(app.id);
+                                await ApiService.cancelServiceApplication(
+                                    app.id);
                                 _loadAllData();
                               },
                               child: Text(
@@ -1357,6 +1373,8 @@ class _KarigorHomeScreenState extends State<KarigorHomeScreen> {
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             AppSurfaceCard(
+              backgroundColor: AppColors.terracotta,
+              borderColor: AppColors.terracotta,
               child: Row(
                 children: [
                   ProfileAvatar(
@@ -1371,15 +1389,24 @@ class _KarigorHomeScreenState extends State<KarigorHomeScreen> {
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        Text(name, style: AppTextStyles.h2),
-                        Text(user?.email ?? '', style: AppTextStyles.bodyMuted),
-                        if (_myProfile?.professionalTitle.isNotEmpty == true) ...[
+                        Text(
+                          name,
+                          style: AppTextStyles.h2.copyWith(color: Colors.white),
+                        ),
+                        Text(
+                          user?.email ?? '',
+                          style: AppTextStyles.bodyMuted.copyWith(
+                            color: Colors.white.withValues(alpha: 0.82),
+                          ),
+                        ),
+                        if (_myProfile?.professionalTitle.isNotEmpty ==
+                            true) ...[
                           const SizedBox(height: 2),
                           Text(
                             _myProfile!.professionalTitle,
                             style: const TextStyle(
                               fontSize: 12.5,
-                              color: AppColors.terracotta,
+                              color: Colors.white,
                               fontWeight: FontWeight.w600,
                             ),
                           ),
@@ -1390,10 +1417,11 @@ class _KarigorHomeScreenState extends State<KarigorHomeScreen> {
                   IconButton(
                     icon: const Icon(
                       Icons.edit_outlined,
-                      color: AppColors.terracotta,
+                      color: Colors.white,
                     ),
-                    onPressed: () => Navigator.pushNamed(context, '/edit-profile')
-                        .then((_) => _loadAllData()),
+                    onPressed: () =>
+                        Navigator.pushNamed(context, '/edit-profile')
+                            .then((_) => _loadAllData()),
                   ),
                 ],
               ),
@@ -1419,7 +1447,8 @@ class _KarigorHomeScreenState extends State<KarigorHomeScreen> {
                     savedLoc != null && !savedLoc.isEmpty
                         ? savedLoc.fullDisplay
                         : lang.t('no_saved_location'),
-                    style: AppTextStyles.body.copyWith(fontWeight: FontWeight.w600),
+                    style: AppTextStyles.body
+                        .copyWith(fontWeight: FontWeight.w600),
                   ),
                   const SizedBox(height: AppSpacing.md),
                   Wrap(
@@ -1449,7 +1478,8 @@ class _KarigorHomeScreenState extends State<KarigorHomeScreen> {
                           context,
                           '/location-settings',
                         ).then((_) => _loadAllData()),
-                        icon: const Icon(Icons.edit_location_alt_outlined, size: 18),
+                        icon: const Icon(Icons.edit_location_alt_outlined,
+                            size: 18),
                         label: Text(lang.t('location_settings_title')),
                       ),
                     ],
@@ -1477,9 +1507,9 @@ class _KarigorHomeScreenState extends State<KarigorHomeScreen> {
                       Icons.auto_awesome_outlined,
                       color: AppColors.terracotta,
                     ),
-                    title: Text(lang.t('nav_ai_chat')),
+                    title: Text(lang.t('karigor_ai_title')),
                     trailing: const Icon(Icons.chevron_right_rounded),
-                    onTap: () => Navigator.pushNamed(context, '/ai-chat'),
+                    onTap: () => Navigator.pushNamed(context, '/karigor-ai'),
                   ),
                   const Divider(height: 1),
                   ListTile(
@@ -1506,7 +1536,8 @@ class _KarigorHomeScreenState extends State<KarigorHomeScreen> {
                   ),
                   const Divider(height: 1),
                   ListTile(
-                    leading: const Icon(Icons.logout_rounded, color: AppColors.danger),
+                    leading: const Icon(Icons.logout_rounded,
+                        color: AppColors.danger),
                     title: Text(
                       lang.t('logout'),
                       style: const TextStyle(
@@ -1567,90 +1598,110 @@ class _KarigorHomeScreenState extends State<KarigorHomeScreen> {
     final user = auth.currentUser;
     final name = user?.name.isNotEmpty == true ? user!.name : 'Karigor';
 
-    return NavigationDrawer(
-      selectedIndex: _currentIndex,
-      onDestinationSelected: (idx) {
-        Navigator.pop(context);
-        setState(() => _currentIndex = idx);
-      },
-      children: [
-        Padding(
-          padding: const EdgeInsets.fromLTRB(
-            AppSpacing.xl,
-            AppSpacing.xl,
-            AppSpacing.lg,
-            AppSpacing.md,
-          ),
-          child: Row(
-            children: [
-              ProfileAvatar(
-                imageUrl: user?.primaryAvatarUrl,
-                name: name,
-                size: 44,
-                borderRadius: 22,
-                fallbackGradient: AppColors.terracottaGradient,
-              ),
-              const SizedBox(width: AppSpacing.md),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      name,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: AppTextStyles.h3,
-                    ),
-                    Text(
-                      lang.t('karigor_dashboard'),
-                      style: AppTextStyles.caption,
-                    ),
-                  ],
+    return NavigationDrawerTheme(
+      data: NavigationDrawerThemeData(
+        backgroundColor: AppColors.panel,
+        indicatorColor: AppColors.terracottaSoft,
+        labelTextStyle: WidgetStateProperty.resolveWith((states) {
+          final selected = states.contains(WidgetState.selected);
+          return TextStyle(
+            color: selected ? AppColors.terracottaDark : AppColors.ink,
+            fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
+            fontFamily: AppTextStyles.bodyFont,
+          );
+        }),
+        iconTheme: WidgetStateProperty.resolveWith((states) {
+          final selected = states.contains(WidgetState.selected);
+          return IconThemeData(
+            color: selected ? AppColors.terracottaDark : AppColors.inkSoft,
+          );
+        }),
+      ),
+      child: NavigationDrawer(
+        selectedIndex: _currentIndex,
+        onDestinationSelected: (idx) {
+          Navigator.pop(context);
+          setState(() => _currentIndex = idx);
+        },
+        children: [
+          Padding(
+            padding: const EdgeInsets.fromLTRB(
+              AppSpacing.xl,
+              AppSpacing.xl,
+              AppSpacing.lg,
+              AppSpacing.md,
+            ),
+            child: Row(
+              children: [
+                ProfileAvatar(
+                  imageUrl: user?.primaryAvatarUrl,
+                  name: name,
+                  size: 44,
+                  borderRadius: 22,
+                  fallbackGradient: AppColors.terracottaGradient,
                 ),
-              ),
-            ],
+                const SizedBox(width: AppSpacing.md),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        name,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: AppTextStyles.h3,
+                      ),
+                      Text(
+                        lang.t('karigor_dashboard'),
+                        style: AppTextStyles.caption,
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+            ),
           ),
-        ),
-        const Divider(),
-        NavigationDrawerDestination(
-          icon: const Icon(Icons.dashboard_outlined),
-          selectedIcon: const Icon(Icons.dashboard_rounded),
-          label: Text(lang.t('nav_dashboard')),
-        ),
-        NavigationDrawerDestination(
-          icon: const Icon(Icons.search_rounded),
-          selectedIcon: const Icon(Icons.manage_search_rounded),
-          label: Text(lang.t('nav_find_requests')),
-        ),
-        NavigationDrawerDestination(
-          icon: const Icon(Icons.home_repair_service_outlined),
-          selectedIcon: const Icon(Icons.home_repair_service_rounded),
-          label: Text(lang.t('nav_my_services')),
-        ),
-        NavigationDrawerDestination(
-          icon: const Icon(Icons.event_available_outlined),
-          selectedIcon: const Icon(Icons.event_available_rounded),
-          label: Text(lang.t('nav_bookings')),
-        ),
-        NavigationDrawerDestination(
-          icon: Badge(
-            isLabelVisible: _unreadMessages > 0,
-            label: Text('$_unreadMessages'),
-            child: const Icon(Icons.chat_bubble_outline_rounded),
+          const Divider(),
+          NavigationDrawerDestination(
+            icon: const Icon(Icons.dashboard_outlined),
+            selectedIcon: const Icon(Icons.dashboard_rounded),
+            label: Text(lang.t('nav_dashboard')),
           ),
-          selectedIcon: Badge(
-            isLabelVisible: _unreadMessages > 0,
-            label: Text('$_unreadMessages'),
-            child: const Icon(Icons.chat_bubble_rounded),
+          NavigationDrawerDestination(
+            icon: const Icon(Icons.search_rounded),
+            selectedIcon: const Icon(Icons.manage_search_rounded),
+            label: Text(lang.t('nav_find_requests')),
           ),
-          label: Text(lang.t('nav_chat')),
-        ),
-        NavigationDrawerDestination(
-          icon: const Icon(Icons.person_outline_rounded),
-          selectedIcon: const Icon(Icons.person_rounded),
-          label: Text(lang.t('nav_profile')),
-        ),
-      ],
+          NavigationDrawerDestination(
+            icon: const Icon(Icons.home_repair_service_outlined),
+            selectedIcon: const Icon(Icons.home_repair_service_rounded),
+            label: Text(lang.t('nav_my_services')),
+          ),
+          NavigationDrawerDestination(
+            icon: const Icon(Icons.event_available_outlined),
+            selectedIcon: const Icon(Icons.event_available_rounded),
+            label: Text(lang.t('nav_bookings')),
+          ),
+          NavigationDrawerDestination(
+            icon: Badge(
+              isLabelVisible: _unreadMessages > 0,
+              label: Text('$_unreadMessages'),
+              child: const Icon(Icons.chat_bubble_outline_rounded),
+            ),
+            selectedIcon: Badge(
+              isLabelVisible: _unreadMessages > 0,
+              label: Text('$_unreadMessages'),
+              child: const Icon(Icons.chat_bubble_rounded),
+            ),
+            label: Text(lang.t('nav_chat')),
+          ),
+          NavigationDrawerDestination(
+            icon: const Icon(Icons.person_outline_rounded),
+            selectedIcon: const Icon(Icons.person_rounded),
+            label: Text(lang.t('nav_profile')),
+          ),
+        ],
+      ),
     );
   }
 
@@ -1686,8 +1737,8 @@ class _KarigorHomeScreenState extends State<KarigorHomeScreen> {
       backgroundColor: AppColors.clayBg,
       drawer: isWide ? null : _buildDrawer(lang, auth),
       appBar: AppBar(
-        backgroundColor: AppColors.panel,
-        foregroundColor: AppColors.ink,
+        backgroundColor: AppColors.terracotta,
+        foregroundColor: Colors.white,
         elevation: 0,
         leading: _currentIndex == 0
             ? (isWide
@@ -1707,17 +1758,23 @@ class _KarigorHomeScreenState extends State<KarigorHomeScreen> {
         title: Text(
           _titleForIndex(lang, name),
           overflow: TextOverflow.ellipsis,
+          style: const TextStyle(
+            color: Colors.white,
+            fontFamily: AppTextStyles.bodyFont,
+            fontSize: 18,
+            fontWeight: FontWeight.w700,
+          ),
         ),
         actions: [
           IconButton(
             icon: const Icon(
               Icons.auto_awesome_outlined,
-              color: AppColors.terracotta,
+              color: Colors.white,
             ),
-            tooltip: lang.t('nav_ai_chat'),
-            onPressed: () => Navigator.pushNamed(context, '/ai-chat'),
+            tooltip: lang.t('karigor_ai_title'),
+            onPressed: () => Navigator.pushNamed(context, '/karigor-ai'),
           ),
-          const Center(child: LanguageSwitchButton(isDark: false)),
+          const Center(child: LanguageSwitchButton(isDark: true)),
           const SizedBox(width: AppSpacing.xs),
           Padding(
             padding: const EdgeInsets.only(right: AppSpacing.md),
@@ -1741,10 +1798,19 @@ class _KarigorHomeScreenState extends State<KarigorHomeScreen> {
                 children: [
                   NavigationRail(
                     selectedIndex: _currentIndex,
-                    backgroundColor: AppColors.panel,
+                    backgroundColor: AppColors.terracotta,
                     labelType: NavigationRailLabelType.all,
                     selectedIconTheme: const IconThemeData(
-                      color: AppColors.terracotta,
+                      color: AppColors.terracottaDark,
+                    ),
+                    unselectedIconTheme:
+                        const IconThemeData(color: Colors.white),
+                    selectedLabelTextStyle: const TextStyle(
+                      color: Colors.white,
+                      fontWeight: FontWeight.w700,
+                    ),
+                    unselectedLabelTextStyle: const TextStyle(
+                      color: Colors.white,
                     ),
                     indicatorColor: AppColors.terracottaSoft,
                     onDestinationSelected: (i) =>
@@ -1768,8 +1834,7 @@ class _KarigorHomeScreenState extends State<KarigorHomeScreen> {
                       ),
                       NavigationRailDestination(
                         icon: const Icon(Icons.event_available_outlined),
-                        selectedIcon:
-                            const Icon(Icons.event_available_rounded),
+                        selectedIcon: const Icon(Icons.event_available_rounded),
                         label: Text(lang.t('nav_bookings')),
                       ),
                       NavigationRailDestination(
@@ -1800,44 +1865,69 @@ class _KarigorHomeScreenState extends State<KarigorHomeScreen> {
       ),
       bottomNavigationBar: isWide
           ? null
-          : NavigationBar(
-              selectedIndex: _phoneNavIndex(),
-              onDestinationSelected: _onPhoneNavSelect,
-              destinations: [
-                NavigationDestination(
-                  icon: const Icon(Icons.dashboard_outlined),
-                  selectedIcon: const Icon(Icons.dashboard_rounded),
-                  label: lang.t('nav_dashboard'),
-                ),
-                NavigationDestination(
-                  icon: const Icon(Icons.search_rounded),
-                  selectedIcon: const Icon(Icons.manage_search_rounded),
-                  label: lang.t('nav_find_requests'),
-                ),
-                NavigationDestination(
-                  icon: const Icon(Icons.event_available_outlined),
-                  selectedIcon: const Icon(Icons.event_available_rounded),
-                  label: lang.t('nav_bookings'),
-                ),
-                NavigationDestination(
-                  icon: Badge(
-                    isLabelVisible: _unreadMessages > 0,
-                    label: Text('$_unreadMessages'),
-                    child: const Icon(Icons.chat_bubble_outline_rounded),
+          : NavigationBarTheme(
+              data: NavigationBarThemeData(
+                backgroundColor: AppColors.terracotta,
+                indicatorColor: AppColors.terracottaSoft,
+                surfaceTintColor: Colors.transparent,
+                labelTextStyle: WidgetStateProperty.resolveWith((states) {
+                  final selected = states.contains(WidgetState.selected);
+                  return TextStyle(
+                    fontSize: 11.5,
+                    fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
+                    color: Colors.white,
+                    fontFamily: AppTextStyles.bodyFont,
+                  );
+                }),
+                iconTheme: WidgetStateProperty.resolveWith((states) {
+                  final selected = states.contains(WidgetState.selected);
+                  return IconThemeData(
+                    color: selected ? AppColors.terracottaDark : Colors.white,
+                    size: 22,
+                  );
+                }),
+              ),
+              child: NavigationBar(
+                backgroundColor: AppColors.terracotta,
+                indicatorColor: AppColors.terracottaSoft,
+                selectedIndex: _phoneNavIndex(),
+                onDestinationSelected: _onPhoneNavSelect,
+                destinations: [
+                  NavigationDestination(
+                    icon: const Icon(Icons.dashboard_outlined),
+                    selectedIcon: const Icon(Icons.dashboard_rounded),
+                    label: lang.t('nav_dashboard'),
                   ),
-                  selectedIcon: Badge(
-                    isLabelVisible: _unreadMessages > 0,
-                    label: Text('$_unreadMessages'),
-                    child: const Icon(Icons.chat_bubble_rounded),
+                  NavigationDestination(
+                    icon: const Icon(Icons.search_rounded),
+                    selectedIcon: const Icon(Icons.manage_search_rounded),
+                    label: lang.t('nav_find_requests'),
                   ),
-                  label: lang.t('nav_chat'),
-                ),
-                NavigationDestination(
-                  icon: const Icon(Icons.person_outline_rounded),
-                  selectedIcon: const Icon(Icons.person_rounded),
-                  label: lang.t('nav_profile'),
-                ),
-              ],
+                  NavigationDestination(
+                    icon: const Icon(Icons.event_available_outlined),
+                    selectedIcon: const Icon(Icons.event_available_rounded),
+                    label: lang.t('nav_bookings'),
+                  ),
+                  NavigationDestination(
+                    icon: Badge(
+                      isLabelVisible: _unreadMessages > 0,
+                      label: Text('$_unreadMessages'),
+                      child: const Icon(Icons.chat_bubble_outline_rounded),
+                    ),
+                    selectedIcon: Badge(
+                      isLabelVisible: _unreadMessages > 0,
+                      label: Text('$_unreadMessages'),
+                      child: const Icon(Icons.chat_bubble_rounded),
+                    ),
+                    label: lang.t('nav_chat'),
+                  ),
+                  NavigationDestination(
+                    icon: const Icon(Icons.person_outline_rounded),
+                    selectedIcon: const Icon(Icons.person_rounded),
+                    label: lang.t('nav_profile'),
+                  ),
+                ],
+              ),
             ),
     );
   }

@@ -407,28 +407,51 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
     final lang = context.watch<LanguageProvider>();
     final user = context.watch<AuthProvider>().currentUser;
     final isKarigor = user?.role == 'karigor';
-    final roleColor = Theme.of(context).colorScheme.primary;
-    final roleSoftColor = Theme.of(context).colorScheme.primaryContainer;
+    final theme = Theme.of(context);
+    final inputTheme = theme.inputDecorationTheme;
+    final roleColor = theme.colorScheme.primary;
+    final roleSoftColor = theme.colorScheme.primaryContainer;
 
-    return Scaffold(
-      backgroundColor: AppColors.clayBg,
-      appBar: AppBar(
-        backgroundColor: AppColors.panel,
-        foregroundColor: AppColors.ink,
-        title: Text(lang.t('edit_profile_title')),
-        actions: [
-          TextButton(
-            onPressed: (_isSaving || _isLoading) ? null : _save,
-            child: Text(
-              lang.t('save'),
-              style: TextStyle(color: roleColor, fontWeight: FontWeight.bold),
-            ),
-          ),
-        ],
+    return Theme(
+      data: theme.copyWith(
+        textTheme: theme.textTheme.copyWith(
+          bodyLarge: theme.textTheme.bodyLarge?.copyWith(fontSize: 17),
+          bodyMedium: theme.textTheme.bodyMedium?.copyWith(fontSize: 15),
+        ),
+        inputDecorationTheme: inputTheme.copyWith(
+          labelStyle: inputTheme.labelStyle?.copyWith(fontSize: 15),
+          floatingLabelStyle:
+              (inputTheme.floatingLabelStyle ?? inputTheme.labelStyle)
+                  ?.copyWith(fontSize: 14.5),
+          hintStyle: inputTheme.hintStyle?.copyWith(fontSize: 15),
+        ),
       ),
-      body: _isLoading
-          ? const AppLoadingState()
-          : SingleChildScrollView(
+      child: Scaffold(
+        backgroundColor: AppColors.clayBg,
+        appBar: AppBar(
+          backgroundColor: isKarigor ? AppColors.terracotta : AppColors.panel,
+          foregroundColor: isKarigor ? Colors.white : AppColors.ink,
+          title: Text(
+            lang.t('edit_profile_title'),
+            style: TextStyle(color: isKarigor ? Colors.white : null),
+          ),
+          actions: [
+            TextButton(
+              onPressed: (_isSaving || _isLoading) ? null : _save,
+              child: Text(
+                lang.t('save'),
+                style: TextStyle(
+                  color: isKarigor ? Colors.white : roleColor,
+                  fontSize: 15,
+                  fontWeight: FontWeight.bold,
+                ),
+              ),
+            ),
+          ],
+        ),
+        body: _isLoading
+            ? const AppLoadingState()
+            : SingleChildScrollView(
               padding: const EdgeInsets.all(AppSpacing.lg),
               child: ResponsiveContentFrame(
                 maxWidth: 720,
@@ -732,7 +755,8 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
                   ],
                 ),
               ),
-            ),
+              ),
+      ),
     );
   }
 }

@@ -3,12 +3,14 @@
 from datetime import timedelta
 from decimal import Decimal
 import logging
+import math
 import re
 import time
 
 import httpx2
 from django.conf import settings
 from django.db import transaction
+from django.db.models import Q
 from django.utils import timezone
 from google import genai
 from google.genai import errors as genai_errors
@@ -16,6 +18,8 @@ from google.genai import types
 from rest_framework import status as http_status
 from rest_framework.exceptions import APIException, Throttled, ValidationError
 
+from bookings.models import ServiceRequest
+from core.utils import haversine_km
 from profiles.models import KarigorProfile, ServiceCategory
 from profiles.services import CATEGORY_ALIASES, ProfileService
 
@@ -382,3 +386,165 @@ class AIAssistantService:
             conversation.save(update_fields=update_fields)
 
         return user_msg, assistant_msg, matched
+
+    @classmethod
+    def process_karigor_prompt(
+        cls,
+        *,
+        conversation: AIConversation,
+        prompt_text: str,
+    ) -> tuple[AIMessage, AIMessage, list[ServiceRequest]]:
+        cleaned = prompt_text.strip()
+        max_chars = int(getattr(settings, 'AI_MAX_PROMPT_CHARS', 2000))
+        if not cleaned:
+            raise ValidationError({'content': 'Message content cannot be empty.'})
+        if len(cleaned) > max_chars:
+            raise ValidationError({'content': f'Message exceeds {max_chars} character limit.'})
+
+        cls._enforce_rate_limit(conversation.user)
+        category = cls.detect_category(cleaned)
+        lang = conversation.language or getattr(conversation.user, 'preferred_language', 'en')
+        profile = KarigorProfile.objects.filter(user=conversation.user).first()
+
+        queryset = (
+            ServiceRequest.objects.select_related(
+                'seeker', 'seeker__seeker_profile', 'category', 'required_skill',
+                'target_karigor', 'selected_karigor',
+            )
+            .prefetch_related(
+                'images', 'applications', 'bookings', 'seeker__profile_images',
+                'selected_karigor__profile_images',
+            )
+            .filter(status__in=('open', 'pending'), is_archived=False)
+            .exclude(seeker=conversation.user)
+        )
+        if category is not None:
+            queryset = queryset.filter(category=category)
+
+        profile_location = ''
+        if profile and profile.latitude is not None and profile.longitude is not None:
+            radius = float(profile.service_radius_km or 10)
+            latitude_delta = radius / 111.0
+            longitude_delta = radius / (
+                111.0 * max(0.01, abs(math.cos(math.radians(profile.latitude))))
+            )
+            queryset = queryset.filter(
+                latitude__isnull=False,
+                longitude__isnull=False,
+                latitude__range=(profile.latitude - latitude_delta, profile.latitude + latitude_delta),
+                longitude__range=(profile.longitude - longitude_delta, profile.longitude + longitude_delta),
+            )
+            requests = []
+            for service_request in queryset.order_by('-created_at')[:100]:
+                distance = haversine_km(
+                    profile.latitude,
+                    profile.longitude,
+                    service_request.latitude,
+                    service_request.longitude,
+                )
+                if distance <= radius:
+                    service_request._computed_distance = distance
+                    requests.append(service_request)
+            requests.sort(key=lambda service_request: service_request._computed_distance)
+            profile_location = profile.area or profile.upazila or profile.district or profile.division
+        elif profile and profile.upazila:
+            profile_location = profile.upazila
+            queryset = queryset.filter(
+                Q(upazila__iexact=profile.upazila) | Q(area__icontains=profile.upazila)
+            )
+            requests = list(queryset.order_by('-created_at')[:20])
+        elif profile and (profile.area or profile.city):
+            profile_location = profile.area or profile.city
+            queryset = queryset.filter(
+                Q(area__icontains=profile_location)
+                | Q(address__icontains=profile_location)
+                | Q(city__iexact=profile_location)
+            )
+            requests = list(queryset.order_by('-created_at')[:20])
+        elif profile and profile.district:
+            profile_location = profile.district
+            queryset = queryset.filter(
+                Q(district__iexact=profile.district) | Q(city__iexact=profile.district)
+            )
+            requests = list(queryset.order_by('-created_at')[:20])
+        elif profile and profile.division:
+            profile_location = profile.division
+            queryset = queryset.filter(division__iexact=profile.division)
+            requests = list(queryset.order_by('-created_at')[:20])
+        else:
+            requests = []
+
+        requests = requests[:10]
+        request_lines = []
+        for service_request in requests:
+            request_location = ', '.join(
+                part
+                for part in (
+                    service_request.area,
+                    service_request.upazila,
+                    service_request.district or service_request.city,
+                )
+                if part
+            ) or 'Location not provided'
+            request_lines.append(
+                f'- #{service_request.id}: '
+                f'{service_request.title or service_request.description[:80]} | '
+                f'{service_request.category.name_en if service_request.category else "Service"} | '
+                f'{request_location} | Budget: {service_request.budget_amount} BDT | '
+                f'{service_request.description[:180]}'
+            )
+        location_summary = profile_location or 'not set in the karigor profile'
+        system_instruction = (
+            'You are Karigor Khoj AI, an assistant for service providers in Bangladesh. '
+            'Help the karigor find relevant, open service requests posted by seekers near their service area. '
+            'Use only the supplied live requests; do not invent jobs, contact details, or availability. '
+            'Reply in the same language as the user (Bangla for Bangla/Banglish; otherwise English). '
+            'Be brief and mention that matching request cards are shown below. '
+            f'The karigor service area is {location_summary}. '
+            f'Live matching open requests ({len(requests)}):\n'
+            + ('\n'.join(request_lines) if request_lines else 'No matching open requests were found.')
+        )
+
+        history = list(conversation.messages.order_by('-created_at')[:12])
+        history.reverse()
+        contents = [
+            types.Content(
+                role='user' if message.sender_type == 'user' else 'model',
+                parts=[types.Part.from_text(text=message.content)],
+            )
+            for message in history
+        ]
+        contents.append(types.Content(role='user', parts=[types.Part.from_text(text=cleaned)]))
+        model_name = (
+            getattr(settings, 'GEMINI_MODEL', 'gemini-3.5-flash-lite')
+            or 'gemini-3.5-flash-lite'
+        )
+        reply_text = cls._call_gemini(
+            model_name=model_name,
+            system_instruction=system_instruction,
+            contents=contents,
+        )
+
+        with transaction.atomic():
+            user_msg = AIMessage.objects.create(
+                conversation=conversation,
+                sender_type='user',
+                content=cleaned,
+                detected_category=category,
+            )
+            assistant_msg = AIMessage.objects.create(
+                conversation=conversation,
+                sender_type='assistant',
+                content=reply_text,
+                detected_category=category,
+                model_used=model_name,
+                matched_service_request_ids=[
+                    service_request.id for service_request in requests
+                ],
+            )
+            conversation.model_name = model_name
+            if conversation.title in ('', 'Karigor AI Chat', 'New AI Chat'):
+                conversation.title = cleaned[:80]
+            conversation.save(update_fields=['model_name', 'title', 'updated_at'])
+
+        return user_msg, assistant_msg, requests

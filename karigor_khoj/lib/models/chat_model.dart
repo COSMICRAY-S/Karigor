@@ -1,4 +1,5 @@
 import 'provider_model.dart';
+import 'service_request_model.dart';
 
 class ConversationModel {
   final int id;
@@ -177,6 +178,7 @@ class AIMessageModel {
   final String suggestedRequestTitle;
   final String suggestedRequestDescription;
   final List<ProviderModel> recommendedProviders;
+  final List<ServiceRequestModel> matchedServiceRequests;
   final DateTime? createdAt;
 
   AIMessageModel({
@@ -194,6 +196,7 @@ class AIMessageModel {
     this.suggestedRequestTitle = '',
     this.suggestedRequestDescription = '',
     this.recommendedProviders = const [],
+    this.matchedServiceRequests = const [],
     this.createdAt,
   });
 
@@ -208,6 +211,13 @@ class AIMessageModel {
                 .map(ProviderModel.fromJson)
                 .toList()
             : <ProviderModel>[]);
+    final rawRequests = json['matched_service_requests'];
+    final parsedRequests = rawRequests is List
+        ? rawRequests
+            .whereType<Map<String, dynamic>>()
+            .map(ServiceRequestModel.fromJson)
+            .toList()
+        : <ServiceRequestModel>[];
 
     return AIMessageModel(
       id: json['id'] is int ? json['id'] : int.tryParse('${json['id']}') ?? 0,
@@ -230,6 +240,7 @@ class AIMessageModel {
       suggestedRequestTitle: json['suggested_request_title']?.toString() ?? '',
       suggestedRequestDescription: json['suggested_request_description']?.toString() ?? '',
       recommendedProviders: parsedProviders,
+      matchedServiceRequests: parsedRequests,
       createdAt: json['created_at'] != null ? DateTime.tryParse('${json['created_at']}') : null,
     );
   }

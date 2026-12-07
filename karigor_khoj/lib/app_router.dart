@@ -12,6 +12,7 @@ import 'screens/seeker/all_karigors_screen.dart';
 import 'screens/seeker/karigor_ai_chat_screen.dart';
 import 'screens/chat/conversations_list_screen.dart';
 import 'screens/karigor/karigor_home_screen.dart';
+import 'screens/karigor/karigor_ai_search_screen.dart';
 import 'screens/karigor/karigor_profile_screen.dart';
 import 'screens/marketplace/booking_detail_screen.dart';
 import 'screens/marketplace/request_history_screen.dart';
@@ -85,6 +86,8 @@ class AppRouter {
         return MaterialPageRoute(builder: (_) => const RequestHistoryScreen());
       case '/karigor-home':
         return MaterialPageRoute(builder: (_) => const KarigorHomeScreen());
+      case '/karigor-ai':
+        return MaterialPageRoute(builder: (_) => const KarigorAiSearchScreen());
       case '/karigor-profile':
         return MaterialPageRoute(builder: (_) => const KarigorProfileScreen());
       case '/profile':

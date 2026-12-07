@@ -1,6 +1,7 @@
 class ProviderModel {
   final int id;
   final String name;
+  final String displayName;
   final String professionalTitle;
   final String category;
   final double rating;
@@ -13,6 +14,7 @@ class ProviderModel {
   final bool hasCoordinates;
   final int experienceYears;
   final double hourlyRate;
+  final double serviceRadiusKm;
   final String division;
   final String district;
   final String upazila;
@@ -25,6 +27,7 @@ class ProviderModel {
   ProviderModel({
     required this.id,
     required this.name,
+    this.displayName = '',
     this.professionalTitle = '',
     required this.category,
     required this.rating,
@@ -37,6 +40,7 @@ class ProviderModel {
     this.hasCoordinates = false,
     this.experienceYears = 0,
     this.hourlyRate = 0.0,
+    this.serviceRadiusKm = 0.0,
     this.division = '',
     this.district = '',
     this.upazila = '',
@@ -51,8 +55,11 @@ class ProviderModel {
     return ProviderModel(
       id: json['id'] is int ? json['id'] : int.tryParse('${json['id']}') ?? 0,
       name: json['name']?.toString() ?? '',
+      displayName: json['display_name']?.toString() ?? '',
       professionalTitle: json['professional_title']?.toString() ?? '',
-      category: json['service_category']?.toString() ?? json['category']?.toString() ?? '',
+      category: json['service_category']?.toString() ??
+          json['category']?.toString() ??
+          '',
       rating: double.tryParse('${json['rating']}') ?? 0.0,
       reviewCount: json['review_count'] is int
           ? json['review_count']
@@ -61,12 +68,15 @@ class ProviderModel {
       isVerified: json['is_verified'] == true || json['is_verified'] == 'true',
       phone: json['phone']?.toString() ?? '',
       bio: json['bio']?.toString() ?? '',
-      distance: json['distance'] != null ? double.tryParse('${json['distance']}') : null,
+      distance: json['distance'] != null
+          ? double.tryParse('${json['distance']}')
+          : null,
       hasCoordinates: json['has_coordinates'] == true,
       experienceYears: json['experience_years'] is int
           ? json['experience_years']
           : int.tryParse('${json['experience_years']}') ?? 0,
       hourlyRate: double.tryParse('${json['hourly_rate']}') ?? 0.0,
+      serviceRadiusKm: double.tryParse('${json['service_radius_km']}') ?? 0.0,
       division: json['division']?.toString() ?? '',
       district: json['district']?.toString() ?? '',
       upazila: json['upazila']?.toString() ?? '',
@@ -78,8 +88,8 @@ class ProviderModel {
               (json['skills_detail'] as List).whereType<Map<String, dynamic>>())
           : const [],
       portfolioImages: (json['portfolio_images'] is List)
-          ? List<Map<String, dynamic>>.from(
-              (json['portfolio_images'] as List).whereType<Map<String, dynamic>>())
+          ? List<Map<String, dynamic>>.from((json['portfolio_images'] as List)
+              .whereType<Map<String, dynamic>>())
           : const [],
     );
   }

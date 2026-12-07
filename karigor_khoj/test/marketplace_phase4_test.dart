@@ -102,12 +102,15 @@ void main() {
     expect(AppTranslations.translateStatus('booked', 'en'), 'Booked');
     expect(AppTranslations.translateStatus('booked', 'bn'), 'বুকড');
     expect(AppTranslations.translateStatus('in_progress', 'en'), 'In Progress');
+    expect(AppTranslations.get('karigor_id_label', 'en'), 'Karigor ID');
+    expect(AppTranslations.get('karigor_id_label', 'bn'), 'কারিগর আইডি');
   });
 
   testWidgets('ProviderCard renders public Karigor info cleanly', (tester) async {
     final provider = ProviderModel.fromJson({
       'id': 5,
       'name': 'Kamal Painter',
+      'display_name': 'Kamal',
       'professional_title': 'Interior & Exterior Specialist',
       'service_category': 'রং মিস্ত্রি',
       'rating': '4.70',
@@ -115,9 +118,13 @@ void main() {
       'is_online': true,
       'is_verified': true,
       'hourly_rate': '450.00',
+      'service_radius_km': '12.5',
       'city': 'Dhaka',
       'area': 'Dhanmondi',
     });
+
+    expect(provider.displayName, 'Kamal');
+    expect(provider.serviceRadiusKm, 12.5);
 
     var tapped = false;
     await tester.pumpWidget(

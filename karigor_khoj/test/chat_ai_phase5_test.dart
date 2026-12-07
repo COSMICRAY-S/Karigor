@@ -8,7 +8,9 @@ import 'package:karigor_khoj/services/app_translations.dart';
 import 'package:karigor_khoj/services/auth_provider.dart';
 import 'package:karigor_khoj/services/language_provider.dart';
 import 'package:karigor_khoj/screens/chat/conversations_list_screen.dart';
+import 'package:karigor_khoj/screens/karigor/karigor_ai_search_screen.dart';
 import 'package:karigor_khoj/screens/seeker/karigor_ai_chat_screen.dart';
+import 'package:karigor_khoj/theme/app_theme.dart';
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
@@ -88,12 +90,22 @@ void main() {
           'is_verified': true,
         }
       ],
+      'matched_service_requests': [
+        {
+          'id': 72,
+          'seeker': 1,
+          'title': 'Gas line repair',
+          'description': 'Repair a leaking gas line.',
+          'status': 'open',
+        }
+      ],
     });
 
     expect(aiMsg.isUser, isFalse);
     expect(aiMsg.detectedCategorySlug, 'gas');
     expect(aiMsg.recommendedProviders.length, 1);
     expect(aiMsg.suggestedRequestTitle, 'Gas Line Service Needed');
+    expect(aiMsg.matchedServiceRequests.single.id, 72);
   });
 
   test('ApiService.buildWebSocketUri converts base URL and attaches JWT token', () {
@@ -140,6 +152,32 @@ void main() {
     );
     await tester.pump();
     expect(find.text('Tell the AI Assistant your issue'), findsOneWidget);
+    await tester.pumpWidget(const SizedBox());
+    await tester.pump();
+  });
+
+  testWidgets('Karigor AI search uses terracotta styling and request-search copy',
+      (tester) async {
+    await tester.pumpWidget(
+      MultiProvider(
+        providers: [
+          ChangeNotifierProvider(create: (_) => LanguageProvider()),
+          ChangeNotifierProvider(create: (_) => AuthProvider()),
+        ],
+        child: const MaterialApp(
+          home: KarigorAiSearchScreen(),
+        ),
+      ),
+    );
+    await tester.pump();
+
+    final appBar = tester.widget<AppBar>(find.byType(AppBar));
+    expect(appBar.backgroundColor, AppColors.terracotta);
+    expect(find.text('AI Job Search'), findsOneWidget);
+    expect(find.text('Show gas line requests near me'), findsOneWidget);
+    expect(find.text('Gemini AI'), findsNothing);
+    expect(find.byIcon(Icons.history_rounded), findsOneWidget);
+
     await tester.pumpWidget(const SizedBox());
     await tester.pump();
   });

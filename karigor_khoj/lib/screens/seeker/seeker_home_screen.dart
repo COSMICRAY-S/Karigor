@@ -587,7 +587,7 @@ class _SeekerHomeScreenState extends State<SeekerHomeScreen> {
       child: Container(
         padding: const EdgeInsets.all(AppSpacing.lg),
         decoration: BoxDecoration(
-          gradient: AppColors.slateGradient,
+          gradient: AppColors.terracottaGradient,
           borderRadius: BorderRadius.circular(AppRadius.lg),
           boxShadow: AppTheme.softShadow,
         ),
@@ -1291,8 +1291,8 @@ class _SeekerHomeScreenState extends State<SeekerHomeScreen> {
           backgroundColor: AppColors.clayBg,
           drawer: isWide ? null : _buildDrawer(lang, auth),
           appBar: AppBar(
-            backgroundColor: AppColors.panel,
-            foregroundColor: AppColors.ink,
+            backgroundColor: AppColors.slateDark,
+            foregroundColor: Colors.white,
             elevation: 0,
             leading: _currentIndex == 0
                 ? (isWide
@@ -1312,17 +1312,18 @@ class _SeekerHomeScreenState extends State<SeekerHomeScreen> {
             title: Text(
               _titleForIndex(lang, userName),
               overflow: TextOverflow.ellipsis,
+              style: const TextStyle(color: Colors.white),
             ),
             actions: [
               IconButton(
                 icon: const Icon(
                   Icons.auto_awesome_outlined,
-                  color: AppColors.slate,
+                  color: Colors.white,
                 ),
                 tooltip: lang.t('nav_ai_chat'),
                 onPressed: () => Navigator.pushNamed(context, '/ai-chat'),
               ),
-              const Center(child: LanguageSwitchButton(isDark: false)),
+              const Center(child: LanguageSwitchButton(isDark: true)),
               const SizedBox(width: AppSpacing.xs),
               Padding(
                 padding: const EdgeInsets.only(right: AppSpacing.md),
@@ -1404,44 +1405,74 @@ class _SeekerHomeScreenState extends State<SeekerHomeScreen> {
           ),
           bottomNavigationBar: isWide
               ? null
-              : NavigationBar(
-                  selectedIndex: _phoneNavIndex(),
-                  onDestinationSelected: _onPhoneNavSelect,
-                  destinations: [
-                    NavigationDestination(
-                      icon: const Icon(Icons.home_outlined),
-                      selectedIcon: const Icon(Icons.home_rounded),
-                      label: lang.t('nav_home'),
-                    ),
-                    NavigationDestination(
-                      icon: const Icon(Icons.explore_outlined),
-                      selectedIcon: const Icon(Icons.explore_rounded),
-                      label: lang.t('nav_explore'),
-                    ),
-                    NavigationDestination(
-                      icon: const Icon(Icons.assignment_outlined),
-                      selectedIcon: const Icon(Icons.assignment_rounded),
-                      label: lang.t('nav_requests'),
-                    ),
-                    NavigationDestination(
-                      icon: Badge(
-                        isLabelVisible: _unreadMessages > 0,
-                        label: Text('$_unreadMessages'),
-                        child: const Icon(Icons.chat_bubble_outline_rounded),
+              : NavigationBarTheme(
+                  data: NavigationBarThemeData(
+                    backgroundColor: AppColors.slateDark,
+                    indicatorColor: AppColors.sageBg,
+                    surfaceTintColor: Colors.transparent,
+                    labelTextStyle: WidgetStateProperty.resolveWith((states) {
+                      final selected = states.contains(WidgetState.selected);
+                      return TextStyle(
+                        fontSize: 11.5,
+                        fontWeight:
+                            selected ? FontWeight.w700 : FontWeight.w500,
+                        color: selected
+                            ? Colors.white
+                            : Colors.white.withValues(alpha: 0.72),
+                        fontFamily: AppTextStyles.bodyFont,
+                      );
+                    }),
+                    iconTheme: WidgetStateProperty.resolveWith((states) {
+                      final selected = states.contains(WidgetState.selected);
+                      return IconThemeData(
+                        color: selected
+                            ? AppColors.slateDark
+                            : Colors.white.withValues(alpha: 0.72),
+                        size: 22,
+                      );
+                    }),
+                  ),
+                  child: NavigationBar(
+                    backgroundColor: AppColors.slateDark,
+                    indicatorColor: AppColors.sageBg,
+                    selectedIndex: _phoneNavIndex(),
+                    onDestinationSelected: _onPhoneNavSelect,
+                    destinations: [
+                      NavigationDestination(
+                        icon: const Icon(Icons.home_outlined),
+                        selectedIcon: const Icon(Icons.home_rounded),
+                        label: lang.t('nav_home'),
                       ),
-                      selectedIcon: Badge(
-                        isLabelVisible: _unreadMessages > 0,
-                        label: Text('$_unreadMessages'),
-                        child: const Icon(Icons.chat_bubble_rounded),
+                      NavigationDestination(
+                        icon: const Icon(Icons.explore_outlined),
+                        selectedIcon: const Icon(Icons.explore_rounded),
+                        label: lang.t('nav_explore'),
                       ),
-                      label: lang.t('nav_chat'),
-                    ),
-                    NavigationDestination(
-                      icon: const Icon(Icons.person_outline_rounded),
-                      selectedIcon: const Icon(Icons.person_rounded),
-                      label: lang.t('nav_profile'),
-                    ),
-                  ],
+                      NavigationDestination(
+                        icon: const Icon(Icons.assignment_outlined),
+                        selectedIcon: const Icon(Icons.assignment_rounded),
+                        label: lang.t('nav_requests'),
+                      ),
+                      NavigationDestination(
+                        icon: Badge(
+                          isLabelVisible: _unreadMessages > 0,
+                          label: Text('$_unreadMessages'),
+                          child: const Icon(Icons.chat_bubble_outline_rounded),
+                        ),
+                        selectedIcon: Badge(
+                          isLabelVisible: _unreadMessages > 0,
+                          label: Text('$_unreadMessages'),
+                          child: const Icon(Icons.chat_bubble_rounded),
+                        ),
+                        label: lang.t('nav_chat'),
+                      ),
+                      NavigationDestination(
+                        icon: const Icon(Icons.person_outline_rounded),
+                        selectedIcon: const Icon(Icons.person_rounded),
+                        label: lang.t('nav_profile'),
+                      ),
+                    ],
+                  ),
                 ),
         );
       },

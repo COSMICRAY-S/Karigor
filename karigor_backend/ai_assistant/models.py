@@ -64,6 +64,7 @@ class AIMessage(TimeStampedModel):
     suggested_request_title = models.CharField(max_length=200, blank=True, default='')
     suggested_request_description = models.TextField(blank=True, default='')
     recommended_provider_ids = models.JSONField(default=list, blank=True)
+    matched_service_request_ids = models.JSONField(default=list, blank=True)
 
     class Meta:
         db_table = 'ai_messages'

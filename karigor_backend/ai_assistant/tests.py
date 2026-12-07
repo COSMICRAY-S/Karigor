@@ -5,11 +5,14 @@ from unittest.mock import MagicMock, patch
 
 import httpx2
 from django.test import override_settings
+from django.contrib.auth import get_user_model
 from google.genai import errors as genai_errors
 from rest_framework import status
 from rest_framework.test import APITestCase
 
 from ai_assistant.models import AIConversation, AIMessage
+from bookings.models import ServiceRequest
+from profiles.models import KarigorProfile, ServiceCategory
 from profiles.tests import _register_and_verify
 
 
@@ -53,6 +56,144 @@ class AIAssistantAPITests(APITestCase):
         st = self.client.get('/api/ai/status/')
         self.assertEqual(st.status_code, status.HTTP_200_OK)
         self.assertFalse(st.data['configured'])
+
+    @override_settings(GEMINI_API_KEY='test-gemini-key')
+    @patch('ai_assistant.services.genai.Client')
+    def test_karigor_ai_search_returns_matching_open_requests_in_profile_area(
+        self, mock_client_cls
+    ):
+        self.client.patch(
+            '/api/profiles/karigor/me',
+            {
+                'service_category': 'Gas Line',
+                'division': 'Dhaka',
+                'district': 'Dhaka',
+                'upazila': 'Mirpur',
+                'service_radius_km': '10',
+            },
+            format='json',
+        )
+        seeker = get_user_model().objects.get(pk=self.seeker['user']['id'])
+        gas = ServiceCategory.objects.get(slug='gas')
+        matching = ServiceRequest.objects.create(
+            seeker=seeker,
+            category=gas,
+            title='Repair a gas line',
+            description='There is a leak near the kitchen stove.',
+            division='Dhaka',
+            district='Dhaka',
+            upazila='Mirpur',
+            area='Mirpur 10',
+            budget_amount='1200.00',
+        )
+        ServiceRequest.objects.create(
+            seeker=seeker,
+            category=gas,
+            title='Gas work in another district',
+            description='A gas line needs repair.',
+            division='Chattogram',
+            district='Chattogram',
+            upazila='Kotwali',
+        )
+        ServiceRequest.objects.create(
+            seeker=seeker,
+            category=gas,
+            title='Closed gas request',
+            description='This request is already completed.',
+            division='Dhaka',
+            district='Dhaka',
+            upazila='Mirpur',
+            status='completed',
+        )
+
+        mock_client_cls.return_value = _mock_genai_client(
+            'I found a nearby gas line request in your service area.'
+        )
+        response = self.client.post(
+            '/api/ai/karigor-assist/',
+            {'content': 'Find gas line service requests near me', 'language': 'en'},
+            format='json',
+        )
+
+        self.assertEqual(response.status_code, status.HTTP_201_CREATED)
+        self.assertEqual(
+            [item['id'] for item in response.data['matched_service_requests']],
+            [matching.id],
+        )
+        self.assertEqual(
+            response.data['assistant_message']['content'],
+            'I found a nearby gas line request in your service area.',
+        )
+        self.assertEqual(
+            response.data['assistant_message']['matched_service_request_ids'],
+            [matching.id],
+        )
+        self.assertEqual(
+            response.data['assistant_message']['matched_service_requests'][0]['id'],
+            matching.id,
+        )
+        saved_messages = self.client.get(
+            f'/api/ai/conversations/{response.data["conversation_id"]}/messages/'
+        )
+        saved_assistant = next(
+            message for message in saved_messages.data['results']
+            if message['sender_type'] == 'assistant'
+        )
+        self.assertEqual(saved_assistant['matched_service_requests'][0]['id'], matching.id)
+        system_instruction = mock_client_cls.return_value.models.generate_content.call_args.kwargs[
+            'config'
+        ].system_instruction
+        self.assertIn('Mirpur', system_instruction)
+        self.assertIn('Repair a gas line', system_instruction)
+        self.assertNotIn('Seeker AI', system_instruction)
+
+        self.client.credentials(HTTP_AUTHORIZATION=f'Bearer {self.seeker["access"]}')
+        forbidden = self.client.post(
+            '/api/ai/karigor-assist/',
+            {'content': 'Find gas line requests'},
+            format='json',
+        )
+        self.assertEqual(forbidden.status_code, status.HTTP_403_FORBIDDEN)
+
+    @override_settings(GEMINI_API_KEY='test-gemini-key')
+    @patch('ai_assistant.services.genai.Client')
+    def test_karigor_ai_search_respects_saved_gps_service_radius(self, mock_client_cls):
+        profile = KarigorProfile.objects.get(user_id=self.karigor['user']['id'])
+        profile.latitude = 23.81
+        profile.longitude = 90.36
+        profile.service_radius_km = '5.00'
+        profile.save(update_fields=['latitude', 'longitude', 'service_radius_km'])
+
+        seeker = get_user_model().objects.get(pk=self.seeker['user']['id'])
+        gas = ServiceCategory.objects.get(slug='gas')
+        nearby = ServiceRequest.objects.create(
+            seeker=seeker,
+            category=gas,
+            title='Nearby gas repair',
+            description='Repair a gas line nearby.',
+            latitude=23.81,
+            longitude=90.37,
+        )
+        ServiceRequest.objects.create(
+            seeker=seeker,
+            category=gas,
+            title='Gas repair outside service radius',
+            description='Repair a gas line outside the service area.',
+            latitude=23.81,
+            longitude=90.50,
+        )
+        mock_client_cls.return_value = _mock_genai_client('One nearby request matches.')
+
+        response = self.client.post(
+            '/api/ai/karigor-assist/',
+            {'content': 'Find nearby gas leak repair requests', 'language': 'en'},
+            format='json',
+        )
+
+        self.assertEqual(response.status_code, status.HTTP_201_CREATED)
+        matches = response.data['matched_service_requests']
+        self.assertEqual([item['id'] for item in matches], [nearby.id])
+        self.assertGreater(matches[0]['distance'], 0)
 
     @override_settings(GEMINI_API_KEY='test-gemini-key', GEMINI_MODEL='gemini-3.5-flash-lite')
     @patch('ai_assistant.services.genai.Client')
