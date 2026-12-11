@@ -168,8 +168,10 @@ class AuthService:
         device_id: str | None = None,
         device_name: str = '',
         platform: str = 'android',
-    ) -> tuple[User, str]:
-        cls._ensure_email_delivery_configured()
+    ) -> tuple[User, dict | str]:
+        require_verification = getattr(settings, 'AUTH_REQUIRE_VERIFICATION', True)
+        if require_verification:
+            cls._ensure_email_delivery_configured()
         normalized_email = email.strip().lower()
         trimmed_phone = phone.strip() if phone and phone.strip() else None
 
@@ -186,9 +188,14 @@ class AuthService:
             role=role,
             phone=trimmed_phone,
             preferred_language=preferred_language,
-            is_active=False,
-            is_email_verified=False,
+            is_active=not require_verification,
+            is_email_verified=not require_verification,
         )
+
+        if not require_verification:
+            user.email_verified_at = timezone.now()
+            user.save(update_fields=['email_verified_at', 'updated_at'])
+            ProfileService.ensure_profile_for_role(user, role)
 
         if device_id and device_id.strip():
             DeviceRegistration.objects.get_or_create(
@@ -197,10 +204,20 @@ class AuthService:
                 defaults={
                     'device_name': device_name.strip(),
                     'platform': platform,
-                    'is_trusted': False,
+                    'is_trusted': not require_verification,
                     'is_active': True,
                 },
             )
+
+        if not require_verification:
+            if device_id and device_id.strip():
+                cls.trust_device(
+                    user=user,
+                    device_id=device_id.strip(),
+                    device_name=device_name,
+                    platform=platform,
+                )
+            return user, cls.issue_tokens_for_user(user)
 
         raw_otp = cls.issue_email_otp(user, EmailOTP.PURPOSE_EMAIL_VERIFICATION)
         return user, raw_otp
@@ -295,7 +312,20 @@ class AuthService:
         if user is None or not user.check_password(password):
             raise AuthenticationFailed('ইমেইল বা পাসওয়ার্ড ভুল')
 
-        if not user.is_email_verified or not user.is_active:
+        require_verification = getattr(settings, 'AUTH_REQUIRE_VERIFICATION', True)
+        if not require_verification:
+            if not user.is_email_verified or not user.is_active:
+                user.is_active = True
+                user.is_email_verified = True
+                user.email_verified_at = timezone.now()
+                user.save(update_fields=[
+                    'is_active',
+                    'is_email_verified',
+                    'email_verified_at',
+                    'updated_at',
+                ])
+            ProfileService.ensure_profile_for_role(user, user.role)
+        elif not user.is_email_verified or not user.is_active:
             cls.issue_email_otp(user, EmailOTP.PURPOSE_EMAIL_VERIFICATION)
             return {
                 'requires_email_verification': True,
@@ -315,14 +345,16 @@ class AuthService:
                 user.role = role
                 user.save(update_fields=['role', 'updated_at'])
 
-        # Enforce backend device trust verification
+        # Device trust challenges apply only when the verification policy is enabled.
         clean_device_id = (device_id or '').strip()
         device = (
             DeviceRegistration.objects.filter(user=user, device_id=clean_device_id).first()
             if clean_device_id
             else None
         )
-        if not clean_device_id or device is None or not device.is_currently_trusted():
+        if require_verification and (
+            not clean_device_id or device is None or not device.is_currently_trusted()
+        ):
             if clean_device_id:
                 DeviceRegistration.objects.update_or_create(
                     user=user,
@@ -341,11 +373,19 @@ class AuthService:
                 'message': 'নতুন ডিভাইস শনাক্ত হয়েছে। ইমেইলে পাঠানো OTP দিন।',
             }
 
-        # Trusted device: update metadata and issue tokens
-        device.last_seen_at = timezone.now()
-        if device_name:
-            device.device_name = device_name.strip()
-        device.save(update_fields=['last_seen_at', 'device_name', 'updated_at'])
+        # Update device metadata when a device ID is available, then issue tokens.
+        if not require_verification and clean_device_id:
+            device = cls.trust_device(
+                user=user,
+                device_id=clean_device_id,
+                device_name=device_name,
+                platform=platform,
+            )
+        if device is not None:
+            device.last_seen_at = timezone.now()
+            if device_name:
+                device.device_name = device_name.strip()
+            device.save(update_fields=['last_seen_at', 'device_name', 'updated_at'])
 
         tokens = cls.issue_tokens_for_user(user)
         return {

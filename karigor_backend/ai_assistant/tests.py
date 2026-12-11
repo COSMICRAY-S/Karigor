@@ -22,7 +22,11 @@ def _mock_genai_client(reply_text: str = 'I can help with that gas leak. Please 
     return client
 
 
-@override_settings(DEBUG=True, EMAIL_BACKEND='django.core.mail.backends.locmem.EmailBackend')
+@override_settings(
+    DEBUG=True,
+    EMAIL_BACKEND='django.core.mail.backends.locmem.EmailBackend',
+    AUTH_REQUIRE_VERIFICATION=True,
+)
 class AIAssistantAPITests(APITestCase):
     def setUp(self):
         self.seeker = _register_and_verify(

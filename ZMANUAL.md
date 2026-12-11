@@ -67,19 +67,21 @@ This automatically creates `karigor_backend/venv`, installs `requirements.txt`, 
 
 ---
 
-## Phase 3: Complete Authentication, Email Verification, OTP and User Profile Management
+## Phase 3: Authentication, Email Verification and User Profile Management
 
 **Status:** Completed
 
+- **Development/Demo authentication:** Set `AUTH_REQUIRE_VERIFICATION=False` in `karigor_backend/.env`, then restart Django. Registration and email/password login issue normal access and refresh tokens directly; OTP is not required for email verification, device trust, new-device login, logout/login, or app session restoration. The backend still validates the password, hashes passwords, and validates tokens. Existing inactive/unverified accounts are activated on their first successful password login. No user or OTP records are deleted.
+- **Production authentication:** Keep `AUTH_REQUIRE_VERIFICATION=True` (the default and the value in `.env.production.example`). The backend remains the source of this policy; Flutter does not set or override it. Email verification and new-device verification may then require OTP. Never disable verification in production unless that is an intentional deployment decision.
+- **Password recovery:** Forgot-password recovery continues to require email OTP as a separate account-protection flow. Configure SMTP if users need to receive recovery codes outside local development.
 - **Automated in Phase 3:**
-  - Development OTP delivery defaults to Django's `console.EmailBackend` when SMTP credentials are omitted, so local registration, email verification, new-device verification, and password reset work without external SMTP setup.
-  - `setup.ps1` / `setup.sh` and Django migrations (`accounts/0002_...`, `profiles/0003_...`) automatically handle all new fields, tables (`EmailOTP`), and indexes.
-  - Flutter `flutter_secure_storage` and persistent backend-validated `device_id` generation are automated in `AuthProvider`.
+  - `setup.ps1` / `setup.sh` and Django migrations (`accounts/0002_...`, `profiles/0003_...`) handle existing account fields, OTP/device tables, and indexes without deleting account data.
+  - Flutter `flutter_secure_storage` persists access/refresh tokens, and the backend validates restored sessions on app restart.
 
-### Unavoidable Manual Tasks (Only When Enabling Real Email Delivery)
+### SMTP Setup (Required for Production Verification or Password Recovery)
 
-#### 1. Configure Real SMTP / Gmail App Password (Only If Sending Live Emails Instead of Console OTPs)
-1. **Why it is necessary:** Sending real verification and new-device OTP emails to users' inboxes requires private SMTP account credentials that cannot be auto-generated.
+#### 1. Configure Real SMTP / Gmail App Password
+1. **Why it is necessary:** Production verification and password-recovery codes must be delivered to users' inboxes.
 2. **Exact location / website:**
    - Google Account App Passwords: https://myaccount.google.com/apppasswords (or your SMTP provider's dashboard)
    - Local config file: `karigor_backend/.env`
@@ -95,7 +97,7 @@ This automatically creates `karigor_backend/venv`, installs `requirements.txt`, 
      DEFAULT_FROM_EMAIL=your_email@gmail.com
      ```
    - Restart the Django server.
-4. **Expected result:** Django automatically switches from `console.EmailBackend` to `smtp.EmailBackend` and delivers OTP emails to real inboxes.
+4. **Expected result:** Django uses the configured SMTP backend for verification and recovery email.
 
 ---
 
@@ -233,7 +235,7 @@ No additional manual setup required for Phase 4.
   - Added environment-controlled production HTTPS/HSTS/cookie hardening inside `karigor_backend/config/settings.py` when `DJANGO_DEBUG=False`.
 - **Required Manual Tasks (Local External Features Only, Unchanged from Phases 3–5):**
   - **Live Gemini AI replies:** Add a valid Google AI Studio key to `GEMINI_API_KEY` in `karigor_backend/.env` (see Phase 5 section above; without this key, `AIStatusView` reports `configured: false` and live Gemini API requests cannot execute).
-  - **Live OTP email delivery:** Add real `EMAIL_HOST_USER` and `EMAIL_HOST_PASSWORD` in `karigor_backend/.env` if switching away from local Django console OTP output (see Phase 3 section above).
+  - **Live OTP email delivery:** Add real `EMAIL_HOST_USER` and `EMAIL_HOST_PASSWORD` in `karigor_backend/.env` if enabling production verification or email-based password recovery (see Phase 3 section above).
   - **Physical phone permissions:** Grant runtime Location and Photos/Camera permissions on device prompts when testing physical hardware.
 
 ### Optional Production Configuration Checklist (Before Real-World Deployment)
@@ -292,7 +294,7 @@ No additional manual setup required for Phase 4.
    - Generate a 64+ character secret key: `python3 -c "import secrets; print(secrets.token_urlsafe(64))"` and set `DJANGO_SECRET_KEY=...`.
    - Set `DJANGO_DEBUG=False`, `DJANGO_ALLOWED_HOSTS=api.yourdomain.com`, `CORS_ALLOWED_ORIGINS=https://app.yourdomain.com`, `DJANGO_CSRF_TRUSTED_ORIGINS=https://api.yourdomain.com,https://app.yourdomain.com`.
    - Set real `DB_NAME`, `DB_USER`, `DB_PASSWORD`, `DATABASE_URL`, and `REDIS_URL=redis://redis:6379/0`.
-   - Set real `EMAIL_HOST_USER`, `EMAIL_HOST_PASSWORD`, `DEFAULT_FROM_EMAIL` for OTP delivery.
+   - Set `AUTH_REQUIRE_VERIFICATION=True` and real `EMAIL_HOST_USER`, `EMAIL_HOST_PASSWORD`, and `DEFAULT_FROM_EMAIL` when requiring production email verification or password recovery.
    - Set `GEMINI_API_KEY=...` from Google AI Studio (`https://aistudio.google.com/app/apikey`).
 4. **Required environment variables:** `DJANGO_SECRET_KEY`, `DJANGO_DEBUG=False`, `DJANGO_ALLOWED_HOSTS`, `DJANGO_CSRF_TRUSTED_ORIGINS`, `DB_ENGINE=postgresql`, `DATABASE_URL`, `DB_PASSWORD`, `REDIS_URL`, `EMAIL_HOST_USER`, `EMAIL_HOST_PASSWORD`, `GEMINI_API_KEY`.
 5. **Expected result:** Django passes deployment security checks and connects to PostgreSQL, Redis, SMTP, and Gemini securely.
@@ -321,7 +323,7 @@ No additional manual setup required for Phase 4.
      flutter build appbundle --release --dart-define=API_BASE_URL=https://api.yourdomain.com/api
      ```
 4. **Expected result:** Signed `build/app/outputs/flutter-apk/app-release.apk` and `build/app/outputs/bundle/release/app-release.aab` connecting strictly over HTTPS/WSS.
-5. **Verification procedure:** Install `app-release.apk` on a physical Android device and test registration/OTP, profile edit, image upload, service request creation, WebSocket chat, Gemini AI, and location detection against `https://api.yourdomain.com/api`.
+5. **Verification procedure:** Install `app-release.apk` on a physical Android device and test registration/login according to the configured verification policy, profile edit, image upload, service request creation, WebSocket chat, Gemini AI, and location detection against `https://api.yourdomain.com/api`.
 
 #### 4. Google Play Console Setup & Scheduled Server Backups (If Publishing / Hosting Live)
 1. **Why it is necessary:** Store listing, app signing enrollment, privacy policy declaration (location/camera access), and automated off-server backup cron schedules require your developer account and server cron configuration.
@@ -331,3 +333,18 @@ No additional manual setup required for Phase 4.
    - On the server, schedule daily backups via cron (`crontab -e`):
      `0 3 * * * cd /path/to/32Project && ./scripts/backup_postgres.sh /var/backups/karigor_khoj`
 4. **Expected result:** App bundle passes Play Console pre-launch checks and daily `.dump` backups verify via `./scripts/restore_postgres.sh` on staging.
+
+---
+
+## Development/Demo Authentication Policy
+
+- `karigor_backend/.env.example` sets `AUTH_REQUIRE_VERIFICATION=False` for the local demo. The active `.env` value is read by Django; restart the backend after changing it.
+- The production template sets `AUTH_REQUIRE_VERIFICATION=True`. This backend-only switch controls email and new-device verification; Flutter does not override it.
+- With verification disabled, email/password registration and login return standard JWT access/refresh tokens. Registration and valid login—including from a new device—go directly to the role's Home screen. A valid password is still required, and existing inactive/unverified users are activated only after successful password authentication.
+- Account records, profiles, hashed passwords, and OTP tables are preserved. Forgot-password recovery still uses email OTP, as a separate security control.
+- **Test results (2026-12-08):**
+  - `python manage.py test`: 34 tests passed, including demo direct registration/login, existing unverified account activation, invalid-password rejection, new-device login, logout/relogin, refresh-token rotation/expiry, plus the OTP-enabled regression suite.
+  - `python manage.py check`: passed.
+  - `python manage.py makemigrations --check --dry-run`: no changes detected.
+  - `flutter analyze`: no issues found.
+  - `flutter test -r expanded`: 37 tests passed, including direct registration/login Home navigation and restored-session coverage.

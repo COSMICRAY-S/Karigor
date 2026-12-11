@@ -9,7 +9,11 @@ from notifications.services import NotificationService
 from profiles.tests import _register_and_verify
 
 
-@override_settings(DEBUG=True, EMAIL_BACKEND='django.core.mail.backends.locmem.EmailBackend')
+@override_settings(
+    DEBUG=True,
+    EMAIL_BACKEND='django.core.mail.backends.locmem.EmailBackend',
+    AUTH_REQUIRE_VERIFICATION=True,
+)
 class NotificationsAPITests(APITestCase):
     def test_unread_count_and_mark_all_read(self):
         reg = _register_and_verify(

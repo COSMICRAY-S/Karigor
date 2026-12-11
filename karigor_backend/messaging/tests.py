@@ -13,7 +13,11 @@ from notifications.models import Notification
 from profiles.tests import _register_and_verify
 
 
-@override_settings(DEBUG=True, EMAIL_BACKEND='django.core.mail.backends.locmem.EmailBackend')
+@override_settings(
+    DEBUG=True,
+    EMAIL_BACKEND='django.core.mail.backends.locmem.EmailBackend',
+    AUTH_REQUIRE_VERIFICATION=True,
+)
 class MessagingAPITests(APITestCase):
     def setUp(self):
         self.seeker = _register_and_verify(
@@ -157,7 +161,11 @@ class MessagingAPITests(APITestCase):
         self.assertEqual(history.data['count'], 5)
 
 
-@override_settings(DEBUG=True, EMAIL_BACKEND='django.core.mail.backends.locmem.EmailBackend')
+@override_settings(
+    DEBUG=True,
+    EMAIL_BACKEND='django.core.mail.backends.locmem.EmailBackend',
+    AUTH_REQUIRE_VERIFICATION=True,
+)
 class MessagingWebSocketTests(TransactionTestCase):
     async def test_websocket_auth_and_realtime_message_delivery(self):
         from rest_framework.test import APIClient

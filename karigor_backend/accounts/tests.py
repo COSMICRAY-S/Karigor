@@ -8,6 +8,7 @@ from django.test import override_settings
 from django.utils import timezone
 from rest_framework import status
 from rest_framework.test import APITestCase
+from rest_framework_simplejwt.tokens import RefreshToken
 
 from accounts.models import DeviceRegistration, EmailOTP, User
 
@@ -19,6 +20,7 @@ def _latest_email_otp() -> str:
     return match.group(1)
 
 
+@override_settings(AUTH_REQUIRE_VERIFICATION=True)
 class AccountsAPITests(APITestCase):
     @override_settings(DEBUG=True, EMAIL_BACKEND='django.core.mail.backends.console.EmailBackend')
     def test_registration_requires_email_delivery_instead_of_returning_otp(self):
@@ -405,3 +407,140 @@ class AccountsAPITests(APITestCase):
         body_str = str(data).lower()
         for sensitive in ('secret', 'password', 'gemini', 'database_url'):
             self.assertNotIn(sensitive, body_str)
+
+
+@override_settings(AUTH_REQUIRE_VERIFICATION=False)
+class DirectAuthenticationAPITests(APITestCase):
+    def test_registration_login_new_device_logout_and_refresh_need_no_otp(self):
+        registration = self.client.post(
+            '/api/auth/register',
+            {
+                'name': 'Demo Seeker',
+                'email': 'demo@example.com',
+                'password': 'secret123',
+                'confirm_password': 'secret123',
+                'role': 'seeker',
+                'device_id': 'first-device',
+            },
+            format='json',
+        )
+
+        self.assertEqual(registration.status_code, status.HTTP_201_CREATED)
+        self.assertFalse(registration.data['requires_verification'])
+        self.assertIn('access', registration.data)
+        self.assertIn('refresh', registration.data)
+        self.assertTrue(registration.data['user']['is_email_verified'])
+        user = User.objects.get(email='demo@example.com')
+        self.assertTrue(user.check_password('secret123'))
+        self.assertTrue(user.has_seeker_profile)
+        self.assertEqual(EmailOTP.objects.filter(user=user).count(), 0)
+
+        invalid_login = self.client.post(
+            '/api/auth/login',
+            {
+                'email': 'demo@example.com',
+                'password': 'wrong-password',
+                'device_id': 'new-device',
+            },
+            format='json',
+        )
+        self.assertEqual(invalid_login.status_code, status.HTTP_401_UNAUTHORIZED)
+
+        unknown_email_login = self.client.post(
+            '/api/auth/login',
+            {
+                'email': 'missing@example.com',
+                'password': 'secret123',
+                'device_id': 'new-device',
+            },
+            format='json',
+        )
+        self.assertEqual(
+            unknown_email_login.status_code,
+            status.HTTP_401_UNAUTHORIZED,
+        )
+
+        new_device_login = self.client.post(
+            '/api/auth/login',
+            {
+                'email': 'demo@example.com',
+                'password': 'secret123',
+                'device_id': 'new-device',
+            },
+            format='json',
+        )
+        self.assertEqual(new_device_login.status_code, status.HTTP_200_OK)
+        self.assertIn('access', new_device_login.data)
+        self.assertTrue(
+            DeviceRegistration.objects.get(user=user, device_id='new-device').is_trusted
+        )
+        self.assertEqual(EmailOTP.objects.filter(user=user).count(), 0)
+
+        refresh_response = self.client.post(
+            '/api/auth/refresh',
+            {'refresh': new_device_login.data['refresh']},
+            format='json',
+        )
+        self.assertEqual(refresh_response.status_code, status.HTTP_200_OK)
+        self.assertIn('access', refresh_response.data)
+        self.assertIn('refresh', refresh_response.data)
+
+        self.client.credentials(
+            HTTP_AUTHORIZATION=f'Bearer {refresh_response.data["access"]}'
+        )
+        logout_response = self.client.post(
+            '/api/auth/logout',
+            {'refresh': refresh_response.data['refresh']},
+            format='json',
+        )
+        self.assertEqual(logout_response.status_code, status.HTTP_200_OK)
+        self.client.credentials()
+
+        relogin = self.client.post(
+            '/api/auth/login',
+            {
+                'email': 'demo@example.com',
+                'password': 'secret123',
+                'device_id': 'another-new-device',
+            },
+            format='json',
+        )
+        self.assertEqual(relogin.status_code, status.HTTP_200_OK)
+        self.assertEqual(User.objects.count(), 1)
+
+    def test_existing_unverified_account_can_login_and_invalid_password_is_rejected(self):
+        user = User.objects.create_user(
+            email='legacy@example.com',
+            name='Legacy User',
+            password='legacy123',
+            role='karigor',
+            is_active=False,
+            is_email_verified=False,
+        )
+
+        response = self.client.post(
+            '/api/auth/login',
+            {
+                'email': 'legacy@example.com',
+                'password': 'legacy123',
+                'device_id': 'fresh-device',
+            },
+            format='json',
+        )
+
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        self.assertIn('access', response.data)
+        user.refresh_from_db()
+        self.assertTrue(user.is_active)
+        self.assertTrue(user.is_email_verified)
+        self.assertTrue(user.has_karigor_profile)
+        self.assertEqual(EmailOTP.objects.filter(user=user).count(), 0)
+
+        expired_token = RefreshToken.for_user(user)
+        expired_token.set_exp(lifetime=timedelta(seconds=-1))
+        expired_refresh = self.client.post(
+            '/api/auth/refresh',
+            {'refresh': str(expired_token)},
+            format='json',
+        )
+        self.assertEqual(expired_refresh.status_code, status.HTTP_401_UNAUTHORIZED)

@@ -26,7 +26,7 @@ from .services import AuthService
 
 
 class RegisterView(APIView):
-    """POST /api/auth/register — create unverified user and send email OTP."""
+    """POST /api/auth/register — create a user, optionally sending email OTP."""
 
     permission_classes = [permissions.AllowAny]
 
@@ -35,7 +35,18 @@ class RegisterView(APIView):
         serializer.is_valid(raise_exception=True)
         data = serializer.validated_data
         data.pop('confirm_password', None)
-        user, _ = AuthService.register_user(**data)
+        user, auth_result = AuthService.register_user(**data)
+
+        if isinstance(auth_result, dict):
+            return Response(
+                {
+                    'user': UserSerializer(user, context={'request': request}).data,
+                    **auth_result,
+                    'requires_verification': False,
+                    'message': 'নিবন্ধন সফল হয়েছে।',
+                },
+                status=status.HTTP_201_CREATED,
+            )
 
         payload = {
             'requires_verification': True,

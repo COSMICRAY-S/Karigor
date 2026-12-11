@@ -55,7 +55,11 @@ def _register_and_verify(client, *, name: str, email: str, role: str, device_id:
     return ver.data
 
 
-@override_settings(DEBUG=True, EMAIL_BACKEND='django.core.mail.backends.locmem.EmailBackend')
+@override_settings(
+    DEBUG=True,
+    EMAIL_BACKEND='django.core.mail.backends.locmem.EmailBackend',
+    AUTH_REQUIRE_VERIFICATION=True,
+)
 class ProfilesAPITests(APITestCase):
     def setUp(self):
         self.k1 = _register_and_verify(

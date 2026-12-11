@@ -229,7 +229,7 @@ SPECTACULAR_SETTINGS = {
 
 MAX_UPLOAD_IMAGE_SIZE_MB = int(os.getenv('MAX_UPLOAD_IMAGE_SIZE_MB', '5'))
 
-# Email / OTP settings (OTP delivery requires SMTP credentials; console delivery is disabled)
+# Email / verification settings. Account verification is controlled by the backend environment.
 _smtp_user = os.getenv('EMAIL_HOST_USER', '').strip()
 _smtp_pass = ''.join(os.getenv('EMAIL_HOST_PASSWORD', '').split())
 if _smtp_user and _smtp_pass:
@@ -249,6 +249,7 @@ OTP_EXPIRY_MINUTES = int(os.getenv('OTP_EXPIRY_MINUTES', '10'))
 OTP_RESEND_COOLDOWN_SECONDS = int(os.getenv('OTP_RESEND_COOLDOWN_SECONDS', '30'))
 OTP_MAX_RESENDS_PER_WINDOW = int(os.getenv('OTP_MAX_RESENDS_PER_WINDOW', '5'))
 DEVICE_TRUST_DAYS = int(os.getenv('DEVICE_TRUST_DAYS', '30'))
+AUTH_REQUIRE_VERIFICATION = _get_bool('AUTH_REQUIRE_VERIFICATION', True)
 
 # Channels / WebSockets (InMemory default for local dev; optional REDIS_URL in production)
 _redis_url = os.getenv('REDIS_URL', '').strip()

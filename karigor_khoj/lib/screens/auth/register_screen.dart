@@ -82,6 +82,13 @@ class _RegisterScreenState extends State<RegisterScreen> {
 
     if (!mounted) return;
     if (ok) {
+      if (auth.currentUser != null) {
+        final route = auth.currentUser!.role == 'karigor'
+            ? '/karigor-home'
+            : '/seeker-home';
+        Navigator.pushNamedAndRemoveUntil(context, route, (route) => false);
+        return;
+      }
       Navigator.push(
         context,
         MaterialPageRoute(

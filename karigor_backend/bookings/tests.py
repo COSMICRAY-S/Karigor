@@ -18,7 +18,11 @@ from profiles.models import KarigorProfile, SeekerProfile, ServiceCategory, Skil
 from profiles.tests import _make_test_png, _register_and_verify
 
 
-@override_settings(DEBUG=True, EMAIL_BACKEND='django.core.mail.backends.locmem.EmailBackend')
+@override_settings(
+    DEBUG=True,
+    EMAIL_BACKEND='django.core.mail.backends.locmem.EmailBackend',
+    AUTH_REQUIRE_VERIFICATION=True,
+)
 class BookingsAPITests(APITestCase):
     def setUp(self):
         self.seeker = _register_and_verify(
@@ -421,7 +425,11 @@ class BookingsAPITests(APITestCase):
         self.assertIn('GEC Circle', applied.data['service_request_location'])
 
 
-@override_settings(DEBUG=True, EMAIL_BACKEND='django.core.mail.backends.locmem.EmailBackend')
+@override_settings(
+    DEBUG=True,
+    EMAIL_BACKEND='django.core.mail.backends.locmem.EmailBackend',
+    AUTH_REQUIRE_VERIFICATION=True,
+)
 class ConcurrentBookingAcceptanceTests(TransactionTestCase):
     def test_concurrent_acceptance_allows_only_one_karigor(self):
         setup_client = APIClient()

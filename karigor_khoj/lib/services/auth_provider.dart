@@ -150,7 +150,34 @@ class AuthProvider extends ChangeNotifier {
         platform: _platformName,
         preferredLanguage: _languageProvider?.currentLanguage ?? 'en',
       );
-      _pendingEmail = res['email']?.toString() ?? email.trim().toLowerCase();
+      if (res['requires_verification'] == false) {
+        final responseUser = res['user'];
+        final access = res['access']?.toString() ?? res['token']?.toString() ?? '';
+        final refresh = res['refresh']?.toString() ?? '';
+        if (responseUser is! Map<String, dynamic> ||
+            access.isEmpty ||
+            refresh.isEmpty) {
+          throw const FormatException(
+            'Registration response did not contain a complete session.',
+          );
+        }
+        final user = UserModel.fromJson(
+          responseUser,
+          token: access,
+          refreshToken: refresh,
+        );
+        await _persistSession(
+          AuthSessionResult(
+            user: user,
+            accessToken: access,
+            refreshToken: refresh,
+          ),
+        );
+        _pendingEmail = null;
+      } else {
+        _pendingEmail =
+            res['email']?.toString() ?? email.trim().toLowerCase();
+      }
       _isLoading = false;
       notifyListeners();
       return true;
